@@ -156,11 +156,37 @@ detected_after=$(jq --argjson start "$stopped_at" 'if length == 0 then null else
 
 echo "Restarting the monitored stack..."
 restarted_at=$(date +%s%3N)
-docker start "${containers[@]}" >/dev/null
+if ! docker start "${containers[@]}" >/dev/null; then
+  echo "Initial container restart failed; checking captured container states"
+fi
 stack_stopped=0
 recover_deadline=$(( $(date +%s%3N) + 180000 ))
-recoveries=$(wait_for_events monitored_target_recovered "$restarted_at" "$recover_deadline" 2)
-recovered=$(jq 'length' <<< "$recoveries")
+declare -A container_states=()
+while true; do
+  recoveries=$(events_in_window monitored_target_recovered "$restarted_at" "$recover_deadline")
+  recovered=$(jq 'length' <<< "$recoveries")
+  container_states=()
+  if statuses=$(docker inspect --format '{{.Id}} {{.State.Status}}' "${containers[@]}"); then
+    while read -r id state; do
+      if [[ "$id" =~ ^[0-9a-f]{64}$ ]]; then container_states[$id]=$state; fi
+    done <<< "$statuses"
+  fi
+  containers_running=0
+  exited=()
+  for id in "${containers[@]}"; do
+    case "${container_states[$id]:-}" in
+      running) containers_running=$((containers_running + 1)) ;;
+      exited) exited+=("$id") ;;
+    esac
+  done
+  observed_at=$(date +%s%3N)
+  if (( observed_at >= recover_deadline ||
+    (recovered == ${#targets[@]} && containers_running == ${#containers[@]}) )); then break; fi
+  if (( ${#exited[@]} > 0 )) && ! docker start "${exited[@]}" >/dev/null; then
+    echo "Retry could not restart all exited containers"
+  fi
+  sleep 2
+done
 
 passed=true
 misses=()
@@ -170,12 +196,19 @@ fi
 if (( recovered < ${#targets[@]} )); then
   passed=false; misses+=("recovery notified for $recovered of ${#targets[@]} targets")
 fi
+if (( containers_running < ${#containers[@]} )); then
+  passed=false; misses+=("$containers_running of ${#containers[@]} captured containers running after recovery")
+elif (( observed_at > recover_deadline )); then
+  passed=false; misses+=("captured container state was not confirmed within the recovery window")
+fi
 
 jq -n --argjson passed "$passed" --argjson lost "$lost" --argjson recovered "$recovered" \
   --argjson targets "${#targets[@]}" --argjson budget "$budget" --argjson detected "$detected_after" \
+  --argjson containers "${#containers[@]}" --argjson running "$containers_running" \
   --arg misses "$(printf '%s\n' "${misses[@]:-}")" \
   '{requirement: "OBS-29-06", passed: $passed, targets: $targets, lost_notified: $lost,
     recovered_notified: $recovered, detection_budget_seconds: $budget,
+    containers_captured: $containers, containers_running: $running,
     stop_to_last_loss_seconds: $detected, misses: ($misses | split("\n") | map(select(. != "")))}' \
   | tee "$DRILL_OUT/report.json"
 

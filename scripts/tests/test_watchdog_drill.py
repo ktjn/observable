@@ -16,7 +16,7 @@ DISCOVERY = ["compose", "ps", "--status", "running", "--orphans=false", "--no-tr
 
 
 class WatchdogDrillTests(unittest.TestCase):
-    def run_drill(self, *, late=False, repeat=False, foreign_port=False,
+    def run_drill(self, *, late=False, repeat=False, foreign_port=False, restart_exit=False, slow_inspect=False,
                   endpoint="npipe:////./pipe/dockerDesktopLinuxEngine"):
         git_bash = Path(os.environ.get("ProgramFiles", "/")) / "Git/bin/bash.exe"
         bash = str(git_bash) if git_bash.is_file() else "bash"
@@ -34,6 +34,10 @@ class WatchdogDrillTests(unittest.TestCase):
                 "date": """
 clock=100
 if [[ -f "$FIXTURE/clock" ]]; then clock=$(cat "$FIXTURE/clock"); fi
+if [[ -f "$FIXTURE/restart-clock" ]]; then
+    clock=$(cat "$FIXTURE/restart-clock")
+    echo "$((clock + 60))" > "$FIXTURE/restart-clock"
+fi
 case "$1" in
     +%s) echo "$clock" ;;
     +%s%3N) echo "${clock}000" ;;
@@ -73,7 +77,35 @@ case "$1 $2" in
         [[ "$LATE" == 1 ]] && echo 126 > "$FIXTURE/clock"
         ;;
     'start {FIRST}'|'compose start')
-        cat "$FIXTURE/recovery" >> "$DRILL_OUT/notifications.jsonl"
+        if [[ "$RESTART_EXIT" == 1 ]]; then
+            if [[ "$KEEP_EXITING" == 1 ]]; then
+                cat "$FIXTURE/recovery" >> "$DRILL_OUT/notifications.jsonl"
+            else
+                grep -v '"alert-evaluator"' "$FIXTURE/recovery" >> "$DRILL_OUT/notifications.jsonl"
+            fi
+            echo 127 > "$FIXTURE/restart-clock"
+        else
+            cat "$FIXTURE/recovery" >> "$DRILL_OUT/notifications.jsonl"
+        fi
+        ;;
+    'inspect --format')
+        if [[ "$SLOW_INSPECT" == 1 ]]; then echo 400 > "$FIXTURE/clock"; fi
+        shift 3
+        for id; do
+            if [[ "$id" == '{IDS[2]}' && "$RESTART_EXIT" == 1 && ( "$KEEP_EXITING" == 1 || ! -f "$FIXTURE/retried" ) ]]; then
+                printf '%s exited\n' "$id"
+            else
+                printf '%s running\n' "$id"
+            fi
+        done
+        ;;
+    'start {IDS[2]}')
+        if [[ ! -f "$FIXTURE/retried" ]]; then
+            touch "$FIXTURE/retried"
+            if [[ "$KEEP_EXITING" != 1 ]]; then
+                grep '"alert-evaluator"' "$FIXTURE/recovery" >> "$DRILL_OUT/notifications.jsonl"
+            fi
+        fi
         ;;
     *) exit 2 ;;
 esac
@@ -102,6 +134,9 @@ exit 0
                 "LATE": str(int(late)),
                 "REPEAT": str(int(repeat)),
                 "FOREIGN_PORT": str(int(foreign_port)),
+                "RESTART_EXIT": str(int(bool(restart_exit))),
+                "KEEP_EXITING": str(int(restart_exit == "always")),
+                "SLOW_INSPECT": str(int(slow_inspect)),
                 "WATCHDOG_SINK_PORT": "0",
                 "FRONTEND_PORT": "5173",
                 "TEST_ENDPOINT": endpoint,
@@ -118,7 +153,7 @@ if [[ "$REPEAT" == 1 ]]; then bash scripts/watchdog-drill.sh; fi
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=25,
+                timeout=60,
             )
             self.assertTrue(trace.is_file(), result.stderr or result.stdout or str(result.returncode))
             reports = sorted(fixture.glob("out*/report.json"))
@@ -128,11 +163,11 @@ if [[ "$REPEAT" == 1 ]]; then bash scripts/watchdog-drill.sh; fi
         result, commands, reports = self.run_drill()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(commands[1].split(), DISCOVERY)
-        self.assertEqual([line.split()[1:] for line in commands[2:-2]], [
+        self.assertEqual([line.split()[1:] for line in commands if line.startswith("port ")], [
             [cid, port] for cid, port in zip(IDS, ("4318/tcp", "8090/tcp", "4322/tcp", "4326/tcp", "80/tcp"))
         ])
-        self.assertEqual(commands[-2].split(), ["stop", "--time", "0", *IDS])
-        self.assertEqual(commands[-1].split(), ["start", *IDS])
+        self.assertIn(["stop", "--time", "0", *IDS], [line.split() for line in commands])
+        self.assertEqual([line.split() for line in commands if line.startswith("start ")], [["start", *IDS]])
         report = reports["out"]
         self.assertEqual(report["lost_notified"], 5)
         self.assertEqual(report["recovered_notified"], 5)
@@ -171,3 +206,29 @@ if [[ "$REPEAT" == 1 ]]; then bash scripts/watchdog-drill.sh; fi
                 self.assertTrue(commands[0].startswith("context inspect "))
                 self.assertIn("local Docker endpoint", result.stdout)
                 self.assertEqual(reports, {})
+
+    def test_recovers_captured_service_that_exits_after_initial_restart(self):
+        result, commands, reports = self.run_drill(restart_exit=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        restarts = [command.split() for command in commands if command.startswith("start ")]
+        self.assertEqual(restarts, [["start", *IDS], ["start", IDS[2]]])
+        self.assertEqual(reports["out"]["recovered_notified"], len(TARGETS))
+
+    def test_reports_failed_recovery_when_a_container_keeps_exiting(self):
+        result, commands, reports = self.run_drill(restart_exit="always")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = reports["out"]
+        self.assertEqual(report["recovered_notified"], len(TARGETS))
+        self.assertEqual(report["containers_running"], len(IDS) - 1)
+        self.assertFalse(report["passed"])
+        restarts = [command.split() for command in commands if command.startswith("start ")]
+        self.assertGreater(len(restarts), 1)
+        self.assertTrue(all(args == ["start", IDS[2]] for args in restarts[1:]))
+
+    def test_rejects_container_state_observed_after_recovery_deadline(self):
+        result, _, reports = self.run_drill(slow_inspect=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        report = reports["out"]
+        self.assertEqual(report["recovered_notified"], len(TARGETS))
+        self.assertEqual(report["containers_running"], len(IDS))
+        self.assertFalse(report["passed"])
