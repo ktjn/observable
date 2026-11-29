@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.14"
 
 [[package]]
@@ -189,7 +189,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "modelable", specifier = "==1.16.0" },
-    { name = "system-spec-ref", specifier = ">=0.16.0" },
+    { name = "system-spec-ref", specifier = ">=0.17.5" },
 ]
 
 [[package]]
@@ -600,15 +600,15 @@ wheels = [
 
 [[package]]
 name = "system-spec-ref"
-version = "0.16.0"
+version = "0.17.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7a/8b/884a6897188fd6842e5e2c001e09d7993100246cdd4f37e0863d0b6b5542/system_spec_ref-0.16.0.tar.gz", hash = "sha256:0a8f4e8f2f685b40c4fece115d53c38a0f26e48680d2631ab85d232d57404ecd", size = 699429, upload-time = "2026-11-16T18:46:33.139Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0b/58/b930ac2ae3c021ecc9fac4d6eaccd1b4103fe659dac81e4a045f135a10eb/system_spec_ref-0.17.5.tar.gz", hash = "sha256:94b7a2e72aeb8dfe6c0bdeebab3a504c4d5f48a6a214c27e4dcf3aa519dcadd6", size = 773736, upload-time = "2026-11-17T23:12:43.168Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e0/0f/664e4a1e61f1082bc3ce15ff8474555a18740ab48f53b322fa04af9ce56f/system_spec_ref-0.16.0-py3-none-any.whl", hash = "sha256:34c63b5351c8e56c31fde25fc2e5382a15407b70db5e4f1c4c9ff3c64f31fa10", size = 440308, upload-time = "2026-11-16T18:46:31.504Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/ba/4e04022fd49876193832fd833a25003bee8ef407946b5f710e46ccb2e5aa/system_spec_ref-0.17.5-py3-none-any.whl", hash = "sha256:f97316864977c8a878ed76f37f1a5f35246d1e906b01f191bab7781ed5698e41", size = 485495, upload-time = "2026-11-17T23:12:41.548Z" },
 ]
 
 [[package]]

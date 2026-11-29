@@ -98,7 +98,7 @@ git diff --name-only | system-spec spec.yaml --impact-paths -  # impact of chang
 system-spec spec.yaml --plan <capability-id>        # provider-first implementation waves
 system-spec spec.yaml --context <component-id>      # bounded slice for one implementer
 system-spec spec.yaml --diagram [KIND]             # Mermaid diagram (kinds below; default components)
-system-spec spec.yaml --report risks|coverage       # Markdown tables for reviewers
+system-spec spec.yaml --report risks|coverage|duplicates|architecture  # Markdown tables for reviewers
 system-spec spec.yaml --render-docs docs/*.md [--check]  # regenerate marked blocks; --check fails on stale docs
 system-spec workspace.yaml --workspace              # validate every member spec of a super-repo and the links between them
 system-spec spec.yaml --check-artifacts --root .    # declared files exist, hashes match (no stage run unless --stage or --compat is given)
@@ -173,11 +173,12 @@ A component is the unit of work: it should be buildable and testable from its ow
 | Metadata | `system-spec spec.yaml --stage <stage>` | Invariants for the stage, incl. `COMP-08` | Any file on disk |
 | Isolation | `--check-isolation --root <repo>` | Standalone commands execute successfully, dependency substitutes exist, and shared real/mock contract suites pass | Hermetic isolation, untested scenarios or full behavioral equivalence |
 | Artifacts | `--check-artifacts --root <repo>` | Declared source/test/schema paths exist, stay inside the root, and hashes match | Content correctness |
-| Drift | `--check-drift --root <repo>` (`--check-ownership` also fails on packages owned by no or several components, or on `source_paths` inside another's package; `--ownership-ignore GLOB` exempts packages, `--ownership-spec FILE` adds the repository's other specs) | Python and JS/TS imports, or a `--deps FILE` dependency graph from any build tool, vs `requires`/`bindings`; tests importing other components; JSON Schema properties vs model fields | Languages without a `--deps` graph, field types |
+| Drift | `--check-drift --root <repo>` (`--check-ownership` also fails on packages owned by no or several components, or on `source_paths` inside another's package; `--ownership-ignore GLOB` exempts packages, `--ownership-spec FILE` adds the repository's other specs) | Python and JS/TS imports, or a `--deps FILE` dependency graph from any build tool, vs `requires`/`bindings`; dependencies a layer `forbids` (third-party too); tests importing other components; JSON Schema properties (also `#/$defs/…`) and Modelable `.mdl` field names vs model fields | Languages without a `--deps` graph, field types |
+| Access | `--check-access FILE` | Direct reads and writes of a resource (matched to a data model's `namespace` or `storage_role`) by a component other than its owner, or of a resource no data model declares, from an access graph the project produces | How the graph was captured, access it missed |
 | Evidence report | `--evidence-report` | Per active requirement version: the validator's own verification state (verified, failing/uncovered criteria, blanket and skipped records, methods, `model_only`, holder, priority) for project policy to build on | That evidence is sufficient; that is project policy (`EV-07`, `EV-08` are opt-in) |
 | Release scope | `--stage release --release-scope P0[,P1]` | Release obligations for in-scope priorities; the rest is reported deferred, never passed | Deferred requirements |
 | Workspace | `--workspace` on a manifest of member specs | Every member at `--stage`, each member's import pins, imports target members with agreeing `link`s, unique system IDs, acyclic imports (offline) | Link reachability; cross-member `--impact` |
-| Overview | `--diagram [components\|hierarchy\|risks\|runtime]`, `--report risks\|coverage` | Mermaid / Markdown views of the spec ([diagram kinds](#common-commands); requirement counts roll up to owning components; sorted by ID) | Anything about correctness |
+| Overview | `--diagram [components\|hierarchy\|risks\|runtime]`, `--report risks\|coverage\|duplicates\|architecture` | Mermaid / Markdown views of the spec ([diagram kinds](#common-commands); requirement counts roll up to owning components; sorted by ID) | Anything about correctness |
 | Docs rendering | `--render-docs FILE… [--check] [--root <repo>]` | Regenerates `<!-- system-spec: KIND [spec=PATH] -->` … `<!-- /system-spec -->` blocks (`spec=` renders that block from another spec file) (`components`, `capabilities`, `contracts`, `data-models`, `layers`, `domains`, `requirements`, `evidence`, `status`, `risks`, `evidence-summary`, `report:<kind>`, `diagram:<kind>`) with GitHub-safe cells; `--check` fails when a file is stale; with `--root` in a git checkout the `status` block shows whether the recorded acceptance is stale | That the surrounding prose is accurate |
 | Compatibility | `--compat OLD.yaml` | Capability and data-model changes vs the old spec | Clause semantics |
 | Plan | `--plan ID` | Provider-first waves of affected components, their bindings, requirements and evidence to revisit (no validation) | That the plan is sufficient |
@@ -190,7 +191,7 @@ A component is the unit of work: it should be buildable and testable from its ow
 
 - **Core Rules & Metamodel**
   - [`CONSTITUTION.md`](CONSTITUTION.md) — shared principles, artifact rules, 10 verification categories, gate decision records, implementation handoffs, and change/reverification loop.
-  - [`spec.md`](spec.md) — normative metamodel, 95 stage/compatibility invariants (§ 11), and reference serialization format.
+  - [`spec.md`](spec.md) — normative metamodel, 100 stage/compatibility invariants (§ 11), and reference serialization format.
 - **Proposed Extensions**
   - [`VERIFIED-DEVELOPMENT.md`](VERIFIED-DEVELOPMENT.md) — requirements and acceptance scenarios for change sets, executable capability contracts, verification assurance and independent replacement.
   - [`VERIFIED-DEVELOPMENT-PLAN.md`](VERIFIED-DEVELOPMENT-PLAN.md) — phased M0–M5 execution roadmap, gates and PR breakdown.

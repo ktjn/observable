@@ -160,6 +160,28 @@
           ],
           "default": null,
           "description": "Interface contract; required when another component requires this capability."
+        },
+        "defined_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Consumer component that owns the contract (a port, a plug-in API) implemented by lower-layer providers; it requires the capability (CAP-05) (\u00a7 4).",
+          "title": "Defined By"
+        },
+        "contract_paths": {
+          "default": [],
+          "description": "Repository-relative files or directories of defined_by's code holding the contract; --check-drift accepts a provider's imports of them, and only of them (\u00a7 4).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Contract Paths",
+          "type": "array"
         }
       },
       "required": [
@@ -532,7 +554,7 @@
             }
           ],
           "default": null,
-          "description": "Physical schema or database namespace prefix (e.g. 'auth', 'control').",
+          "description": "Physical schema or database namespace prefix (e.g. 'auth', 'control'); not shared with another owner's models (DATA-07).",
           "title": "Namespace"
         },
         "storage_role": {
@@ -545,7 +567,7 @@
             }
           ],
           "default": null,
-          "description": "Dedicated database/storage role with access permissions (e.g. 'observable_auth_role').",
+          "description": "Dedicated database/storage role with access permissions (e.g. 'observable_auth_role'); not shared with another owner's models (DATA-07).",
           "title": "Storage Role"
         },
         "fields": {
@@ -588,7 +610,7 @@
             }
           ],
           "default": null,
-          "description": "Physical schema artifact (\u00a7 5).",
+          "description": "Physical schema artifact (\u00a7 5); an optional fragment names the type for --check-drift: 'file.json#/$defs/Cart' (JSON Pointer) or 'file.mdl#Cart' (aggregate, entity, event, value, record or projection).",
           "title": "Schema Path"
         },
         "declassified_by": {
@@ -637,6 +659,15 @@
           },
           "title": "Uses",
           "type": "array"
+        },
+        "terms": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Glossary: term -> definition in this domain; IDs of data models and capabilities use terms, and --report duplicates lists terms defined twice, duplicated concepts and rules, and terms used outside their domain (\u00a7 2).",
+          "title": "Terms",
+          "type": "object"
         }
       },
       "required": [
@@ -1297,6 +1328,71 @@
       "title": "Interface",
       "type": "object"
     },
+    "Layer": {
+      "additionalProperties": false,
+      "description": "Layer with its responsibility and the dependencies its own code must not name (\u00a7 2).",
+      "properties": {
+        "id": {
+          "description": "Stable identity, unique per entity type (\u00a7 11).",
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "description": "Responsibility of the layer, whatever the layering model (application tiers, abstraction levels, protocol stack, dependency order).",
+          "title": "Description",
+          "type": "string"
+        },
+        "domain_neutral": {
+          "default": false,
+          "description": "The layer is shared by all domains and must not become a hidden integration point between them: its components neither require another domain's capabilities nor own data derived from another domain's data (DOM-04) (\u00a7 2).",
+          "title": "Domain Neutral",
+          "type": "boolean"
+        },
+        "forbids": {
+          "default": [],
+          "description": "Package or import globs this layer's own code must not depend on (e.g. tokio, rand, 'sqlalchemy*'); --check-drift matches them by name against Cargo, package.json, Python import and --deps dependencies, third-party ones included; transitive dependencies are not checked (\u00a7 2).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Forbids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "Layer",
+      "type": "object"
+    },
+    "LayerPolicy": {
+      "additionalProperties": false,
+      "description": "Which downward dependencies the layering permits (\u00a7 2); upward ones are always COMP-05 violations.",
+      "properties": {
+        "skip": {
+          "default": "allow",
+          "description": "deny: a component may depend only on its own or the next lower layer (protocol stacks, strictly layered engines) (COMP-14).",
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "title": "Skip",
+          "type": "string"
+        },
+        "same_layer": {
+          "default": "allow",
+          "description": "deny: components of one layer must not depend on each other (sibling plug-ins, drivers) (COMP-14).",
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "title": "Same Layer",
+          "type": "string"
+        }
+      },
+      "title": "LayerPolicy",
+      "type": "object"
+    },
     "MockBinding": {
       "additionalProperties": false,
       "description": "Provider-owned, programmable substitute for one capability.",
@@ -1663,12 +1759,20 @@
                 "context-budget",
                 "verification-category",
                 "domain-violation",
+                "shared-storage",
+                "layer-policy",
+                "neutral-layer",
+                "hidden-channel",
                 "DATA-03",
+                "DATA-07",
+                "DATA-08",
                 "COMP-03",
                 "COMP-05",
+                "COMP-14",
                 "COMP-06",
                 "DOM-02",
                 "DOM-03",
+                "DOM-04",
                 "REQ-01"
               ],
               "type": "string"
@@ -2132,9 +2236,16 @@
         },
         "layers": {
           "default": [],
-          "description": "Layers, highest first; dependencies point downward (\u00a7 2).",
+          "description": "Layers, highest first; dependencies point downward. A name, or a Layer with its description and forbidden dependencies (\u00a7 2).",
           "items": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/Layer"
+              }
+            ]
           },
           "title": "Layers",
           "type": "array"
@@ -2275,6 +2386,34 @@
           ],
           "default": null,
           "description": "Recorded acceptance decision; passing the stage does not imply it, and the validator reports when the record is stale (\u00a7 11)."
+        },
+        "lineage_channel": {
+          "default": "optional",
+          "description": "required: a data model derived from another owner's model needs a dependency path between the owners, else the copy is fed through a hidden channel (DATA-08) (\u00a7 5).",
+          "enum": [
+            "optional",
+            "required"
+          ],
+          "title": "Lineage Channel",
+          "type": "string"
+        },
+        "layer_policy": {
+          "$ref": "#/$defs/LayerPolicy",
+          "default": {
+            "skip": "allow",
+            "same_layer": "allow"
+          },
+          "description": "Whether dependencies may skip layers or stay within one; default allows both (COMP-14) (\u00a7 2)."
+        },
+        "field_naming": {
+          "default": "exact",
+          "description": "How --check-drift compares data model fields with schema properties: exact names, or case- and separator-insensitive (cart_id = cartId = CartId) (\u00a7 5).",
+          "enum": [
+            "exact",
+            "normalized"
+          ],
+          "title": "Field Naming",
+          "type": "string"
         }
       },
       "required": [

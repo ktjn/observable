@@ -23,7 +23,7 @@ run() {
   if "$@"; then echo "ok   $name"; else echo "FAIL $name" >&2; failed=1; fi
 }
 
-# The stage runs separately because the CLI skips stage invariants when --check-artifacts/--check-drift pass.
+# Since toolkit 0.15.1 a --stage check run also validates stage invariants; the separate stage run is a cheap cross-check (IMP-006).
 run "metamodel verification stage" "${SPEC[@]}" spec/system.yaml --stage verification
 run "metamodel artifacts and drift" "${SPEC[@]}" spec/system.yaml --stage verification --check-artifacts --check-drift --root .
 report_path="$(mktemp)"
