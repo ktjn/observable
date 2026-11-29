@@ -6,6 +6,60 @@ Every entry ends with `Migrate:` — what an adopting project must do to upgrade
 
 ## Unreleased
 
+- Changed: self-improvement now includes framework monitoring, measured baseline/alternative comparisons, evidence-based decisions and post-change review; agent instructions use the loop without changing metamodel semantics. Migrate: none
+
+## 0.17.5
+
+- Changed: `modelable` skill re-verified against Modelable 1.16.0: `.mdl` versions need a change kind (`(additive)`/`(breaking)`), `modelable impact` added beside `diff`, `validate-compat` exit codes clarified, the `selectolax<1` workaround removed. Migrate: none
+
+## 0.17.4
+
+- Fixed: `--report duplicates` says which `.mdl` schemas it could not read (a note under Possible duplicate authority; `unread_schemas` in `--json`), so a key reference counted as shared because `--root` is missing or wrong is explained (#324). Migrate: none
+
+## 0.17.3
+
+- Fixed: `--report duplicates` also treats a field as a reference when it matches another model's `.mdl` `@key` field (its `schema_path` read under `--root`, default the spec's directory; also in the `report:duplicates` docs block), not only `<model>_id`; the Why column says "1 shared field" (#322). Migrate: none
+
+## 0.17.2
+
+- Changed: `--report duplicates` no longer counts references to another model's key (`<model>_id`) or bookkeeping fields (`id`, `status`, `state`, `version`, `revision`, `etag`, `created_at`/`_by`, `updated_at`/`_by`, `modified_at`/`_by`, `deleted_at`, and fields in more than half of the models when there are at least 4) as shared fields; a pair is listed when at least 1 and half of the smaller model's remaining fields are shared (#317). Migrate: none; review the shorter list, and drop `--ignore-duplicate` entries that only hid such pairs
+
+- Fixed: `--report architecture` Layers table lists each skipping component pair once and names its capabilities (`orders → users: lookup, audit (skips mid)`) instead of repeating an unnamed entry per capability; `--json` is unchanged (#318). Migrate: none
+
+- Fixed: `--check-drift` reads `.mdl` schemas with string literals removed first, so a type keyword (`value x`, `event x`) or `//` inside a string, such as a domain `description` or a URL, no longer hides the real types or cuts the line (#316). Migrate: none
+
+## 0.17.1
+
+- Changed: DOMAIN-AGENTS.md: a lightweight handoff (contract statement plus verification) may replace the full ledger for a single predecessor/consumer pair with one shared contract; homogeneous agents may use a coordinator-authored contract ("Specify" and "Dispatch" collapse into one step); step 6 requires independently re-running at least the narrowest relevant check on each domain's returned evidence. Migrate: none
+
+## 0.17.0
+
+- Added: onboarding docs for layers, domains and architecture rules: the brownfield intake template records what layers and domains mean and an architecture-rules adoption table; BROWNFIELD.md step 3 derives components, layers and domains from the dependency graph, and a new § Architecture rules maps common architecture invariants to what covers them (or review only), with contract-at-the-bottom, layers as a dependency order and shared-kernel guidance; the `ddd` skill maps domain relationships and ports and adapters, and covers technical systems. Migrate: none.
+
+- Added: `--compat` reports architecture changes as notes (`architecture_changes` in `--json`): added `Domain.uses` entries, components that changed layer or domain, new cross-domain dependencies and new waivers of architecture invariants; `--compat-architecture strict` makes them errors; `--compat git:<rev>` reads the old spec (with its directory's include fragments) at a git revision; `--max-cross-domain N` fails above N cross-domain dependencies. Migrate: none; `--compat` runs print extra `note:` lines when the architecture changed.
+
+- Added: `--report architecture` (Markdown, `--json`, docs block `report:architecture`): cross-domain dependencies per domain and unused `Domain.uses` entries, components and layer-skipping dependencies per layer (with counts per component), integration hubs ordered by dependent domains (capabilities used, domain data or technical kernel, foreign glossary terms), `via` dependencies, cross-owner lineage channels and, with `--root`, drift result counts. Migrate: none.
+
+- Added: optional `Domain.terms` (glossary; the `domains` docs block gains a `Terms` column when a domain declares terms) and `--report duplicates` (Markdown, `--json`, docs block `report:duplicates`): terms defined twice in a domain, possible duplicate authority across domains and imported or `--ownership-spec` specs (same normalized name, shared term, overlapping normalized field names, no lineage), terms used outside their domain, and near-identical rules in different domains with no `refines`/`depends_on` link; `--ignore-duplicate GLOB` leaves out known copies. Migrate: none; `--ownership-spec` is now also accepted with `--report duplicates`.
+
+- Added: `--check-access FILE` checks a language-neutral resource-access graph (`access: [{component, resource, mode: read|write}]`, produced by project tooling) against data model `namespace`/`storage_role` ownership: access by a component other than the owner, access to an undeclared resource and unknown components are errors. Migrate: none.
+
+- Added: `lineage_channels()` classifies each cross-owner lineage edge by how the copy is fed (`via`, `pull`, `push`, `mediated` with `mediated_by`, or `none`), and opt-in `system.lineage_channel: required` with invariant `DATA-08` (at `architecture`, waiver kind `hidden-channel`) refuses a copy with no dependency path between its owner and the source's owner. Migrate: none; the invariant applies only when `lineage_channel: required` is set.
+
+- Added: optional `Capability.defined_by` and `contract_paths` model a port or plug-in API defined by its consumer and implemented by lower-layer providers: `--check-drift` accepts a provider's imports of the contract paths (only those), and invariant `CAP-05` (at `architecture`) requires `defined_by` to name an internal component that requires the capability, in the same or a higher layer than its providers. Migrate: none; a spec that hid such imports or waived the drift can declare the port instead.
+
+- Added: optional `Layer.domain_neutral` and invariant `DOM-04` (at `architecture`, waiver kind `neutral-layer`): a component in a domain-neutral layer must not require a capability of another domain's component or own a data model derived from another domain's data. Migrate: none; the rule applies only to layers marked `domain_neutral: true`.
+
+- Added: optional `system.layer_policy` (`skip`, `same_layer`: `allow` default or `deny`) and invariant `COMP-14` (at `architecture`, waiver kind `layer-policy`): with `skip: deny` a dependency may reach only the next lower layer, with `same_layer: deny` none may stay within a layer; external providers and `via` dependencies are exempt. Migrate: none; the default keeps today's behaviour.
+
+- Added: a `system.layers` entry may be a `Layer` object (`id`, `description`, `forbids`; plain names stay valid); `--check-drift` reports a dependency a layer forbids, matched by name against Cargo (incl. registry and `[target.*]`), `package.json`, Python import and `--deps` dependencies of the layer's components, third-party ones included (`--forbids-dev` adds dev-dependencies and test files); the `layers` docs block gains `Description` and `Forbids` columns when a layer declares them. Migrate: none; specs with plain layer names validate and render unchanged; regenerate `schema.json` if vendored.
+
+- Added: `--check-drift` compares data model fields with a Modelable `.mdl` type (`schema_path: models/ordering.mdl#Cart`; field names only, no `modelable` tool) and with JSON Schema `properties` under a JSON Pointer (`schema.json#/$defs/Cart`); optional `system.field_naming: normalized` compares names case- and separator-insensitively (`cart_id` = `cartId`); text output ends with `note: N items not checked (see --json "unchecked")` whenever something was not compared. Changed: an uncompared schema is listed as `<model>: schema '<path>' (<ext> is not compared)` instead of the bare path, and a schema without properties reads `drift: schema '<path>' for '<model>': no top-level properties`. Migrate: none for specs; a `.mdl` `schema_path` is now compared, so fix or record the differences it reports; scripts matching the old `unchecked` or no-properties wording must update; regenerate `schema.json` if vendored.
+
+- Added: invariant `DATA-07` (at `architecture`, waiver kind `shared-storage`): data models of different owners must not share a `namespace` or `storage_role`, which is shared mutable state across owners. Migrate: give each owner its own namespace and storage role, or record a transitional share as a risk with `waives: shared-storage` (below `release`); specs without shared values are unchanged.
+
+- Fixed: the reference-implementation Docker image installs `git`, so the git-based checks (`--bind`, the `system.acceptance` code check with `--root`) work in it and its test run no longer skips their tests. Migrate: none; rebuild the image.
+
 ## 0.16.0
 
 - Added: `DOMAIN-AGENTS.md`, a domain-oriented subagent coordination methodology — accountable domain agents, coordinators for multi-domain scopes, schema/contract-first dependency ordering, and handoff/return contracts. Required within the optional development methodology whenever a `FEATURE.md`, `GREENFIELD.md` or `BROWNFIELD.md` scope spans more than one logical domain; a single-domain scope stays optional. Referenced from `FEATURE.md`, `GREENFIELD.md`, `BROWNFIELD.md`, `MODEL-SCOPE.md`, `WIRING.md` and `README.md`. Migrate: none for specs, commands and CI, which are unaffected; a project adopting the methodology for multi-domain work should assign a coordinator and a per-domain accountable agent going forward.

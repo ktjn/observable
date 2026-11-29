@@ -28,7 +28,7 @@ Lifecycle model, metamodel, and reference tooling supporting:
 
 - **Lifecycle, Adoption & Stages** ([`spec.md` §§ 10–11](spec.md#10-lifecycle-and-evolution))
   - Entity `status` (`capabilities`, `components`, `requirements`, `system`): `draft` → `specified` → `verified` → `deprecated`.
-  - Validation `--stage` (`inventory` → `discovery` → `architecture` → `verification` → `release`): 86 stage invariants + 9 `--compat` invariants (`REF`, `DATA`, `EV`, `RISK`, `STAT`, `CAP`, `COMP`, `DOM`, `REQ`, `COMPAT`), drift-tested against [`README.md`](README.md) and [`spec.md`](spec.md).
+  - Validation `--stage` (`inventory` → `discovery` → `architecture` → `verification` → `release`): 91 stage invariants + 9 `--compat` invariants (`REF`, `DATA`, `EV`, `RISK`, `STAT`, `CAP`, `COMP`, `DOM`, `REQ`, `COMPAT`), drift-tested against [`README.md`](README.md) and [`spec.md`](spec.md).
   - Brownfield adoption levels map to stages: Level 0 (`inventory`) → Level 1 (`architecture`, skipping standalone `discovery` because `architecture` enforces `CAP-01`) → Level 2 (`verification`) → Level 3 (`release`).
 - **Explicit Interface & Data Contracts** ([`spec.md` §§ 4–5](spec.md#4-capabilities))
   - Cross-component capabilities declare `Capability.interface` (`operation`, `mode`, `request`, `response`, `idempotent`, `auth`, `errors` matching `failure_modes`).
@@ -37,7 +37,7 @@ Lifecycle model, metamodel, and reference tooling supporting:
   - Configurable system context budget (`max_provides: 5`, `max_requires: 8`, `max_owns_data: 4`) and `--context <component-id>` bounded slice export.
   - Physical bindings (`Component.source_paths`, `DataModel.schema_path`, `Evidence.subject_revision` / `timestamp` / `verifier`).
 - **Architectural Waivers & Evidence Supersession** ([`spec.md` §§ 7–8](spec.md#7-risks))
-  - Known violations (`layer-violation`, `domain-violation`, `dependency-cycle`, `shared-data-ownership`, `context-budget`, `verification-category`) allowed below `release` via `Risk.waives` with `mitigated_by` and `expires` (ISO date or stage); zero waivers permitted at `release` (`RISK-08`).
+  - Known violations (`layer-violation`, `domain-violation`, `dependency-cycle`, `shared-data-ownership`, `shared-storage`, `layer-policy`, `neutral-layer`, `hidden-channel`, `context-budget`, `verification-category`) allowed below `release` via `Risk.waives` with `mitigated_by` and `expires` (ISO date or stage); zero waivers permitted at `release` (`RISK-08`).
   - Evidence supports `model-check` (mandatory `bounds`) and explicit failure supersession (`supersedes`, `supersession_reason`).
 - **Single Source of Truth & Formalization** ([`reference-implementation/`](reference-implementation/README.md))
   - Committed [`schema.json`](reference-implementation/schema.json) (`--schema`), drift-tested against `spec.md` format blocks.
@@ -95,6 +95,6 @@ The separately scoped [verified-development specification](VERIFIED-DEVELOPMENT.
 ## 4. Optional Next Horizons
 
 - **Toolkit Distribution**: specified in [`PACKAGING.md`](PACKAGING.md) and [`packaging.yaml`](packaging.yaml); wheel/source distribution, installed CLI (`system-spec`), test suite in `tests/`, and safe offline resource export implemented and verified.
-- **Codebase & Schema Drift Verification**: `--check-drift --root` covers Python and JS/TS imports, `Cargo.toml` path/workspace dependencies, tests (fakes or `test_scope: integration`) and JSON Schema properties, listing what it cannot check as `unchecked`; next: other languages (Go, Java, tsconfig path aliases), schema formats (SQL DDL), field-type comparison.
+- **Codebase & Schema Drift Verification**: `--check-drift --root` covers Python and JS/TS imports, `Cargo.toml` path/workspace dependencies, tests (fakes or `test_scope: integration`) and schema field names (JSON Schema `properties`, also under a `#/$defs/…` pointer; Modelable `.mdl` types), listing what it cannot check as `unchecked`; next: other languages (Go, Java, tsconfig path aliases), schema formats (SQL DDL), field-type comparison.
 - **Standards Crosswalk & Exporters** (see [`archive/BENCHMARK.md`](archive/BENCHMARK.md)): Mermaid diagram export implemented (`metamodel.py --diagram`); Backstage catalog and Structurizr DSL exports implemented (`--export`).
 - **Cross-spec references & Hierarchy**: `system.imports` pins (`MKT-FB-01`), `system.exports`, subsystem realization (`Component.realized_by`), cross-level requirements (`<import-id>:<req-id>`), and `Member.stage` workspace overrides (#124) implemented; next: surfacing imported interfaces/data models in `--context`, and transitive pin/impact checks across more than one level.

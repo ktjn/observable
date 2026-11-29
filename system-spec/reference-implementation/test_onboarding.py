@@ -191,7 +191,83 @@ def test_drift_json_schema_fields_must_match_model_fields(tmp_path):
 def test_drift_unsupported_schema_format_is_listed_as_unchecked(tmp_path):
     s = spec(); s.data_models[0].schema_path = "stock.sql"
     (tmp_path / "stock.sql").write_text("create table t(a int);")
-    assert mm.check_drift(s, tmp_path) == {"errors": [], "unchecked": ["checkout: no source_paths", "inventory: no source_paths", "stock.sql"]}
+    assert mm.check_drift(s, tmp_path) == {"errors": [], "unchecked": ["checkout: no source_paths", "inventory: no source_paths", "stock-item: schema 'stock.sql' (.sql is not compared)"]}
+
+
+def test_drift_schema_fragments_mdl_types_and_normalized_names(tmp_path, capsys):
+    s = spec(); d = s.data_models[0]; d.fields = {"cart_id": "CartId", "buyer_id": "BuyerId", "lines": "array<OrderLine>"}
+    (tmp_path / "ordering.mdl").write_text('domain ordering { owner: "checkout"\n  // comment: ignored: x\n  aggregate Cart @ 1 { @key cartId: CartId  buyerId: BuyerId  lines: array<OrderLine>  reservationRefs: array<ReservationRef> }\n'
+                                          '  entity OrderLine @ 1 { @key lineId: LineId @classification("pii") note?: string }\n  projection CartView @ 1 from Cart @ 1 { cartId <- cartId }\n}\n')
+    d.schema_path = "ordering.mdl#Cart"
+    assert mm.check_drift(s, tmp_path)["errors"] == ["drift: fields of 'stock-item' missing from schema 'ordering.mdl#Cart': buyer_id, cart_id",
+                                                    "drift: properties of schema 'ordering.mdl#Cart' undeclared in model 'stock-item': buyerId, cartId, reservationRefs"]
+    s.system.field_naming = "normalized"
+    assert mm.check_drift(s, tmp_path)["errors"] == ["drift: properties of schema 'ordering.mdl#Cart' undeclared in model 'stock-item': reservationRefs"]
+    d.fields = {"line_id": "x", "note": "y"}; d.schema_path = "ordering.mdl#OrderLine"
+    assert mm.check_drift(s, tmp_path)["errors"] == []
+    d.schema_path = "ordering.mdl"  # three types, none named like the model: not compared, and said so
+    r = mm.check_drift(s, tmp_path)
+    assert r["errors"] == [] and "stock-item: schema 'ordering.mdl' names no type and holds 3; add '#<Type>'" in r["unchecked"]
+    d.schema_path = "ordering.mdl#Nope"
+    assert mm.check_drift(s, tmp_path)["errors"] == ["drift: schema 'ordering.mdl#Nope' for 'stock-item': no type 'Nope' (found: Cart, OrderLine, CartView)"]
+    (tmp_path / "shared.mdl").write_text('domain shared {\n  description: "Shared value types, and event x // see http://x"\n  value Envelope @ 1 (additive) {\n    messageId: uuid // id\n    traceId: uuid\n  }\n}\n')
+    d.fields = {"message_id": "uuid", "trace_id": "uuid"}; d.schema_path = "shared.mdl#Envelope"  # keywords and // inside strings don't count
+    assert mm.check_drift(s, tmp_path)["errors"] == []
+    d.fields = {"line_id": "x", "note": "y"}
+    (tmp_path / "s.json").write_text(json.dumps({"$defs": {"Line/Item": {"properties": {"lineId": {}, "note": {}}}}}))
+    d.schema_path = "s.json#/$defs/Line~1Item"
+    assert mm.check_drift(s, tmp_path)["errors"] == []
+    d.schema_path = "s.json#/$defs/Gone"
+    assert mm.check_drift(s, tmp_path)["errors"] == ["drift: schema 's.json#/$defs/Gone' for 'stock-item': '#/$defs/Gone' does not resolve"]
+    d.schema_path = "s.json"
+    assert mm.check_drift(s, tmp_path)["errors"] == ["drift: schema 's.json' for 'stock-item': no top-level properties"]
+    d.schema_path = "s.json#/$defs/Line~1Item"; p = tmp_path / "spec.yaml"; p.write_text(yaml.safe_dump(s.model_dump(mode="json", exclude_none=True)))
+    assert mm.main([str(p), "--check-drift", "--root", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == 'VALID\nnote: 2 items not checked (see --json "unchecked")\n'
+    s.data_models[0].schema_path = "ordering.mdl#Cart"; s.data_models[0].fields = {"cartId": "x"}
+    assert mm.validate_spec(s, "inventory") == [] and mm.check_artifacts(s, tmp_path) == []
+
+
+def test_drift_layer_forbids_match_third_party_dependencies(tmp_path):
+    s = spec(); s.system.layers[2] = mm.Layer(id="domain", description="pure model", forbids=["rand", "tokio", "sqlalchemy*", "lodash", "ext-*"])
+    s.components[1].source_paths, s.components[1].test_paths, s.components[1].test_scope = ["inv"], ["inv/tests"], "integration"
+    (tmp_path / "inv/tests").mkdir(parents=True)
+    (tmp_path / "inv/Cargo.toml").write_text('[package]\nname = "inv"\n[dependencies]\nrand = "0.8"\nserde = "1"\nrt = { package = "tokio", version = "1" }\n'
+                                             "[target.'cfg(unix)'.dependencies]\ntokio = \"1\"\n[dev-dependencies]\nrand = \"0.8\"\n")
+    (tmp_path / "inv/model.py").write_text("import os\nimport sqlalchemy.orm\n")
+    (tmp_path / "inv/tests/test_x.py").write_text("from sqlalchemy import select\n")
+    (tmp_path / "inv/package.json").write_text(json.dumps({"name": "inv-js", "dependencies": {"lodash": "4"}, "devDependencies": {"lodash": "4"}}))
+    (tmp_path / "deps.yaml").write_text(yaml.safe_dump({"packages": [{"name": "inv", "path": "inv"}], "edges": [{"from": "inv", "to": "ext-http"}, {"from": "inv", "to": "serde"}]}))
+    pre = "drift: component 'inventory' (layer domain)"
+    prod = {f"{pre} imports 'sqlalchemy.orm' forbidden in layer 'domain' by 'sqlalchemy*' (inv/model.py)", f"{pre} depends on 'rand' forbidden in layer 'domain' (inv/Cargo.toml)",
+            f"{pre} depends on 'tokio' forbidden in layer 'domain' (inv/Cargo.toml)", f"{pre} depends on 'lodash' forbidden in layer 'domain' (inv/package.json)",
+            f"{pre} depends on 'ext-http' forbidden in layer 'domain' by 'ext-*' (inv -> ext-http)"}
+    r = mm.check_drift(s, tmp_path, tmp_path / "deps.yaml")
+    assert set(r["errors"]) == prod and len(r["errors"]) == len(prod)
+    pre = "drift: tests of 'inventory' (layer domain)"
+    dev = {f"{pre} imports 'sqlalchemy' forbidden in layer 'domain' by 'sqlalchemy*' (inv/tests/test_x.py)", f"{pre} depends on 'rand' forbidden in layer 'domain' (inv/Cargo.toml)",
+           f"{pre} depends on 'lodash' forbidden in layer 'domain' (inv/package.json)"}
+    assert set(mm.check_drift(s, tmp_path, tmp_path / "deps.yaml", forbids_dev=True)["errors"]) == prod | dev
+    s.system.layers[2] = "domain"
+    assert mm.check_drift(s, tmp_path, tmp_path / "deps.yaml")["errors"] == []
+
+
+def test_port_defined_by_consumer_accepts_only_contract_imports(tmp_path):
+    cap = lambda i: {"id": i, "version": "1.0", "status": "specified"}
+    s = mm.Spec.model_validate({"system": {"id": "s", "version": "1.0", "status": "specified", "layers": ["domain", "infrastructure"], "domains": [{"id": "sales"}]},
+        "capabilities": [cap("place-order"), {**cap("customer-repo"), "defined_by": "orders", "contract_paths": ["orders/ports.py"]}],
+        "components": [{"id": "orders", "version": "1.0", "status": "specified", "layer": "domain", "domain": "sales", "provides": ["place-order"], "requires": ["customer-repo"], "source_paths": ["orders"]},
+                       {"id": "sqlrepo", "version": "1.0", "status": "specified", "layer": "infrastructure", "domain": "sales", "provides": ["customer-repo"], "source_paths": ["sqlrepo"]}]})
+    for d in ("orders", "sqlrepo"): (tmp_path / d).mkdir(); (tmp_path / d / "__init__.py").write_text("")
+    (tmp_path / "orders/ports.py").write_text("class CustomerRepository: ...\n"); (tmp_path / "orders/service.py").write_text("x = 1\n")
+    (tmp_path / "sqlrepo/repo.py").write_text("from orders.ports import CustomerRepository\n")
+    assert mm.check_drift(s, tmp_path)["errors"] == [] and not [e for e in mm.validate_spec(s, "architecture") if "CAP-05" in e or "COMP-0" in e]
+    (tmp_path / "sqlrepo/repo.py").write_text("from orders.ports import CustomerRepository\nfrom orders.service import x\n")
+    assert mm.check_drift(s, tmp_path)["errors"] == ["drift: component 'sqlrepo' imports 'orders' (sqlrepo/repo.py -> orders/service.py) without a required capability or binding provided by 'orders'"]
+    s.capabilities[1].contract_paths = []; (tmp_path / "sqlrepo/repo.py").write_text("from orders.ports import CustomerRepository\n")
+    assert len(mm.check_drift(s, tmp_path)["errors"]) == 1  # no contract paths: nothing is accepted
+    s.components[0].layer, s.components[1].layer = "infrastructure", "domain"
+    assert "[CAP-05] Capability 'customer-repo' defined_by 'orders' (layer infrastructure) sits below its provider 'sqlrepo' (layer domain)" in mm.validate_spec(s, "architecture")
 
 
 def test_drift_cli_requires_root_and_reports_errors(tmp_path, capsys):
@@ -1347,6 +1423,9 @@ def test_render_layers_and_domains_follow_declared_order_and_escape():
     dom = mm.render_block(s, "domains").splitlines()
     assert dom[2] == f"| sales | orders \\| checkout | stock | {s.components[0].id} |" and dom[3] == f"| stock | - | - | {s.components[1].id} |"
     s.components[1].external = True; assert s.components[1].id not in mm.render_block(s, "domains").splitlines()[3]
+    s.system.layers[1] = mm.Layer(id=s.system.layers[1], description="use cases", forbids=["sqlalchemy*", "requests"])
+    lay = mm.render_block(s, "layers").splitlines()
+    assert lay[0] == "| Layer | Description | Forbids | Components | Source paths |" and lay[3].startswith(f"| {s.system.layers[1].id} | use cases | sqlalchemy*, requests | ") and lay[2].startswith("| interface | - | - |")
 
 
 def test_render_requirements_show_criterion_text_and_risks_show_owner_description_waiver():
@@ -1611,3 +1690,132 @@ def test_acceptance_without_git_and_cli_notes(tmp_path, capsys):
 def test_acceptance_numeric_revision_fails_with_a_clear_message():
     with pytest.raises(Exception, match="revision must be a quoted string"): mm.Acceptance.model_validate({"accepted_by": "x", "accepted_on": "2026-11-01", "revision": 0})
     assert mm.Acceptance.model_validate({"accepted_by": "x", "accepted_on": "2026-11-01", "revision": "0000000"}).revision == "0000000"
+
+
+def test_check_access_reports_direct_access_to_another_owners_resource(tmp_path, capsys):
+    s = spec(); s.data_models[0].namespace = "datafiles/*"; s.data_models[1].storage_role = "orders_rw"
+    (tmp_path / "access.yaml").write_text(yaml.safe_dump({"access": [
+        {"component": "inventory", "resource": "datafiles/pages", "mode": "write"}, {"component": "checkout", "resource": "datafiles/pages", "mode": "write"},
+        {"component": "checkout", "resource": "orders_rw"}, {"component": "checkout", "resource": "tmp"}, {"component": "ghost", "resource": "orders_rw", "mode": "read"}]}))
+    assert mm.check_access(s, tmp_path / "access.yaml") == ["access: component 'checkout' writes 'datafiles/pages' owned by 'inventory'",
+                                                           "access: component 'checkout' reads 'tmp', which no data model declares (namespace or storage_role)", "access: unknown component 'ghost' reads 'orders_rw'"]
+    (tmp_path / "bad.yaml").write_text(yaml.safe_dump({"access": [{"component": "checkout", "resource": "x", "mode": "delete"}]}))
+    assert mm.check_access(s, tmp_path / "bad.yaml")[0].startswith("access: cannot read access graph")
+    p = tmp_path / "spec.yaml"; p.write_text(yaml.safe_dump(s.model_dump(mode="json", exclude_none=True)))
+    assert mm.main([str(p), "--check-access", str(tmp_path / "access.yaml")]) == 1 and "owned by 'inventory'" in capsys.readouterr().out
+
+
+def test_report_duplicates_terms_concepts_term_ownership_and_rules(tmp_path, capsys):
+    cap = lambda i, **kw: {"id": i, "version": "1.0", "status": "specified", **kw}
+    comp = lambda i, d, p, own=(): {"id": i, "version": "1.0", "status": "specified", "domain": d, "provides": [p], "owns_data": list(own)}
+    dm = lambda i, o, f, **kw: {"id": i, "version": "1.0", "owner": o, "fields": dict.fromkeys(f, "string"), **kw}
+    s = mm.Spec.model_validate({"system": {"id": "s", "version": "1.0", "domains": [
+            {"id": "sales", "terms": {"customer": "a buyer with an account", "Customer": "a prospect", "order": "a purchase"}}, {"id": "billing", "terms": {"invoice": "a bill"}}, {"id": "shared"}]},
+        "capabilities": [cap("place-order"), cap("bill", invariants=["the credit limit of a customer is never exceeded"]), cap("order-lines")],
+        "components": [comp("orders", "sales", "place-order", ["customer", "cart-snapshot"]), comp("invoicing", "billing", "bill", ["billing-customer", "cart"]), comp("kernel", "shared", "order-lines")],
+        "data_models": [dm("customer", "orders", ["id", "name", "address"]), dm("billing-customer", "invoicing", ["id", "name", "address"]),
+                        dm("cart", "invoicing", ["cart_id", "buyer_id", "lines"]), dm("cart-snapshot", "orders", ["cartId", "buyerId", "lines"], derived_from=["cart"])],
+        "requirements": [{"id": "req-credit", "version": "1.0", "target": "place-order", "criteria": ["The credit limit of a customer is never exceeded!"]}]})
+    d = mm.duplicates_report(s)
+    assert d["terms"] == [{"domain": "sales", "terms": ["customer", "Customer"]}]
+    assert d["concepts"] == [{"models": ["customer", "billing-customer"], "domains": ["sales", "billing"], "same_name": False, "terms": ["customer"], "shared_fields": ["address", "name"]}]
+    assert d["term_ownership"] == [{"element": "billing-customer", "kind": "data model", "domain": "billing", "term": "customer", "term_domain": "sales"},
+                                   {"element": "order-lines", "kind": "capability", "domain": "shared", "term": "order", "term_domain": "sales"}]
+    assert d["rules"] == [{"rules": ["req-credit", "bill invariant"], "domains": ["sales", "billing"], "texts": ["The credit limit of a customer is never exceeded!", "the credit limit of a customer is never exceeded"]}]
+    assert mm.duplicates_report(s, ignore=["billing-customer", "bill"])["concepts"] == mm.duplicates_report(s, ignore=["billing-customer", "bill"])["rules"] == []
+    s.data_models[3].derived_from = []  # without lineage the camelCase copy is found with normalized fields; across specs too
+    assert {"models": ["cart", "cart-snapshot"], "domains": ["billing", "sales"], "same_name": False, "terms": [], "shared_fields": ["buyerid", "lines"]} in mm.duplicates_report(s)["concepts"]
+    o = s.model_copy(deep=True); o.data_models = [mm.DataModel.model_validate(dm("Customer", "orders", ["x"]))]
+    assert mm.duplicates_report(mm.Spec.model_validate({**s.model_dump(), "data_models": []}), {"up": o})["concepts"] == []  # one side only: nothing to compare
+    assert {"models": ["customer", "up:Customer"], "domains": ["sales", "up:sales"], "same_name": True, "terms": ["customer"], "shared_fields": []} in mm.duplicates_report(s, {"up": o})["concepts"]
+    s.data_models[3].derived_from = ["cart"]
+    p = tmp_path / "spec.yaml"; p.write_text(yaml.safe_dump(s.model_dump(mode="json", exclude_none=True), sort_keys=False))
+    assert mm.main([str(p), "--report", "duplicates"]) == 0
+    out = capsys.readouterr().out
+    assert "### Possible duplicate authority" in out and "| customer, billing-customer | sales, billing | term customer, 2 shared fields | address, name |" in out
+    assert "| sales | - | - | orders | customer: a buyer with an account; Customer: a prospect; order: a purchase |" in mm.render_block(s, "domains")
+    with pytest.raises(SystemExit): mm.main([str(p), "--report", "risks", "--ignore-duplicate", "x"])
+
+
+def test_report_duplicates_skips_key_references_and_bookkeeping_fields(tmp_path, capsys):
+    comp = lambda i, d, p, m: {"id": i, "version": "1.0", "status": "specified", "domain": d, "provides": [p], "owns_data": [m]}
+    dm = lambda i, o, f: {"id": i, "version": "1.0", "owner": o, "fields": dict.fromkeys(f, "x")}
+    s = mm.Spec.model_validate({"system": {"id": "demo", "version": "1.0", "domains": [{"id": "people"}, {"id": "shop"}]},
+        "capabilities": [{"id": k, "version": "1.0", "status": "specified"} for k in ("lookup", "buy")],
+        "components": [comp("users", "people", "lookup", "user"), comp("orders", "shop", "buy", "order")],
+        "data_models": [dm("user", "users", ["user_id", "status", "created_at", "version"]), dm("order", "orders", ["order_id", "user_id", "status", "created_at", "version"])]})
+    assert mm.duplicates_report(s)["concepts"] == []  # a key reference and bookkeeping fields only
+    s.data_models[0].fields |= {"unit_price": "x"}; s.data_models[1].fields |= {"unitPrice": "x", "qty": "x"}
+    assert [x["shared_fields"] for x in mm.duplicates_report(s)["concepts"]] == [["unitprice"]]
+    s.data_models[1].fields["receipt_id"] = "x"; s.data_models[0].fields |= {"receiptId": "x"}; s.data_models[0].schema_path = "pay.mdl#User"
+    assert [x["shared_fields"] for x in mm.duplicates_report(s)["concepts"]] == [["receiptid", "unitprice"]]
+    (tmp_path / "pay.mdl").write_text("domain pay {\n  aggregate User @ 1 { @key receiptId: uuid  unitPrice: i64 }\n}\n")  # receipt_id is the user model's key: a reference
+    assert [x["shared_fields"] for x in mm.duplicates_report(s, root=tmp_path)["concepts"]] == [["unitprice"]]
+    assert "| user, order | people, shop | 1 shared field | unitprice |" in mm.report(s, "duplicates", root=tmp_path)
+    s.data_models[0].schema_path = "models/pay.mdl#User"  # unreadable under root: keys fall back to <model>_id, and the report says so
+    assert mm.duplicates_report(s, root=tmp_path)["unread_schemas"] == [f"user: no file 'models/pay.mdl' under {tmp_path}"]
+    assert f"note: 1 schema not read, so references to their keys may count as shared fields (check --root): user: no file 'models/pay.mdl' under {tmp_path}" in mm.report(s, "duplicates", root=tmp_path)
+    assert mm.duplicates_report(s)["unread_schemas"] == []  # no root: schemas not read at all
+    s.data_models[0].schema_path = "pay.mdl#User"
+    p = tmp_path / "spec.yaml"; p.write_text(yaml.safe_dump(s.model_dump(mode="json", exclude_none=True)))
+    assert mm.main([str(p), "--report", "duplicates", "--json"]) == 0 and json.loads(capsys.readouterr().out)["concepts"][0]["shared_fields"] == ["unitprice"]  # default root: the spec's directory
+    s.data_models += [mm.DataModel.model_validate(dm(f"m{i}", "users", ["tenant", f"f{i}"])) for i in range(3)]
+    s.data_models[1].fields["tenant"] = "x"  # tenant in most models (4 of 5): bookkeeping
+    assert [x["models"] for x in mm.duplicates_report(s)["concepts"]] == [["user", "order"]]
+
+
+def test_report_architecture_domains_layers_hubs_via_lineage_and_drift(tmp_path, capsys):
+    cap = lambda i: {"id": i, "version": "1.0", "status": "specified"}
+    comp = lambda i, d, l, p, r=(), **kw: {"id": i, "version": "1.0", "status": "specified", "domain": d, "layer": l, "provides": [p], "requires": list(r), **kw}
+    s = mm.Spec.model_validate({"system": {"id": "s", "version": "1.0", "layers": ["app", "core", "base"],
+            "domains": [{"id": "sales", "uses": ["shared", "billing"]}, {"id": "billing", "uses": ["shared"], "terms": {"invoice": "a bill"}}, {"id": "shared"}]},
+        "capabilities": [cap(x) for x in ("order", "bill", "codec", "tx")],
+        "components": [comp("orders", "sales", "app", "order", ["codec", "tx", "bill"], via={"bill": "tx"}, owns_data=["invoice-copy"]), comp("billing", "billing", "core", "bill", ["codec"], owns_data=["invoice"]),
+                       comp("kernel", "shared", "base", "codec"), comp("txp", "shared", "core", "tx")],
+        "data_models": [{"id": "invoice", "version": "1.0", "owner": "billing", "fields": {}}, {"id": "invoice-copy", "version": "1.0", "owner": "orders", "fields": {}, "derived_from": ["invoice"]}]})
+    d = mm.architecture_report(s)
+    sales = d["domains"][0]
+    assert [x["capability"] for x in sales["outbound"]] == ["bill", "codec", "tx"] and sales["stale_uses"] == [] and d["domains"][1]["stale_uses"] == []
+    assert [x["domain"] for x in d["domains"][2]["inbound"]] == ["sales", "sales", "billing"]
+    assert d["layers"][0]["skipping"] == [{"component": "orders", "capability": "codec", "provider": "kernel", "skipped": ["core"]}] and d["skips"] == {"orders": 1}
+    s2 = s.model_copy(deep=True); s2.capabilities.append(mm.Capability.model_validate(cap("hash"))); s2.components[2].provides.append("hash"); s2.components[0].requires.append("hash")
+    assert "| app | orders | orders → kernel: codec, hash (skips core) |" in mm.render_block(s2, "report:architecture")  # one entry per pair, capabilities named
+    assert d["hubs"] == [{"component": "kernel", "domain": "shared", "dependent_domains": {"billing": ["codec"], "sales": ["codec"]}, "data_from": [], "domain_data": [], "foreign_terms": []}]
+    assert d["via"] == [{"component": "orders", "capability": "bill", "via": "tx", "provider": "billing"}]
+    assert [(x["model"], x["channel"]) for x in d["lineage"]] == [("invoice-copy", "via")] and "drift" not in d
+    s.components[0].requires.remove("bill"); s.components[0].via = {}  # sales still declares uses: billing
+    d = mm.architecture_report(s, tmp_path)
+    assert d["domains"][0]["stale_uses"] == ["billing"] and d["lineage"][0]["channel"] == "none"
+    assert d["drift"] == {"undeclared": 0, "forbidden": 0, "other": 0, "unchecked": 4}
+    p = tmp_path / "spec.yaml"; p.write_text(yaml.safe_dump(s.model_dump(mode="json", exclude_none=True), sort_keys=False))
+    assert mm.main([str(p), "--report", "architecture"]) == 0
+    out = capsys.readouterr().out
+    assert "| kernel | shared | billing: codec; sales: codec | - | none (technical kernel) | - |" in out and "| app | orders | orders → kernel: codec (skips core) |" in out and "### Drift" not in out
+    assert "### Drift" in mm.render_block(s, "report:architecture", tmp_path)
+
+
+def test_compat_reports_architecture_changes_from_a_git_revision(tmp_path, capsys):
+    import shutil, subprocess
+    old = spec(); old.system.domains = [mm.Domain(id="sales"), mm.Domain(id="stock")]; old.components[0].domain = old.components[1].domain = "sales"
+    new = old.model_copy(deep=True); new.system.domains[0].uses = ["stock"]; new.components[1].domain = "stock"; new.components[1].layer = "infrastructure"
+    new.risks.append(mm.Risk(id="r-dom", target="checkout", treatment="mitigation", mitigated_by=["req-order"], waives="domain-violation", expires="release"))
+    assert mm.architecture_changes(old, new) == ["architecture: domain 'sales' now uses 'stock'", "architecture: component 'inventory' moved from layer 'domain' to 'infrastructure'",
+        "architecture: component 'inventory' moved from domain 'sales' to 'stock'", "architecture: new cross-domain dependency 'checkout' -> 'reserve-inventory' of 'inventory' (sales -> stock)",
+        "architecture: new waiver 'r-dom' (domain-violation) on 'checkout'"]
+    assert mm.architecture_changes(new, new) == []
+    dump = lambda s, **kw: yaml.safe_dump({**s.model_dump(mode="json", exclude_none=True), **kw}, sort_keys=False)
+    (tmp_path / "frag.yaml").write_text(yaml.safe_dump({"risks": []}))
+    (tmp_path / "spec.yaml").write_text(dump(old, include=["frag.yaml"]))
+    if not shutil.which("git"): pytest.skip("needs git")
+    g = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=tmp_path, check=True, capture_output=True, text=True)
+    g("init", "-q"); g("add", "."); g("commit", "-qm", "old")
+    (tmp_path / "spec.yaml").write_text(dump(new))
+    p = str(tmp_path / "spec.yaml")
+    assert mm.main([p, "--compat", "git:HEAD", "--stage", "architecture"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("VALID\nnote: architecture: domain 'sales' now uses 'stock'\n") and "new waiver 'r-dom'" in out
+    assert mm.main([p, "--compat", "git:HEAD", "--compat-architecture", "strict", "--stage", "architecture", "--json"]) == 1
+    o = json.loads(capsys.readouterr().out); assert len(o["errors"]) == 5 == len(o["architecture_changes"])
+    assert mm.main([p, "--stage", "architecture", "--max-cross-domain", "1"]) == 0 and mm.main([p, "--stage", "architecture", "--max-cross-domain", "0"]) == 1
+    assert "[ratchet] 1 cross-domain dependencies exceed --max-cross-domain 0" in capsys.readouterr().out
+    assert mm.main([p, "--compat", "git:nope"]) == 1 and "cannot read revision 'nope'" in capsys.readouterr().out

@@ -134,7 +134,7 @@ class SystemSpecConsistencyTests(unittest.TestCase):
             did = re.search(r"^\s*-\s*id:\s*(\S+)", block, re.M).group(1)
             sm = re.search(r"^\s*schema_path:\s*(\S+)", block, re.M)
             self.assertIsNotNone(sm, f"DataModel '{did}' must declare schema_path")
-            schema_rel = sm.group(1)
+            schema_rel = sm.group(1).split("#", 1)[0]
             self.assertTrue(
                 (ROOT / schema_rel).is_file(),
                 f"DataModel '{did}' schema_path '{schema_rel}' does not exist",
@@ -225,8 +225,8 @@ class SystemSpecConsistencyTests(unittest.TestCase):
 
     def test_system_spec_verification_stage_validation(self):
         """2.0 gate (docs/plans/business-spec-adoption.md Q7): the spec validates at
-        verification stage until the target release. The stage runs on its own
-        because the CLI skips stage invariants when --check-artifacts/--check-drift pass."""
+        verification stage until the target release. The stage runs on its own as a
+        cross-check of the --check-artifacts/--check-drift run (IMP-006)."""
         import shutil
         import subprocess
 

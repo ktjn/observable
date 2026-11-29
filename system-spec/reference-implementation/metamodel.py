@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, ast, fnmatch, hashlib, json, os, re, subprocess, sys, tomllib, yaml
+import argparse, ast, fnmatch, hashlib, io, json, os, re, subprocess, sys, tarfile, tempfile, tomllib, yaml
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import date, datetime
@@ -35,6 +35,8 @@ INVARIANTS = {
     "DATA-04": ("architecture", None, "Derived data keeps its sources' classification unless declassified by an active requirement."),
     "DATA-05": ("architecture", None, "Data classifications are known before architecture acceptance."),
     "DATA-06": ("inventory", None, "Unknown classifications name an active review requirement; declared reviews resolve."),
+    "DATA-07": ("architecture", "shared-storage", "Data models of different owners do not share a namespace or storage_role."),
+    "DATA-08": ("architecture", "hidden-channel", "With system.lineage_channel required, a data model derived from another owner's model has a dependency path between the two owners (pull, push, via or mediated)."),
     "EV-01": ("inventory", None, "Model-check evidence states its bounds."),
     "EV-02": ("inventory", None, "Superseding evidence passes and supersedes failed evidence of the same requirement."),
     "EV-03": ("inventory", None, "Supersession states a reason."),
@@ -60,6 +62,7 @@ INVARIANTS = {
     "CAP-02": ("architecture", None, "Capabilities required across components declare an interface."),
     "CAP-03": ("architecture", None, "Interfaces define operation, idempotent, auth and map errors to failure modes."),
     "CAP-04": ("verification", None, "Active capabilities have requirements."),
+    "CAP-05": ("architecture", None, "A capability's defined_by names an internal component that requires it, in the same or a higher layer than its providers; contract_paths need defined_by."),
     "COMP-01": ("architecture", None, "Components provide at least one capability."),
     "COMP-02": ("architecture", None, "Component layers are declared."),
     "COMP-03": ("architecture", "context-budget", "Components fit the context budget."),
@@ -73,9 +76,11 @@ INVARIANTS = {
     "COMP-11": ("architecture", None, "External components declare no layer, domain, requires, test_paths or fakes."),
     "COMP-12": ("verification", None, "A component's formal_assessment names indicators when it applies, a rationale when it does not, and cites existing model-check or proof evidence."),
     "COMP-13": ("release", None, "A component assessed as needing formal verification has passing model-check or proof evidence, or an accepted risk on it named by formal_assessment.risk."),
+    "COMP-14": ("architecture", "layer-policy", "Dependencies follow system.layer_policy: no skipped layers when skip is deny, none within a layer when same_layer is deny."),
     "DOM-01": ("architecture", None, "Component domains and domain uses are declared."),
     "DOM-02": ("architecture", "domain-violation", "Cross-domain dependencies are declared in Domain.uses."),
     "DOM-03": ("architecture", "dependency-cycle", "Domain uses are acyclic."),
+    "DOM-04": ("architecture", "neutral-layer", "A component in a domain-neutral layer neither requires capabilities of another domain's components nor owns data derived from another domain's data."),
     "REQ-01": ("verification", "verification-category", "Active requirements cover all required verification categories (all ten unless `system.verification_categories` narrows them)."),
     "REQ-02": ("verification", None, "Requirement dependencies and refinements are acyclic."),
     "REQ-03": ("verification", None, "Requirement conflicts are resolved by an active requirement."),
@@ -143,6 +148,19 @@ class Domain(M):
     id: str = ID
     description: str = F("Purpose and boundary.", "")
     uses: list[str] = F("Domains this domain's components may depend on (§ 2).", [])
+    terms: dict[str, str] = F("Glossary: term -> definition in this domain; IDs of data models and capabilities use terms, and --report duplicates lists terms defined twice, duplicated concepts and rules, and terms used outside their domain (§ 2).", {})
+
+class Layer(M):
+    """Layer with its responsibility and the dependencies its own code must not name (§ 2)."""
+    id: str = ID
+    description: str = F("Responsibility of the layer, whatever the layering model (application tiers, abstraction levels, protocol stack, dependency order).", "")
+    domain_neutral: bool = F("The layer is shared by all domains and must not become a hidden integration point between them: its components neither require another domain's capabilities nor own data derived from another domain's data (DOM-04) (§ 2).", False)
+    forbids: list[str] = F("Package or import globs this layer's own code must not depend on (e.g. tokio, rand, 'sqlalchemy*'); --check-drift matches them by name against Cargo, package.json, Python import and --deps dependencies, third-party ones included; transitive dependencies are not checked (§ 2).", [])
+
+class LayerPolicy(M):
+    """Which downward dependencies the layering permits (§ 2); upward ones are always COMP-05 violations."""
+    skip: Literal["allow", "deny"] = F("deny: a component may depend only on its own or the next lower layer (protocol stacks, strictly layered engines) (COMP-14).", "allow")
+    same_layer: Literal["allow", "deny"] = F("deny: components of one layer must not depend on each other (sibling plug-ins, drivers) (COMP-14).", "allow")
 
 class Refinement(M):
     """Declared deviation of this spec from a baseline import (§ 12)."""
@@ -196,7 +214,7 @@ class SystemDef(M):
     id: str = ID
     version: str = VER
     status: Status = ST
-    layers: list[str] = F("Layers, highest first; dependencies point downward (§ 2).", [])
+    layers: list[str | Layer] = F("Layers, highest first; dependencies point downward. A name, or a Layer with its description and forbidden dependencies (§ 2).", [])
     domains: list[Domain] = F("Domains; unordered, each may span layers (§ 2).", [])
     external_sources: list[str] = F("Registered external data sources (§ 5).", [])
     imports: list[SpecImport] = F("Pinned references to other systems' specs; their capabilities are used as '<id>:<capability>' (§ 2).", [])
@@ -208,6 +226,16 @@ class SystemDef(M):
     evidence_methods: dict[str, list[Method]] = F("Requirement holder -> allowed evidence methods (EV-07); holders not listed are unrestricted (§ 8).", {})
     release_scope: list[str] = F("Priorities in scope at release; other active requirements are deferred, not passed (§ 11).", [])
     acceptance: Acceptance | None = F("Recorded acceptance decision; passing the stage does not imply it, and the validator reports when the record is stale (§ 11).", None)
+    @property
+    def layer_ids(self) -> list[str]: return [l if isinstance(l, str) else l.id for l in self.layers]
+
+    def layer(self, lid: str | None) -> Layer | None:
+        """The Layer named `lid` (a plain name becomes a Layer without description or forbids)."""
+        return next((Layer(id=l) if isinstance(l, str) else l for l in self.layers if (l if isinstance(l, str) else l.id) == lid), None)
+
+    lineage_channel: Literal["optional", "required"] = F("required: a data model derived from another owner's model needs a dependency path between the owners, else the copy is fed through a hidden channel (DATA-08) (§ 5).", "optional")
+    layer_policy: LayerPolicy = F("Whether dependencies may skip layers or stay within one; default allows both (COMP-14) (§ 2).", LayerPolicy())
+    field_naming: Literal["exact", "normalized"] = F("How --check-drift compares data model fields with schema properties: exact names, or case- and separator-insensitive (cart_id = cartId = CartId) (§ 5).", "exact")
 
 class Interface(M):
     """Interface contract of an exposed capability (§ 4)."""
@@ -232,6 +260,8 @@ class Capability(M):
     invariants: list[str] = F("Contract invariants.", [])
     failure_modes: list[str] = F("Named failure modes.", [])
     interface: Interface | None = F("Interface contract; required when another component requires this capability.", None)
+    defined_by: str | None = F("Consumer component that owns the contract (a port, a plug-in API) implemented by lower-layer providers; it requires the capability (CAP-05) (§ 4).", None)
+    contract_paths: list[str] = F("Repository-relative files or directories of defined_by's code holding the contract; --check-drift accepts a provider's imports of them, and only of them (§ 4).", [])
 
 class MockBinding(M):
     """Provider-owned, programmable substitute for one capability."""
@@ -283,12 +313,12 @@ class DataModel(M):
     owner: str = F("Owning component ID; must list this model in owns_data.")
     classification: Literal["unknown", "public", "internal", "confidential", "restricted"] = F("Classification; unknown requires review and is inventory-only.", "unknown")
     classification_review: str | None = F("Active requirement resolving an unknown/provisional classification.", None)
-    namespace: str | None = F("Physical schema or database namespace prefix (e.g. 'auth', 'control').", None)
-    storage_role: str | None = F("Dedicated database/storage role with access permissions (e.g. 'observable_auth_role').", None)
+    namespace: str | None = F("Physical schema or database namespace prefix (e.g. 'auth', 'control'); not shared with another owner's models (DATA-07).", None)
+    storage_role: str | None = F("Dedicated database/storage role with access permissions (e.g. 'observable_auth_role'); not shared with another owner's models (DATA-07).", None)
     fields: dict[str, str] = F("Field name -> type description.")
     derived_from: list[str] = F("Source DataModel IDs (lineage).", [])
     external_source: str | None = F("Entry in system.external_sources.", None)
-    schema_path: str | None = F("Physical schema artifact (§ 5).", None)
+    schema_path: str | None = F("Physical schema artifact (§ 5); an optional fragment names the type for --check-drift: 'file.json#/$defs/Cart' (JSON Pointer) or 'file.mdl#Cart' (aggregate, entity, event, value, record or projection).", None)
     declassified_by: str | None = F("Verified requirement authorizing lower classification than sources.", None)
 
 class Threshold(M):
@@ -356,8 +386,8 @@ class Risk(M):
     residual_accepted: bool = F("Residual risk explicitly accepted.", False)
     transferred_to: str | None = F("Counterparty for 'transfer'.", None)
     waives: Literal["layer-violation", "dependency-cycle", "shared-data-ownership", "context-budget", "verification-category",
-                    "domain-violation",
-                    "DATA-03", "COMP-03", "COMP-05", "COMP-06", "DOM-02", "DOM-03", "REQ-01"] | None = F("Waived violation kind or invariant ID (below release).", None)
+                    "domain-violation", "shared-storage", "layer-policy", "neutral-layer", "hidden-channel",
+                    "DATA-03", "DATA-07", "DATA-08", "COMP-03", "COMP-05", "COMP-14", "COMP-06", "DOM-02", "DOM-03", "DOM-04", "REQ-01"] | None = F("Waived violation kind or invariant ID (below release).", None)
     expires: date | Literal["architecture", "verification", "release"] | None = F("Waiver expiry: ISO date or stage.", None)
 
 class Evidence(M):
@@ -522,6 +552,32 @@ def _via(c: Component) -> dict[str, str]:
 def resolve_capabilities(spec: Spec) -> dict[str, dict[str, str]]:
     return {c.id: {r.partition("@^")[0]: p for r in c.requires if (p := _resolve(spec, c, r)[0])} for c in spec.components}
 
+def lineage_channels(spec: Spec) -> list[dict]:
+    """How each cross-owner lineage edge (a data model derived from a model of another owner) is fed, from the resolved runtime dependencies (requires, not test_requires):
+    `via` (a direct dependency between the owners mediated at runtime, with the mediating capability), `pull` (the derived model's owner reaches the source owner), `push` (the reverse),
+    `mediated` (another component reaches both, e.g. a composition root; `mediated_by` lists them) or `none` (no path: a hidden channel such as a shared database, file drop or direct read)."""
+    g, caps = resolve_capabilities(spec), {c.id: c for c in spec.components}
+    models, out = {d.id: d for d in spec.data_models}, []
+    def reach(a):
+        seen, todo = set(), [a]
+        while todo:
+            for p in g.get(todo.pop(), {}).values():
+                if p not in seen: seen.add(p); todo.append(p)
+        return seen
+    r = {c: reach(c) for c in caps}
+    for d in sorted(spec.data_models, key=lambda x: x.id):
+        for x in d.derived_from:
+            if x not in models or (a := d.owner) == (b := models[x].owner) or a not in caps or b not in caps: continue
+            row = {"model": d.id, "owner": a, "source": x, "source_owner": b}
+            via = next(((m, cap) for m, n in ((a, b), (b, a)) for k, p in g[m].items() if p == n and (cap := _via(caps[m]).get(k))), None)
+            if via: row |= {"channel": "via", "via": via[1]}
+            elif b in r[a]: row["channel"] = "pull"
+            elif a in r[b]: row["channel"] = "push"
+            elif ms := sorted(c for c in caps if c not in (a, b) and {a, b} <= r[c]): row |= {"channel": "mediated", "mediated_by": ms}
+            else: row["channel"] = "none"
+            out.append(row)
+    return out
+
 def _cycles(g: dict[str, list[str]]) -> list[list[str]]:
     seen, stack, out = set(), [], []
     def visit(n):
@@ -626,7 +682,7 @@ def validate_spec(spec: Spec, stage: str = "release", today: date | None = None,
     reqs = {r.id: r for r in spec.requirements}
     active = {r.id: r for r in spec.requirements if r.status != "deprecated"}
     models = {d.id: d for d in spec.data_models}
-    layers = {l: i for i, l in enumerate(spec.system.layers)}
+    layers = {l: i for i, l in enumerate(spec.system.layer_ids)}
     doms = {d.id: d for d in spec.system.domains}
     evs = {e.id: e for e in spec.evidence}
     sid, sup, verified = spec.system.id, _superseded(spec), verified_requirements(spec)
@@ -760,10 +816,23 @@ def validate_spec(spec: Spec, stage: str = "release", today: date | None = None,
             if err: add("COMP-04", f"Component '{c.id}' has {err}")
             elif c.layer in layers and comps[p].layer in layers and layers[c.layer] > layers[comps[p].layer]:
                 add("COMP-05", f"Component '{c.id}' has layer violation depending on '{p}'", c.id, p)
+            elif c.layer in layers and comps[p].layer in layers and k not in _via(c) and not comps[p].external:
+                i, j, pol = layers[c.layer], layers[comps[p].layer], spec.system.layer_policy
+                if j > i + 1 and pol.skip == "deny": add("COMP-14", f"Component '{c.id}' ({c.layer}) depends on '{p}' ({comps[p].layer}), skipping {', '.join(spec.system.layer_ids[i + 1:j])}", c.id, p)
+                if j == i and pol.same_layer == "deny": add("COMP-14", f"Component '{c.id}' depends on '{p}' in the same layer '{c.layer}'", c.id, p)
             if not err and c.domain in doms and comps[p].domain in doms and comps[p].domain not in {c.domain, *doms[c.domain].uses}:
                 add("DOM-02", f"Component '{c.id}' in domain '{c.domain}' depends on '{p}' in undeclared domain '{comps[p].domain}'", c.id, p)
     for cy in _cycles({k: list(v.values()) for k, v in resolved.items()}):
         add("COMP-06", f"Dependency cycle: {' -> '.join(cy)}", *cy)
+    dom_of = lambda cid: comps[cid].domain if cid in comps and not comps[cid].external and comps[cid].domain in doms else None
+    for c in spec.components:
+        if c.external or not (l := spec.system.layer(c.layer)) or not l.domain_neutral or c.domain not in doms: continue
+        for k, p in sorted(resolved.get(c.id, {}).items()):
+            if dom_of(p) not in (None, c.domain): add("DOM-04", f"Component '{c.id}' in domain-neutral layer '{c.layer}' requires '{k}' from '{p}' of domain '{dom_of(p)}'", c.id, p)
+        for d in c.owns_data:
+            for x in models[d].derived_from if d in models else ():
+                if x in models and dom_of(models[x].owner) not in (None, c.domain):
+                    add("DOM-04", f"Component '{c.id}' in domain-neutral layer '{c.layer}' owns '{d}', derived from '{x}' of domain '{dom_of(models[x].owner)}'", c.id, d)
     for d in spec.system.domains:
         for u in d.uses:
             if u not in doms: add("DOM-01", f"Domain '{d.id}' uses undeclared domain '{u}'")
@@ -779,6 +848,23 @@ def validate_spec(spec: Spec, stage: str = "release", today: date | None = None,
         for x in dm.derived_from:
             if x in models and dm.classification in RANK and models[x].classification in RANK and dm.declassified_by not in active and RANK[dm.classification] < RANK[models[x].classification]:
                 add("DATA-04", f"DataModel '{dm.id}' violates classification propagation from '{x}'")
+    if spec.system.lineage_channel == "required":
+        for x in lineage_channels(spec):
+            if x["channel"] == "none": add("DATA-08", f"DataModel '{x['model']}' of '{x['owner']}' derives from '{x['source']}' of '{x['source_owner']}' with no dependency path between them (hidden channel)", x["model"], x["owner"], x["source_owner"])
+    for f in ("namespace", "storage_role"):
+        for v in sorted({getattr(d, f) for d in spec.data_models} - {None}):
+            ds = [d for d in spec.data_models if getattr(d, f) == v]
+            for d in ds[1:]:
+                if d.owner != ds[0].owner: add("DATA-07", f"Data models '{ds[0].id}' ({ds[0].owner}) and '{d.id}' ({d.owner}) share {f} '{v}'", ds[0].id, d.id, ds[0].owner, d.owner)
+    for cap in spec.capabilities:
+        if not cap.defined_by:
+            if cap.contract_paths: add("CAP-05", f"Capability '{cap.id}' declares contract_paths without defined_by")
+            continue
+        d = comps.get(cap.defined_by)
+        if not d or d.external or cap.id not in {r.partition("@^")[0] for r in d.requires}: add("CAP-05", f"Capability '{cap.id}' defined_by '{cap.defined_by}' must name an internal component that requires it"); continue
+        for p in spec.components:
+            if cap.id in p.provides and d.layer in layers and p.layer in layers and layers[d.layer] > layers[p.layer]:
+                add("CAP-05", f"Capability '{cap.id}' defined_by '{d.id}' (layer {d.layer}) sits below its provider '{p.id}' (layer {p.layer})")
     for cap in spec.capabilities:
         if cap.id in required and not cap.interface: add("CAP-02", f"Capability '{cap.id}' is required cross-component but has no interface")
         if cap.interface and (not cap.interface.operation.strip() or cap.interface.idempotent is None or not cap.interface.auth.strip() or set(cap.interface.errors) != set(cap.failure_modes)):
@@ -1000,6 +1086,38 @@ def compare_specs(old: Spec, new: Spec) -> list[str]:
         at(e, f"DataModel '{d.id}'") for d in old.data_models for e in (
             check_data_compatibility(d, dms[d.id]) if d.id in dms else ["[COMPAT-05] removed data model"])]
 
+def cross_domain_dependencies(spec: Spec) -> list[tuple[str, str, str]]:
+    """(consumer, capability, provider) for resolved runtime dependencies (requires) between internal components of different declared domains."""
+    comps, doms = {c.id: c for c in spec.components}, {d.id for d in spec.system.domains}
+    dom = lambda cid: comps[cid].domain if cid in comps and not comps[cid].external and comps[cid].domain in doms else None
+    return [(c, k, p) for c, ks in resolve_capabilities(spec).items() for k, p in sorted(ks.items()) if dom(c) and dom(p) and dom(c) != dom(p)]
+
+def architecture_changes(old: Spec, new: Spec) -> list[str]:
+    """Architecture changes since `old`, so existing coupling is tolerated and new coupling is decided explicitly: added Domain.uses entries, components that changed layer or domain,
+    new cross-domain dependencies and new waivers of architecture invariants."""
+    od, out = {d.id: d for d in old.system.domains}, []
+    out += [f"domain '{d.id}' now uses '{u}'" for d in new.system.domains for u in d.uses if u not in (od[d.id].uses if d.id in od else [])]
+    oc = {c.id: c for c in old.components}
+    out += [f"component '{c.id}' moved from {f} '{getattr(oc[c.id], f)}' to '{getattr(c, f)}'" for c in new.components if c.id in oc for f in ("layer", "domain") if getattr(oc[c.id], f) != getattr(c, f)]
+    dom = {c.id: c.domain for c in new.components}
+    seen = {(c, k) for c, k, _ in cross_domain_dependencies(old)}
+    out += [f"new cross-domain dependency '{c}' -> '{k}' of '{p}' ({dom[c]} -> {dom[p]})" for c, k, p in cross_domain_dependencies(new) if (c, k) not in seen]
+    arch = {x for i, (st, w, _) in INVARIANTS.items() if st == "architecture" and w for x in (i, w)}
+    ow = {(k.id, k.waives) for k in old.risks}
+    out += [f"new waiver '{k.id}' ({k.waives}) on '{k.target}'" for k in new.risks if k.waives in arch and (k.id, k.waives) not in ow]
+    return [f"architecture: {x}" for x in out]
+
+def load_revision(spec_path: str | Path, rev: str) -> Spec:
+    """The spec file as of git revision `rev`, with the include fragments of its directory at that revision (`git archive`, read-only, nothing checked out)."""
+    p = Path(spec_path).resolve()
+    git = lambda d, *x: subprocess.run(["git", "-C", str(d), *x], capture_output=True, timeout=60, check=False)
+    top, prefix = (git(p.parent, "rev-parse", f).stdout.decode().strip() for f in ("--show-toplevel", "--show-prefix"))
+    tar = git(top or p.parent, "archive", "--format=tar", f"{rev}:{prefix}" if prefix else rev)  # from the top level: in a subdirectory git archive keeps only that subdirectory's paths
+    if tar.returncode: raise OSError(f"cannot read revision '{rev}' of {p.parent}: {tar.stderr.decode().strip()}")
+    with tempfile.TemporaryDirectory() as t:
+        tarfile.open(fileobj=io.BytesIO(tar.stdout)).extractall(t, filter="data")
+        return load_spec(Path(t) / p.name)
+
 def context_slice(spec: Spec, cid: str) -> dict:
     c = next(x for x in spec.components if x.id == cid)
     capids = set(c.provides) | {r.partition("@^")[0] for r in c.requires}
@@ -1087,8 +1205,135 @@ def _overview_diagram(spec: Spec, kind: str) -> str:
 
 _md = lambda x: str(x).replace("|", "\\|").replace("\n", "<br>")  # GitHub splits table cells on '|' even inside code spans
 
-def report_data(spec: Spec, kind: str) -> dict | list:
-    """Data behind `report`: risks as row objects, coverage as {dimension: {component: {column: count, "Total": n}, "Total": {...}}}; single-valued dimensions after the first are left out."""
+def _tokens(s: str) -> list[str]:
+    """Words of an ID or term: camelCase, snake_case, kebab-case and spaces split alike."""
+    return re.findall(r"[a-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s).lower())
+
+def _uses_term(term: str, ident: str) -> bool:
+    t, i = _tokens(term), _tokens(ident)
+    return bool(t) and any(i[k:k + len(t)] == t for k in range(len(i) - len(t) + 1))
+
+def import_specs(spec: Spec, spec_file: str | Path | None) -> dict[str, Spec]:
+    """Imported specs that load from their `path` (relative to the spec file), by import ID; others are skipped."""
+    out = {}
+    for i in spec.system.imports if spec_file else ():
+        try: out[i.id] = load_spec(Path(spec_file).parent / i.path)
+        except (OSError, yaml.YAMLError, ValidationError, IncludeError): pass
+    return out
+
+BOOKKEEPING = {"id", "status", "state", "version", "revision", "etag", "createdat", "createdby", "updatedat", "updatedby", "modifiedat", "modifiedby", "deletedat"}
+
+def duplicates_report(spec: Spec, others: dict[str, Spec] | None = None, ignore: list[str] = (), root: str | Path | None = None) -> dict:
+    """Review aid, not an invariant: `terms` defined twice within a domain (compared normalized); `concepts`, data models of different domains (or of `others`, label -> Spec, e.g. imported specs) with
+    the same normalized name, an ID sharing a glossary term, or substantially overlapping normalized field names (at least 1 and half of the smaller model's, not counting references to
+    another model's key (`<model>_id`, or with `root` its `.mdl` `@key` fields) and bookkeeping fields: `BOOKKEEPING`, and fields in more than half of the models when there are at least 4), and no lineage between them;
+    `unread_schemas`, models whose `.mdl` schema could not be read under `root` (their keys fall back to `<model>_id`);
+    `term_ownership`, data models and capabilities whose ID uses a term of another domain's glossary (not of their own) and that a component outside that domain owns or provides;
+    `rules`, requirement criteria and statements and capability contract clauses with near-identical normalized text (token overlap >= 0.8, at least 3 words) in different domains and no refines/depends_on link.
+    `ignore` globs on model, capability and requirement IDs (qualified 'label:id' for other specs) keep known copies out."""
+    specs, lab = {"": spec, **(others or {})}, lambda l, x: f"{l}:{x}" if l else x
+    ign = lambda *ids: any(fnmatch.fnmatch(i, g) for i in ids for g in ignore)
+    def dom(sp, cid): return next((c.domain for c in sp.components if c.id == cid and not c.external), None)
+    terms = {(d.id, t) for d in spec.system.domains for t in {_norm(t): t for t in reversed(d.terms)}.values()}  # a term defined twice counts once
+    out = {"terms": [], "concepts": [], "term_ownership": [], "rules": [], "unread_schemas": []}
+    for d in spec.system.domains:
+        by = {}
+        for t in d.terms: by.setdefault(_norm(t), []).append(t)
+        out["terms"] += [{"domain": d.id, "terms": ts} for ts in by.values() if len(ts) > 1]
+    ms, linked = [], set()
+    for l, sp in specs.items():
+        up = {d.id: set(d.derived_from) for d in sp.data_models}
+        for d in sp.data_models:
+            seen, todo = set(), list(up.get(d.id, ()))
+            while todo:
+                if (x := todo.pop()) not in seen: seen.add(x); todo += up.get(x, ())
+            linked |= {(l, d.id, x) for x in seen} | {(l, x, d.id) for x in seen}
+            ms.append((l, d, dom(sp, d.owner)))
+    read = {l: schema_keys(sp, root) for l, sp in specs.items()} if root else {}
+    keys = {_norm(d.id) + "id" for _, d, _ in ms} | {k for ks, _ in read.values() for v in ks.values() for k in v}
+    out["unread_schemas"] = [f"{lab(l, m)}: {why}" for l, (_, bad) in read.items() for m, why in bad.items()]
+    freq = Counter(f for _, d, _ in ms for f in {_norm(f) for f in d.fields})
+    noise = keys | BOOKKEEPING | ({f for f, n in freq.items() if n * 2 > len(ms)} if len(ms) >= 4 else set())
+    content = lambda d: {_norm(f) for f in d.fields} - noise
+    for i, (l1, a, d1) in enumerate(ms):
+        for l2, b, d2 in ms[i + 1:]:
+            if (l1 == l2 and (d1 is None or d2 is None or d1 == d2 or (l1, a.id, b.id) in linked)) or ign(lab(l1, a.id), lab(l2, b.id)): continue
+            ca, cb = content(a), content(b); shared = sorted(ca & cb)
+            common = sorted({t for _, t in terms if _uses_term(t, a.id) and _uses_term(t, b.id)})
+            if _norm(a.id) == _norm(b.id) or common or len(shared) >= max(1, -(-min(len(ca), len(cb)) // 2)):
+                out["concepts"].append({"models": [lab(l1, a.id), lab(l2, b.id)], "domains": [lab(l1, d1 or "-"), lab(l2, d2 or "-")], "same_name": _norm(a.id) == _norm(b.id), "terms": common, "shared_fields": shared})
+    prov = {k: c.id for c in spec.components for k in c.provides}
+    for kind, xs, own in (("data model", spec.data_models, lambda x: x.owner), ("capability", spec.capabilities, lambda x: prov.get(x.id))):
+        for x in sorted(xs, key=lambda x: x.id):
+            mine = dom(spec, own(x))
+            for td, t in sorted(terms):
+                if td != mine and _uses_term(t, x.id) and not any(_uses_term(u, x.id) and ud == mine for ud, u in terms) and not ign(x.id):
+                    out["term_ownership"].append({"element": x.id, "kind": kind, "domain": mine, "term": t, "term_domain": td})
+    owner, rules = _owner(spec), []
+    for r in _active(spec):
+        for txt in [*([r.statement] if r.statement else []), *(c.text if isinstance(c, Criterion) else c for c in r.criteria)]: rules.append((r.id, dom(spec, owner.get(r.target)), txt, {r.id, *r.refines, *r.depends_on}))
+    for cap in spec.capabilities:
+        for k in ("preconditions", "postconditions", "invariants"):
+            rules += [(f"{cap.id} {k[:-1]}", dom(spec, prov.get(cap.id)), t, {cap.id}) for t in getattr(cap, k)]
+    for i, (a, da, ta, la) in enumerate(rules):
+        for b, db, tb, lb in rules[i + 1:]:
+            wa, wb = set(_tokens(ta)), set(_tokens(tb))
+            if da and db and da != db and not (la & lb) and min(len(wa), len(wb)) >= 3 and len(wa & wb) / len(wa | wb) >= 0.8 and not ign(a.split()[0], b.split()[0]):
+                out["rules"].append({"rules": [a, b], "domains": [da, db], "texts": [ta, tb]})
+    return out
+
+def _group(pairs) -> dict:
+    """(key, value) pairs -> {key: [values]} in first-seen order."""
+    out = {}
+    for k, v in pairs: out.setdefault(k, []).append(v)
+    return out
+
+def architecture_report(spec: Spec, root: str | Path | None = None) -> dict:
+    """Onboarding and refresh summary from resolved runtime dependencies (requires; test_requires excluded): per domain its components, outbound and inbound cross-domain dependencies
+    by capability and `uses` entries no dependency needs (`stale_uses`); per layer its components and the dependencies skipping layers (also counted per component, `skips`);
+    integration hubs (components required from more than one other domain, or owning data derived from more than one other domain), most dependent domains first, with the capabilities
+    each domain uses, whether the hub's domain owns data (none: a technical kernel) and the foreign glossary terms in IDs it owns or provides; runtime-mediated (via) dependencies;
+    cross-owner lineage with its channel (lineage_channels); with `root`, counts of the drift check's results."""
+    comps, doms, lids = {c.id: c for c in spec.components}, {d.id: d for d in spec.system.domains}, spec.system.layer_ids
+    res, models = resolve_capabilities(spec), {d.id: d for d in spec.data_models}
+    dom = lambda cid: comps[cid].domain if cid in comps and not comps[cid].external and comps[cid].domain in doms else None
+    edges = [(c, k, p) for c, ks in res.items() for k, p in sorted(ks.items())]
+    cross = [(c, k, p) for c, k, p in edges if dom(c) and dom(p) and dom(c) != dom(p)]
+    out = {"domains": [{"domain": d, "components": sorted(c for c in comps if dom(c) == d),
+                        "outbound": [{"component": c, "capability": k, "provider": p, "domain": dom(p)} for c, k, p in cross if dom(c) == d],
+                        "inbound": [{"component": c, "capability": k, "provider": p, "domain": dom(c)} for c, k, p in cross if dom(p) == d],
+                        "stale_uses": [u for u in doms[d].uses if not any(dom(c) == d and dom(p) == u for c, _, p in cross)]} for d in doms]}
+    li = {l: i for i, l in enumerate(lids)}
+    lay = lambda cid: comps[cid].layer if cid in comps and not comps[cid].external and comps[cid].layer in li else None
+    skips = [{"component": c, "capability": k, "provider": p, "skipped": lids[li[lay(c)] + 1:li[lay(p)]]} for c, k, p in edges if lay(c) and lay(p) and li[lay(p)] > li[lay(c)] + 1 and k not in _via(comps[c])]
+    out["layers"] = [{"layer": l, "components": sorted(c for c in comps if lay(c) == l), "skipping": [x for x in skips if lay(x["component"]) == l]} for l in lids]
+    out["skips"] = dict(sorted(Counter(x["component"] for x in skips).items()))
+    terms = duplicates_report(spec)["term_ownership"]
+    prov = {k: c.id for c in spec.components for k in c.provides}
+    hubs = []
+    for h in comps:
+        if not dom(h): continue
+        users = {}
+        for c, k, p in cross:
+            if p == h: users.setdefault(dom(c), set()).add(k)
+        data = sorted({dom(models[x].owner) for d in comps[h].owns_data if d in models for x in models[d].derived_from if x in models} - {None, dom(h)})
+        if len(users) > 1 or len(data) > 1:
+            hubs.append({"component": h, "domain": dom(h), "dependent_domains": {d: sorted(ks) for d, ks in sorted(users.items())}, "data_from": data,
+                         "domain_data": sorted(m.id for m in spec.data_models if dom(m.owner) == dom(h)),
+                         "foreign_terms": sorted({f"{t['term']} ({t['term_domain']})" for t in terms if (models[t["element"]].owner if t["kind"] == "data model" else prov.get(t["element"])) == h})})
+    out["hubs"] = sorted(hubs, key=lambda x: (-len(x["dependent_domains"]), x["component"]))
+    out["via"] = [{"component": c, "capability": k, "via": _via(comps[c])[k], "provider": p} for c, k, p in edges if k in _via(comps[c])]
+    out["lineage"] = lineage_channels(spec)
+    if root is not None:
+        d = check_drift(spec, root)
+        kind = lambda e: "forbidden" if "forbidden in layer" in e else "undeclared" if "without a required capability" in e or "use a fake" in e else "other"
+        out["drift"] = {**{k: sum(kind(e) == k for e in d["errors"]) for k in ("undeclared", "forbidden", "other")}, "unchecked": len(d["unchecked"])}
+    return out
+
+def report_data(spec: Spec, kind: str, others: dict[str, Spec] | None = None, ignore: list[str] = (), root: str | Path | None = None) -> dict | list:
+    """Data behind `report`: risks as row objects, coverage as {dimension: {component: {column: count, "Total": n}, "Total": {...}}}; single-valued dimensions after the first are left out; duplicates as duplicates_report."""
+    if kind == "duplicates": return duplicates_report(spec, others, ignore, root)
+    if kind == "architecture": return architecture_report(spec, root)
     if kind == "risks": return [{"risk": k.id, "target": k.target, "treatment": k.treatment, "mitigated_by": sorted(k.mitigated_by), "residual": "accepted" if k.residual_accepted else None, "transferred_to": k.transferred_to} for k in sorted(spec.risks, key=lambda x: x.id)]
     reqs, out, own = _active(spec), {}, _owner(spec)
     for title, key, cols in [("category", lambda r: r.category or "-", [*CATEGORIES, "-"]), ("priority", lambda r: r.priority or "-", sorted({r.priority or "-" for r in reqs})),
@@ -1099,10 +1344,27 @@ def report_data(spec: Spec, kind: str) -> dict | list:
         out[title] = {**{t: row(t) for t in sorted({own.get(r.target, r.target) for r in reqs})}, "Total": {**{c: v for c in used if (v := sum(n for (_, c2), n in cnt.items() if c2 == c))}, "Total": sum(cnt.values())}}
     return out
 
-def report(spec: Spec, kind: str) -> str:
-    """Markdown tables: risks (target, treatment, mitigations, transfer) or coverage (active requirements per owning component, capabilities and data models rolled up to their provider or owner, by category, priority and mandatory, each under a heading; with totals)."""
+def report(spec: Spec, kind: str, others: dict[str, Spec] | None = None, ignore: list[str] = (), root: str | Path | None = None) -> str:
+    """Markdown tables: risks (target, treatment, mitigations, transfer), coverage (active requirements per owning component, capabilities and data models rolled up to their provider or owner, by category, priority and mandatory, each under a heading; with totals) or duplicates (one section per kind)."""
     cell = lambda xs: ", ".join(map(str, xs)) or "-"
-    d = report_data(spec, kind)
+    d = report_data(spec, kind, others, ignore, root)
+    if kind == "architecture":
+        dep = lambda xs, f: _join(f"{x['component']} → {x['capability']} → {x['provider']} ({x['domain']})" for x in xs if f(x))
+        secs = [("Domains", ["Domain", "Components", "Outbound", "Inbound", "Unused uses"], [[x["domain"], cell(x["components"]), dep(x["outbound"], bool), dep(x["inbound"], bool), cell(x["stale_uses"])] for x in d["domains"]]),
+                ("Layers", ["Layer", "Components", "Skipping dependencies"], [[x["layer"], cell(x["components"]), _join(f"{c} → {p}: {', '.join(ks)} (skips {', '.join(sk)})" for (c, p, sk), ks in _group(((s["component"], s["provider"], tuple(s["skipped"])), s["capability"]) for s in x["skipping"]).items())] for x in d["layers"]]),
+                ("Integration hubs", ["Component", "Domain", "Dependent domains", "Data from", "Domain data", "Foreign terms"], [[x["component"], x["domain"], _join(f"{k}: {', '.join(v)}" for k, v in x["dependent_domains"].items()), cell(x["data_from"]), cell(x["domain_data"]) if x["domain_data"] else "none (technical kernel)", cell(x["foreign_terms"])] for x in d["hubs"]]),
+                ("Runtime-mediated (via)", ["Component", "Capability", "Via", "Provider"], [[x["component"], x["capability"], x["via"], x["provider"]] for x in d["via"]]),
+                ("Lineage", ["Model", "Owner", "Source", "Source owner", "Channel"], [[x["model"], x["owner"], x["source"], x["source_owner"], x["channel"] + (f" {x['via']}" if x.get("via") else f" by {', '.join(x['mediated_by'])}" if x.get("mediated_by") else "")] for x in d["lineage"]])]
+        if "drift" in d: secs.append(("Drift", ["Result", "Count"], [[k, str(v)] for k, v in d["drift"].items()]))
+        return "\n\n".join(f"### {t}\n\n" + (_table(h, rows) if rows else "none") for t, h, rows in secs)
+    if kind == "duplicates":
+        why = lambda x: ", ".join(filter(None, ["same name" if x["same_name"] else "", x["terms"] and "term " + "/".join(x["terms"]), x["shared_fields"] and f"{len(x['shared_fields'])} shared field{'s' * (len(x['shared_fields']) > 1)}"]))
+        secs = [("Terms defined twice", ["Domain", "Terms"], [[x["domain"], cell(x["terms"])] for x in d["terms"]]),
+                ("Possible duplicate authority", ["Models", "Domains", "Why", "Shared fields"], [[cell(x["models"]), cell(x["domains"]), why(x), cell(x["shared_fields"])] for x in d["concepts"]]),
+                ("Terms used outside their domain", ["Element", "Kind", "Domain", "Term", "Term domain"], [[x["element"], x["kind"], x["domain"], x["term"], x["term_domain"]] for x in d["term_ownership"]]),
+                ("Possible duplicate rules", ["Rules", "Domains", "Texts"], [[cell(x["rules"]), cell(x["domains"]), _join(x["texts"])] for x in d["rules"]])]
+        note = "" if not d["unread_schemas"] else f"\n\nnote: {len(d['unread_schemas'])} schema{'s' * (len(d['unread_schemas']) > 1)} not read, so references to their keys may count as shared fields (check --root): {_join(d['unread_schemas'])}"
+        return "\n\n".join(f"### {t}\n\n" + (_table(h, rows) if rows else "none") + (note if t == "Possible duplicate authority" else "") for t, h, rows in secs)
     if kind == "risks":
         rows = ["| " + " | ".join(_md(v) for v in (k['risk'], k['target'], k['treatment'], cell(k['mitigated_by']), k['residual'] or '-', k['transferred_to'] or '-')) + " |" for k in d]
         return "\n".join(["| Risk | Target | Treatment | Mitigated by | Residual | Transferred to |", "|---|---|---|---|---|---|", *rows])
@@ -1120,7 +1382,7 @@ def _table(head: list[str], rows: list[list]) -> str:
 def _join(xs) -> str: return "; ".join(map(str, xs))
 
 def render_block(spec: Spec, kind: str, root: str | Path | None = None, spec_file: str | Path | None = None) -> str:
-    """Markdown for one `<!-- system-spec: KIND -->` block: components, capabilities, contracts, data-models, layers, domains, requirements, evidence, status, evidence-summary, risks, `report:risks|coverage`, `diagram:<kind>` (Mermaid)."""
+    """Markdown for one `<!-- system-spec: KIND -->` block: components, capabilities, contracts, data-models, layers, domains, requirements, evidence, status, evidence-summary, risks, `report:risks|coverage|duplicates|architecture` (architecture with drift counts when `root` is given), `diagram:<kind>` (Mermaid)."""
     by = lambda xs: sorted(xs, key=lambda x: x.id)
     ev = {r.id: [e for e in spec.evidence if e.requirement_id == r.id] for r in spec.requirements}
     cell = lambda xs: ", ".join(map(str, xs))
@@ -1131,8 +1393,12 @@ def render_block(spec: Spec, kind: str, root: str | Path | None = None, spec_fil
     sel = lambda a: "every " + a.kind.replace("_", " ") + (f" ({', '.join(f'{k}={v}' for k, v in a.model_dump(exclude={'kind'}, exclude_none=True).items())})" if a.model_dump(exclude={"kind"}, exclude_none=True) else "")
     if kind == "requirements": return _table(["Requirement", "Version", "Status", "Target", "Applies to", "Category", "Priority", "Statement", "Criteria", "Evidence"], [[q.id, q.version, q.status + (" (proposed)" if q.proposed else ""), q.target, q.applies_to and sel(q.applies_to), q.category, q.priority, q.statement, _join(f"{c.id}: {c.text}" if isinstance(c, Criterion) else c for c in q.criteria), ", ".join(e.id for e in ev[q.id])] for q in by(spec.requirements)])
     own = lambda f, v: [c for c in spec.components if not c.external and getattr(c, f) == v]
-    if kind == "layers": return _table(["Layer", "Components", "Source paths"], [[l, cell(c.id for c in own("layer", l)), cell(p for c in own("layer", l) for p in c.source_paths)] for l in spec.system.layers])
-    if kind == "domains": return _table(["Domain", "Description", "Uses", "Components"], [[d.id, d.description, cell(d.uses), cell(c.id for c in own("domain", d.id))] for d in spec.system.domains])
+    if kind == "layers":  # Description and Forbids columns only when some layer declares them, so plain-name layers render as before
+        ls = list(map(spec.system.layer, spec.system.layer_ids)); extra = [(h, f) for h, f in (("Description", lambda l: l.description), ("Forbids", lambda l: cell(l.forbids))) if any(f(l) for l in ls)]
+        return _table(["Layer", *(h for h, _ in extra), "Components", "Source paths"], [[l.id, *(f(l) for _, f in extra), cell(c.id for c in own("layer", l.id)), cell(p for c in own("layer", l.id) for p in c.source_paths)] for l in ls])
+    if kind == "domains":  # the Terms column (the glossary) only when a domain declares terms
+        g = any(d.terms for d in spec.system.domains)
+        return _table(["Domain", "Description", "Uses", "Components", *(["Terms"] if g else [])], [[d.id, d.description, cell(d.uses), cell(c.id for c in own("domain", d.id)), *([_join(f"{t}: {v}" for t, v in d.terms.items())] if g else [])] for d in spec.system.domains])
     if kind == "evidence": return _table(["Evidence", "Requirement", "Subject", "Criteria", "Method", "Provenance", "Run", "Verifier", "Result"], [[e.id, f"{e.requirement_id}@{e.requirement_version}", e.subject_id, ", ".join(e.criteria), e.method, e.provenance, e.run, e.verifier, "passed" if e.passed else "failed"] for e in by(spec.evidence)])
     if kind == "status":
         act, ok = _active(spec), verified_requirements(spec)
@@ -1145,7 +1411,7 @@ def render_block(spec: Spec, kind: str, root: str | Path | None = None, spec_fil
     if kind == "evidence-summary": return _table(["Requirement", "Evidence", "Passed", "Failed"], [[q.id, len(ev[q.id]), sum(e.passed for e in ev[q.id]), sum(not e.passed for e in ev[q.id])] for q in by(spec.requirements)])
     if kind == "risks": return _table(["Risk", "Target", "Description", "Owner", "Treatment", "Mitigated by", "Residual", "Transferred to", "Waives"], [[k.id, k.target, k.description, k.owner, k.treatment, cell(k.mitigated_by), "accepted" if k.residual_accepted else None, k.transferred_to, k.waives and f"{k.waives}" + (f" until {k.expires}" if k.expires else "")] for k in by(spec.risks)])
     k, _, name = kind.partition(":")
-    if k == "report" and name in ("risks", "coverage"): return report(spec, name)
+    if k == "report" and name in ("risks", "coverage", "duplicates", "architecture"): return report(spec, name, import_specs(spec, spec_file) if name == "duplicates" else None, root=root if name == "architecture" else root or (spec_file and Path(spec_file).parent) if name == "duplicates" else None)
     if k == "diagram" and name in DIAGRAMS: return f"```mermaid\n{diagram(spec, name)}\n```"
     raise ValueError(f"unknown block kind '{kind}'")
 
@@ -1206,7 +1472,7 @@ def _component_diagram(spec: Spec) -> str:
     data = lambda d: f'{mid("d", d.id)}[("{d.id}<br>{d.namespace or d.storage_role}<br>{d.classification}")]' if stored(d) else f'{mid("d", d.id)}("{d.id}<br>{d.classification}")'
     owner = {c.id: c for c in spec.components}
     ext = lambda c: bool(c and c.external)
-    lay = lambda c: c.layer if c and c.layer in spec.system.layers else None
+    lay = lambda c: c.layer if c and c.layer in spec.system.layer_ids else None
     dom = lambda c: c.domain if c and c.domain in {d.id for d in spec.system.domains} else None
     def group(layer, ind):
         out = []
@@ -1217,7 +1483,7 @@ def _component_diagram(spec: Spec) -> str:
             else: out += [f"{ind}{x}" for x in body]
         return out
     out, layers = ["graph TB", f'  subgraph {mid("s", spec.system.id)}["{spec.system.id} v{spec.system.version} ({spec.system.status})"]'], []
-    for layer in spec.system.layers:
+    for layer in spec.system.layer_ids:
         if body := group(layer, "      "): out += [f'    subgraph {mid("l", layer)}["{layer}"]', *body, "    end"]; layers.append(mid("l", layer))
     out += group(None, "    ") + ["  end"]
     bare = lambda xs: {r.partition("@^")[0] for x in spec.components for r in getattr(x, xs)}
@@ -1747,7 +2013,7 @@ def check_scope(spec: Spec, component_id: str, changed: list[str], allow: list[s
     """Path-only handoff scope check (no filesystem access): changed files must lie under the component's source/test paths, fakes, owned schemas or allow entries."""
     c = next(x for x in spec.components if x.id == component_id)
     owned = [*c.source_paths, *(t for t in c.test_paths if not _is_selector(t)), *(f for f in c.fakes.values() if not _is_selector(f)),
-             *(d.schema_path for d in spec.data_models if d.owner == c.id and d.schema_path), *allow]
+             *(d.schema_path.partition("#")[0] for d in spec.data_models if d.owner == c.id and d.schema_path), *allow]
     ok, errors = [PurePosixPath(o.replace("\\", "/")) for o in owned], []
     for raw in changed:
         raw, p = raw.strip(), PurePosixPath(raw.strip().replace("\\", "/"))
@@ -1847,7 +2113,7 @@ def check_artifacts(spec: Spec, root: str | Path, stale: list[dict] | None = Non
         for path in c.fakes.values():
             if not _is_selector(path): check(path, file=True)
     for d in spec.data_models:
-        if d.schema_path: check(d.schema_path, file=True)
+        if d.schema_path: check(d.schema_path.partition("#")[0], file=True)
     for subj, b in spec.subject_bindings.items():
         for path, digest in b.artifacts.items(): check(path, digest, file=True, subj=subj)
     for r in [r for v in spec.views for r in v.references] + [r for x in spec.experiences for r in x.references]: check(r.path, r.sha256, file=True)
@@ -1909,10 +2175,13 @@ def _js_specifiers(text: str) -> list[str]:
     text = "\n".join(l for l in re.sub(r"/\*.*?\*/", "", text, flags=re.S).splitlines() if not l.lstrip().startswith("//"))
     return [next(g for g in m.groups() if g) for m in _JS_IMPORT.finditer(text)]
 
-def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ownership: bool = False, ignore: list[str] = (), others: dict[str, Spec] | None = None, label: str = "") -> dict[str, list[str]]:
-    """Optional static drift checks (parse only, never execute): Python import and Cargo edges vs requires/provides/bindings, JSON Schema properties vs model fields.
+def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ownership: bool = False, ignore: list[str] = (), others: dict[str, Spec] | None = None, label: str = "", forbids_dev: bool = False) -> dict[str, list[str]]:
+    """Optional static drift checks (parse only, never execute): Python import and Cargo edges vs requires/provides/bindings, JSON Schema properties and Modelable (.mdl) field names vs model fields
+    (`schema_path#fragment` names the type: a JSON Pointer or a .mdl type name; system.field_naming normalized compares names case- and separator-insensitively).
     deps: language-neutral dependency graph (YAML/JSON `packages: [{name, path}]`, `edges: [{from, to, kind: normal|dev|build}]`) checked like source imports, for any language.
     ownership: also an error when a package (a `--deps` package, or a Cargo.toml `[package]` / package.json with a name under root) belongs to no, or to several, internal components by `source_paths` (a path only under `test_paths` is not ownership); `ignore` globs (matched against the package's path or name) exempt spikes and fixtures; a component's `source_paths` entry inside a package that others own (overlapping ownership) or that `ignore` exempts (a claim on an ignored package; an exempted root package, `.`, covers only its own directory, so plain directories such as `models/` stay claimable) is an error too; `others` (label -> Spec) are the other specs describing the same repository: a package is owned when a component of any of them owns it, an error when components of several specs (or one) do, and components are then named `label:id` (`label` is this spec's).
+    Layer forbids: a dependency named by a component's own code that matches a glob of its layer's `forbids` is an error, in-root or third-party: Cargo [dependencies], [build-dependencies] and target-specific ones (by package name), package.json dependencies,
+    Python imports (full module name or its top-level package) and --deps edges; dev-dependencies and test files only with `forbids_dev`; transitive dependencies are not followed.
     Unchecked: test selectors, components without source_paths, external components' own sources, runtime-mediated (via) edges, in-root import/path-dependency targets owned by no component."""
     root, errors, unchecked = Path(root).resolve(), [], []
     def inside(raw):
@@ -1937,8 +2206,19 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
                 if f.is_file() and f.resolve().is_relative_to(root): return f.resolve()
     provides, allowed = {c.id: set(c.provides) for c in spec.components}, {c.id: {r.partition("@^")[0] for r in c.requires} | set(c.bindings.values()) for c in spec.components}
     seen = set()
+    def forbid(c, names, is_test, src, verb):
+        if is_test and not forbids_dev: return
+        for g in (lay.forbids if (lay := spec.system.layer(c.layer)) else ()):
+            if (n := next((n for n in names if fnmatch.fnmatch(n, g)), None)) and (c.id, n, src, is_test) not in seen:
+                seen.add((c.id, n, src, is_test)); errors.append(f"drift: {'tests of' if is_test else 'component'} '{c.id}' (layer {c.layer}) {verb} '{n}' forbidden in layer '{c.layer}'{f' by {g!r}' if g != n else ''} ({src})")
     tallowed = {c.id: {r.partition("@^")[0] for r in c.test_requires} for c in spec.components}
-    def edge(c, other, is_test, src, dst, what, verb):
+    capdef = {x.id: x for x in spec.capabilities}
+    ports = {}  # (provider, defining consumer) -> contract paths the provider may import
+    for c in spec.components:
+        for k in c.provides:
+            if (x := capdef.get(k)) and x.defined_by: ports.setdefault((c.id, x.defined_by), []).extend(t for p in x.contract_paths if (t := inside(p)))
+    def edge(c, other, is_test, src, dst, what, verb, at=None):
+        if other and at and any(at == t or t in at.parents for t in ports.get((c.id, other), ())): return  # the provider implements a port its consumer defines
         if not other and dst and (c.id, dst) not in seen:
             seen.add((c.id, dst)); unchecked.append(f"{c.id}: '{dst}' not owned by any component")
         if other and other != c.id and (c.id, other, is_test) not in seen:
@@ -1952,7 +2232,10 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
         for f in files:
             try: tree = ast.parse(f.read_text(encoding="utf-8"))
             except (OSError, SyntaxError, ValueError): errors.append(f"drift: cannot parse '{rel(f)}'"); continue
+            is_test = any(f.resolve() == t or t in f.resolve().parents for t in tests[c.id])
             for n in ast.walk(tree):
+                for mod in ([a.name for a in n.names] if isinstance(n, ast.Import) else [n.module] if isinstance(n, ast.ImportFrom) and n.module and not n.level else []):
+                    forbid(c, [mod, mod.split(".")[0]], is_test, rel(f), "imports")
                 if isinstance(n, ast.Import): cands = [(b, a.name.split(".")) for a in n.names for b in (root, root / "src")]
                 elif isinstance(n, ast.ImportFrom):
                     mod = n.module.split(".") if n.module else []
@@ -1962,8 +2245,7 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
                 for base, parts in cands:
                     target = find(base.resolve(), [p for p in parts if p != ".."]) if parts else None
                     other = target and owner(target)
-                    is_test = any(f.resolve() == t or t in f.resolve().parents for t in tests[c.id])
-                    edge(c, other, is_test, rel(f), target and rel(target), "imports", "import")
+                    edge(c, other, is_test, rel(f), target and rel(target), "imports", "import", target)
         ws = {}
         if (root / "Cargo.toml").is_file():
             try: ws = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8")).get("workspace", {}).get("dependencies", {})
@@ -1972,13 +2254,17 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
             try: toml = tomllib.loads(manifest.read_text(encoding="utf-8"))
             except (OSError, ValueError): errors.append(f"drift: cannot parse '{rel(manifest)}'"); continue
             for section, is_test in (("dependencies", False), ("build-dependencies", False), ("dev-dependencies", True)):
+                for t in [toml, *(x for x in (toml.get("target") or {}).values() if isinstance(x, dict))]:
+                    for name, dep in (t.get(section) or {}).items():
+                        d0 = ws.get(name) if isinstance(dep, dict) and dep.get("workspace") else dep
+                        forbid(c, [d0.get("package", name) if isinstance(d0, dict) else name], is_test, rel(manifest), "depends on")
                 for name, dep in toml.get(section, {}).items():
                     if isinstance(dep, dict) and dep.get("workspace"): dep = ws.get(name)
                     if isinstance(dep, dict) and isinstance(dep.get("path"), str):
                         base = root if dep is ws.get(name) else manifest.parent
                         target = (base / dep["path"]).resolve()
                         if target.is_relative_to(root) and not (is_test and (c.id, owner(target), False) in seen):
-                            edge(c, owner(target), is_test, rel(manifest), rel(target), "depends on", "depend on")
+                            edge(c, owner(target), is_test, rel(manifest), rel(target), "depends on", "depend on", target)
     pkgs = {}
     for ts in paths.values():
         for t in ts:
@@ -1986,6 +2272,13 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
                 if "node_modules" in pj.parts: continue
                 try: pkgs[json.loads(pj.read_text(encoding="utf-8"))["name"]] = pj.parent.resolve()
                 except (OSError, ValueError, KeyError, TypeError): pass
+    for c in spec.components:
+        if c.external or not (spec.system.layer(c.layer) and spec.system.layer(c.layer).forbids): continue
+        for pj in sorted({p for t in paths[c.id] for p in ([t] if t.name == "package.json" else t.rglob("package.json") if t.is_dir() else []) if "node_modules" not in p.parts}):
+            try: doc = json.loads(pj.read_text(encoding="utf-8"))
+            except (OSError, ValueError): continue
+            for sec, is_test in (("dependencies", False), ("peerDependencies", False), ("optionalDependencies", False), ("devDependencies", True)):
+                for n in doc[sec] if isinstance(doc, dict) and isinstance(doc.get(sec), dict) else (): forbid(c, [n], is_test, rel(pj), "depends on")
     def js_find(base, name):
         t = base / name
         for f in (t, *(t.with_name(t.name + e) for e in _JS_EXT), *(t / f"index{e}" for e in _JS_EXT)):
@@ -2002,7 +2295,7 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
                 elif (pn := max((n for n in pkgs if sp == n or sp.startswith(n + "/")), key=len, default=None)):
                     sub_ = sp[len(pn):].lstrip("/")
                     target = (js_find(pkgs[pn], sub_) if sub_ else None) or pkgs[pn]
-                if target: edge(c, owner(target), is_test, rel(f), rel(target), "imports", "import")
+                if target: edge(c, owner(target), is_test, rel(f), rel(target), "imports", "import", target)
     if deps:
         try:
             g = yaml.safe_load(Path(deps).read_text(encoding="utf-8")) or {}
@@ -2014,10 +2307,12 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
         unchecked += [f"package '{n}' ({by[n]}) not owned by any component" for n, c in sorted(comp.items()) if not c]
         unchecked += [f"edge '{a}' -> '{b}' names an unknown package" for a, b, _ in edges if a not in by or b not in by]
         cs = {c.id: c for c in spec.components}
+        for a, b, k in sorted(edges):
+            if comp.get(a) and not cs[comp[a]].external: forbid(cs[comp[a]], [b], k == "dev", f"{a} -> {b}", "depends on")
         for dev in (False, True):
             for a, b, k in sorted(edges):
                 if (k == "dev") == dev and comp.get(a) and comp.get(b) and not cs[comp[a]].external and not (dev and (comp[a], comp[b], False) in seen):
-                    edge(cs[comp[a]], comp[b], dev, a, b, "depends on", "depend on")
+                    edge(cs[comp[a]], comp[b], dev, a, b, "depends on", "depend on", inside(by[b]))
     if ownership:
         pk = {(t := inside(p)) and rel(t) or p: n for n, p in by.items()} if deps else {}
         for f in _tree_files(root, root):
@@ -2046,17 +2341,77 @@ def check_drift(spec: Spec, root: str | Path, deps: str | Path | None = None, ow
                 n, _, top = pkg[max(inner)[1]]; p = max(inner)[1]
                 if top is None: errors.append(f"drift: source path '{r}' of '{o}' lies inside package '{n}' ({p}), which --ownership-ignore exempts: a claim on an ignored package")
                 elif top and o not in top: errors.append(f"drift: source path '{r}' of '{o}' lies inside package '{n}' ({p}), owned by {', '.join(top)}: overlapping ownership")
+    key = _norm if spec.system.field_naming == "normalized" else str
     for d in spec.data_models:
         if not d.schema_path: continue
-        t = inside(d.schema_path)
+        file, _, frag = d.schema_path.partition("#")
+        t = inside(file)
         if t is None or not t.is_file(): errors.append(f"drift: cannot read schema '{d.schema_path}' for '{d.id}'"); continue
-        if t.suffix != ".json": unchecked.append(d.schema_path); continue
-        try: props = json.loads(t.read_text(encoding="utf-8")).get("properties")
-        except (OSError, ValueError, AttributeError): props = None
-        if not isinstance(props, dict): errors.append(f"drift: schema '{d.schema_path}' for '{d.id}' has no top-level properties"); continue
-        if missing := sorted(set(d.fields) - set(props)): errors.append(f"drift: fields of '{d.id}' missing from schema '{d.schema_path}': {', '.join(missing)}")
-        if extra := sorted(set(props) - set(d.fields)): errors.append(f"drift: properties of schema '{d.schema_path}' undeclared in model '{d.id}': {', '.join(extra)}")
+        if t.suffix not in (".json", ".mdl"): unchecked.append(f"{d.id}: schema '{d.schema_path}' ({t.suffix or 'no extension'} is not compared)"); continue
+        try: props, where = _mdl_fields(t.read_text(encoding="utf-8"), frag, d.id)[::2] if t.suffix == ".mdl" else _json_props(json.loads(t.read_text(encoding="utf-8")), frag)
+        except (OSError, ValueError) as e: errors.append(f"drift: schema '{d.schema_path}' for '{d.id}': {e}"); continue
+        if props is None: unchecked.append(f"{d.id}: schema '{d.schema_path}' {where}"); continue
+        mine, theirs = {key(f): f for f in d.fields}, {key(p): p for p in props}
+        if missing := sorted(mine[k] for k in set(mine) - set(theirs)): errors.append(f"drift: fields of '{d.id}' missing from schema '{d.schema_path}': {', '.join(missing)}")
+        if extra := sorted(theirs[k] for k in set(theirs) - set(mine)): errors.append(f"drift: properties of schema '{d.schema_path}' undeclared in model '{d.id}': {', '.join(extra)}")
     return {"errors": errors, "unchecked": unchecked}
+
+def _norm(name: str) -> str:
+    """Case- and separator-insensitive name: cart_id, cartId, CartId and cart-id compare equal."""
+    return re.sub(r"[\W_]", "", name).lower()
+
+def _json_props(doc, pointer: str) -> tuple[list[str], str]:
+    """Property names at a JSON Pointer ('' is the document root); ValueError when the pointer does not resolve or there are no properties."""
+    node = doc
+    for part in [p.replace("~1", "/").replace("~0", "~") for p in pointer.split("/")[1:]] if pointer else []:
+        node = node.get(part) if isinstance(node, dict) else node[int(part)] if isinstance(node, list) and part.isdigit() and int(part) < len(node) else None
+        if node is None: raise ValueError(f"'#{pointer}' does not resolve")
+    if not isinstance(node, dict) or not isinstance(node.get("properties"), dict): raise ValueError(f"no properties at '#{pointer}'" if pointer else "no top-level properties")
+    return list(node["properties"]), ""
+
+_MDL_TYPE = re.compile(r"\b(aggregate|entity|event|value|record|projection)\s+(\w+)[^{;]*\{")
+
+def _mdl_fields(text: str, name: str, model_id: str) -> tuple[list[str] | None, list[str], str]:
+    """Field names and `@key` fields of a Modelable type, parsed by name only (`name:`, `name?:`, `@key name:`, projection `name <-`; string literals and comments ignored; no type checking, no modelable tool): the type `name`,
+    else the one whose name matches the data model ID (normalized), else the only type; (None, [], reason) when none is chosen. ValueError when `name` is missing."""
+    text = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', lambda m: '""' if m[0][0] == '"' else "", text, flags=re.S)  # strings first: keywords and // inside them don't count
+    types = {}
+    for m in _MDL_TYPE.finditer(text):
+        depth, i = 1, m.end()
+        while depth and i < len(text): depth += {"{": 1, "}": -1}.get(text[i], 0); i += 1
+        body = re.sub(r'"[^"]*"|\([^()]*\)', "", text[m.end():i - 1])
+        types.setdefault(m[2], (re.findall(r"(?<![\w:.@])([A-Za-z_]\w*)\s*\??\s*(?::(?!:)|<-)", body), re.findall(r"@key\s+([A-Za-z_]\w*)", body)))
+    if name and name not in types: raise ValueError(f"no type '{name}' (found: {', '.join(types) or 'none'})")
+    pick = [name] if name else [t for t in types if _norm(t) == _norm(model_id)] or (list(types) if len(types) == 1 else [])
+    return (*types[pick[0]], "") if pick else (None, [], f"names no type and holds {len(types)}; add '#<Type>'")
+
+def schema_keys(spec: Spec, root: str | Path) -> tuple[dict[str, set[str]], dict[str, str]]:
+    """Normalized `@key` fields per data model whose `schema_path` is a `.mdl` type under root, and {model: reason} for `.mdl` schemas that could not be read; other formats are left out."""
+    out, bad, base = {}, {}, Path(root).resolve()
+    for d in spec.data_models:
+        file, _, frag = (d.schema_path or "").partition("#"); t = (base / file).resolve()
+        if Path(file).suffix != ".mdl": continue
+        if not t.is_relative_to(base) or not t.is_file(): bad[d.id] = f"no file '{file}' under {root}"; continue
+        try: out[d.id] = {_norm(k) for k in _mdl_fields(t.read_text(encoding="utf-8"), frag, d.id)[1]}
+        except (OSError, ValueError) as e: bad[d.id] = str(e)
+    return out, bad
+
+def check_access(spec: Spec, path: str | Path) -> list[str]:
+    """Language-neutral resource-access graph (YAML/JSON `access: [{component, resource, mode: read|write}]`, produced by project tooling: database grants, query logs, file-access traces, eBPF captures).
+    `resource` matches the data models whose `namespace` or `storage_role` equals it or is a glob matching it. Reported: access by a component other than every matching model's owner
+    (a capability or binding to the owner does not excuse direct access), access to a resource no data model declares, and unknown components."""
+    try:
+        g = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        rows = [(x["component"], x["resource"], x.get("mode", "read")) for x in g.get("access", [])]
+        if not all(isinstance(v, str) for r in rows for v in r) or {m for *_, m in rows} - {"read", "write"}: raise ValueError("bad types or mode")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as e: return [f"access: cannot read access graph '{path}': {e}"]
+    comps, out = {c.id for c in spec.components}, []
+    for c, res, mode in sorted(set(rows)):
+        if c not in comps: out.append(f"access: unknown component '{c}' {mode}s '{res}'"); continue
+        owners = sorted({d.owner for d in spec.data_models for v in (d.namespace, d.storage_role) if v and (v == res or fnmatch.fnmatch(res, v))})
+        if not owners: out.append(f"access: component '{c}' {mode}s '{res}', which no data model declares (namespace or storage_role)")
+        elif c not in owners: out.append(f"access: component '{c}' {mode}s '{res}' owned by {', '.join(repr(o) for o in owners)}")
+    return out
 
 class IncludeError(Exception): pass
 
@@ -2103,24 +2458,29 @@ def main(argv: list[str] | None = None, default_spec: str | Path | None = None, 
     ap.add_argument("--schema", action="store_true", help="print JSON Schema (committed as schema.json)")
     ap.add_argument("--fragment-schema", action="store_true", help="print JSON Schema for include fragments (committed as fragment.schema.json)")
     ap.add_argument("--stage", choices=STAGES, help="validation stage (default: release); with --check-* the stage runs only when --stage or --compat is given, otherwise just the checks")
-    ap.add_argument("--compat", metavar="OLD", help="check compatibility of OLD spec's capabilities and data models with spec")
+    ap.add_argument("--compat", metavar="OLD", help="check compatibility of OLD spec's capabilities and data models with spec, and report architecture changes; 'git:REV' reads the spec (and the include fragments of its directory) at git revision REV")
+    ap.add_argument("--compat-architecture", choices=["notes", "strict"], default="notes", help="with --compat: architecture changes (added Domain.uses, moved components, new cross-domain dependencies, new architecture waivers) are notes (default) or errors (strict)")
+    ap.add_argument("--max-cross-domain", metavar="N", type=int, help="fail when the spec has more than N cross-domain dependencies (a ratchet for projects that keep no old spec)")
     ap.add_argument("--impact", metavar="ID", help="change-impact analysis for ID")
     ap.add_argument("--impact-paths", nargs="+", metavar="PATH", help="change-impact analysis for changed repository paths ('-' reads newline-separated paths from stdin, e.g. git diff --name-only): affected components, invalidated evidence, tests to run, unmapped paths")
     ap.add_argument("--evidence-report", action="store_true", help="per requirement version: verified, failing, uncovered, blanket and skipped evidence")
     ap.add_argument("--release-scope", metavar="P0[,P1]", help="priorities in scope at release; overrides system.release_scope; other requirements are reported deferred")
     ap.add_argument("--context", metavar="COMPONENT", help="print the component's spec slice")
     ap.add_argument("--diagram", nargs="?", const="components", choices=DIAGRAMS, help="print a Mermaid diagram (components, runtime: top-to-bottom; hierarchy, risks: left-to-right): " + "; ".join(f"{k}: {v}" for k, v in DIAGRAMS.items()))
-    ap.add_argument("--report", choices=["risks", "coverage"], help="print a Markdown table of risks or of requirement coverage per target")
+    ap.add_argument("--report", choices=["risks", "coverage", "duplicates", "architecture"], help="print Markdown tables: risks, requirement coverage per target, duplicates (glossary terms defined twice, possibly duplicated data models and rules across domains and imported or --ownership-spec specs, terms used outside their domain) or architecture (cross-domain dependencies, unused Domain.uses, layer skips, integration hubs, via edges, lineage channels; with --root, drift counts)")
+    ap.add_argument("--ignore-duplicate", metavar="GLOB", action="append", default=[], help="with --report duplicates: model, capability or requirement ID glob ('spec:id' for another spec) to leave out, e.g. a known intentional copy (repeatable)")
     ap.add_argument("--json", action="store_true", help="JSON output")
     ap.add_argument("--check-artifacts", action="store_true", help="check declared source/schema/evidence files and hashes")
     ap.add_argument("--check-ownership", action="store_true", help="with --check-drift: a package (from --deps, or a Cargo.toml [package] / named package.json under --root, not build output or ignored files) owned by no or by several internal components, by source_paths only (test_paths confer no ownership), is an error")
     ap.add_argument("--ownership-spec", metavar="FILE", action="append", default=[], help="with --check-ownership: another spec describing the same repository (repeatable); a package is owned when a component of any given spec owns it, and claimed twice when components of two specs do")
     ap.add_argument("--ownership-ignore", metavar="GLOB", action="append", default=[], help="with --check-ownership: glob on a package's path or name to exempt (repeatable, e.g. 'crates/*-spike')")
     ap.add_argument("--deps", metavar="FILE", type=Path, help="with --check-drift: language-neutral dependency graph (YAML/JSON: packages [{name, path}], edges [{from, to, kind: normal|dev|build}]) checked like source imports")
-    ap.add_argument("--render-docs", nargs="+", metavar="FILE", help="regenerate the '<!-- system-spec: KIND -->' blocks in Markdown files from the model (kinds: components, capabilities, contracts, data-models, layers, domains, requirements, evidence, status, risks, evidence-summary, report:risks|coverage, diagram:<kind>)")
+    ap.add_argument("--render-docs", nargs="+", metavar="FILE", help="regenerate the '<!-- system-spec: KIND -->' blocks in Markdown files from the model (kinds: components, capabilities, contracts, data-models, layers, domains, requirements, evidence, status, risks, evidence-summary, report:risks|coverage|duplicates|architecture, diagram:<kind>)")
     ap.add_argument("--check", action="store_true", help="with --render-docs: write nothing; exit non-zero when a file would change")
     ap.add_argument("--check-test-names", action="store_true", help="with --check-artifacts: a '<file>::<name>' test provenance must name a test found in the file (textual identifier match)")
-    ap.add_argument("--check-drift", action="store_true", help="check Python imports and JSON Schema properties against the spec")
+    ap.add_argument("--check-drift", action="store_true", help="check imports and dependencies (Python, JS/TS, Cargo, --deps) and schema fields (JSON Schema, Modelable .mdl; schema_path#fragment names the type) against the spec")
+    ap.add_argument("--forbids-dev", action="store_true", help="with --check-drift: also match layer forbids against dev-dependencies and test files (tests may use what production code may not)")
+    ap.add_argument("--check-access", metavar="FILE", type=Path, help="check a resource-access graph (YAML/JSON: access [{component, resource, mode: read|write}], from grants, query logs or access traces): access to a resource owned by another component, or declared by no data model (namespace or storage_role), is an error")
     ap.add_argument("--check-isolation", action="store_true", help="execute opt-in standalone harnesses and shared real/mock capability suites (runs project code)")
     ap.add_argument("--return-schema", action="store_true", help="print JSON Schema for a handoff return (committed as handoff-return.schema.json)")
     ap.add_argument("--check-return", metavar="FILE", help="check an implementer's handoff return (YAML/JSON) against the spec; --allow permits extra changed paths")
@@ -2147,13 +2507,15 @@ def main(argv: list[str] | None = None, default_spec: str | Path | None = None, 
     ap.add_argument("--check-scope", metavar="COMPONENT", help="check --changed files stay inside COMPONENT's paths (handoff scope)")
     ap.add_argument("--changed", metavar="FILE", help="file listing changed paths, one per line ('-' for stdin), e.g. from git diff --name-only")
     ap.add_argument("--allow", metavar="PATH", action="append", default=[], help="extra path allowed by --check-scope (repeatable)")
-    ap.add_argument("--root", type=Path, help="explicit repository root for --check-artifacts / --check-drift, the git check of the acceptance report and the status block of --render-docs")
+    ap.add_argument("--root", type=Path, help="explicit repository root for --check-artifacts / --check-drift, schema keys in --report duplicates (default: the spec's directory), drift counts in --report architecture, the git check of the acceptance report and the status block of --render-docs")
     ap.add_argument("--version", action="store_true", help="print installed version and exit")
     a = ap.parse_args(argv)
     if a.version:
         print(version or package_version()); return 0
     if a.report_scope != "all" and not a.check_report: ap.error("--report-scope requires --check-report")
     if a.test_map and not (a.check_report or a.emit_evidence): ap.error("--test-map requires --check-report or --emit-evidence")
+    if a.compat_architecture != "notes" and not a.compat: ap.error("--compat-architecture requires --compat")
+    if a.max_cross_domain is not None and a.max_cross_domain < 0: ap.error("--max-cross-domain N requires N >= 0")
     if a.max_unbound is not None and (not a.check_report or a.report_scope != "evidence" or a.max_unbound < 0): ap.error("--max-unbound N (N >= 0) requires --check-report and --report-scope evidence")
     if a.emit_test_map and len(a.cargo_metadata) not in (1, len(a.emit_test_map)): ap.error("--emit-test-map requires one --cargo-metadata per report, in order (or a single one for all)")
     if a.cargo_metadata and not a.emit_test_map: ap.error("--cargo-metadata requires --emit-test-map")
@@ -2172,8 +2534,11 @@ def main(argv: list[str] | None = None, default_spec: str | Path | None = None, 
     if (a.revision or a.include) and a.bind is None: ap.error("--revision and --include require --bind")
     if a.check and not a.render_docs: ap.error("--check requires --render-docs")
     if a.deps and not a.check_drift: ap.error("--deps requires --check-drift")
-    if (a.check_ownership or a.ownership_ignore or a.ownership_spec) and not a.check_drift: ap.error("--check-ownership, --ownership-spec and --ownership-ignore require --check-drift")
-    if (a.ownership_ignore or a.ownership_spec) and not a.check_ownership: ap.error("--ownership-ignore and --ownership-spec require --check-ownership")
+    if a.forbids_dev and not a.check_drift: ap.error("--forbids-dev requires --check-drift")
+    dup = a.report == "duplicates"
+    if a.ignore_duplicate and not dup: ap.error("--ignore-duplicate requires --report duplicates")
+    if (a.check_ownership or a.ownership_ignore or (a.ownership_spec and not dup)) and not a.check_drift: ap.error("--check-ownership, --ownership-spec and --ownership-ignore require --check-drift (--ownership-spec also works with --report duplicates)")
+    if (a.ownership_ignore or (a.ownership_spec and not dup)) and not a.check_ownership: ap.error("--ownership-ignore and --ownership-spec require --check-ownership")
     if (a.check_artifacts or a.check_drift or a.check_imports or a.check_isolation) and a.root is None: ap.error("--check-artifacts, --check-drift, --check-imports and --check-isolation require --root")
     if a.workspace:
         errs = check_workspace(a.spec, a.stage or "release")
@@ -2187,28 +2552,33 @@ def main(argv: list[str] | None = None, default_spec: str | Path | None = None, 
         print(json.dumps(fragment_json_schema(), indent=2)); return 0
     try:
         spec = load_spec(a.spec)
-        old = load_spec(a.compat) if a.compat else None
-    except (OSError, yaml.YAMLError, ValidationError, IncludeError) as e:
+        old = (load_revision(a.spec, a.compat[4:]) if a.compat.startswith("git:") else load_spec(a.compat)) if a.compat else None
+    except (OSError, yaml.YAMLError, ValidationError, IncludeError, subprocess.SubprocessError, tarfile.TarError) as e:
         out = {"valid": False, "schema_errors": [str(e)]}
     else:
         known = {spec.system.id, *(x.id for x in spec.capabilities + spec.components + spec.data_models + spec.requirements), *(f"{i.id}:{k}" for i in spec.system.imports for k in i.capabilities)}
         scope = [s.strip() for s in a.release_scope.split(",") if s.strip()] if a.release_scope else None
         stale = []
-        checks = a.check_artifacts or a.check_isolation or a.check_drift or a.check_imports
+        arch = architecture_changes(old, spec) if old else []
+        compat = lambda: (compare_specs(old, spec) + (arch if a.compat_architecture == "strict" else []) if old else []) + (
+            [f"[ratchet] {n} cross-domain dependencies exceed --max-cross-domain {a.max_cross_domain}"] if a.max_cross_domain is not None and (n := len(cross_domain_dependencies(spec))) > a.max_cross_domain else [])
+        notes = {"architecture_changes": arch} if old else {}
+        checks = a.check_artifacts or a.check_isolation or a.check_drift or a.check_imports or a.check_access
         if checks:
-            staged = bool(a.stage or old)
-            errs = validate_spec(spec, a.stage or "release", release_scope=scope) + (compare_specs(old, spec) if old else []) if staged else []
+            staged = bool(a.stage or old or a.max_cross_domain is not None)
+            errs = validate_spec(spec, a.stage or "release", release_scope=scope) + compat() if staged else []
             extra = {}
             if a.check_artifacts: errs += check_artifacts(spec, a.root, stale, a.check_test_names)
             if a.check_isolation: errs += check_isolation(spec, a.root)
+            if a.check_access: errs += check_access(spec, a.check_access)
             if a.check_drift:
                 others = {}
                 for f in a.ownership_spec:
                     try: others[Path(f).stem if Path(f).stem not in (*others, Path(a.spec).stem) else f] = load_spec(f)
                     except (OSError, yaml.YAMLError, ValidationError, IncludeError) as e: errs.append(f"drift: cannot load ownership spec '{f}': {e}")
-                drift = check_drift(spec, a.root, a.deps, a.check_ownership, a.ownership_ignore, others, Path(a.spec).stem); errs += drift["errors"]; extra = {k: v for k, v in drift.items() if k != "errors"}
+                drift = check_drift(spec, a.root, a.deps, a.check_ownership, a.ownership_ignore, others, Path(a.spec).stem, a.forbids_dev); errs += drift["errors"]; extra = {k: v for k, v in drift.items() if k != "errors"}
             if a.check_imports: errs += check_imports(spec, a.root, Path(a.spec).parent, dict(x.split("=", 1) for x in a.import_path))
-            out = {"valid": not errs, **({"stage": a.stage or "release", **stage_reports(spec, a.stage or "release", scope, a.root, a.spec)} if staged else {}), "errors": errs, **extra, **({"stale": stale} if stale else {})}
+            out = {"valid": not errs, **({"stage": a.stage or "release", **stage_reports(spec, a.stage or "release", scope, a.root, a.spec), **notes} if staged else {}), "errors": errs, **extra, **({"stale": stale} if stale else {})}
         elif a.context:
             if a.context not in {c.id for c in spec.components}: out = {"valid": False, "errors": [f"Unknown --context component '{a.context}'"]}
             else:
@@ -2268,17 +2638,24 @@ def main(argv: list[str] | None = None, default_spec: str | Path | None = None, 
             errs = render_docs(spec, a.render_docs, a.check, a.root, a.spec)
             out = {"valid": not errs, "errors": errs}
         elif a.diagram: print(diagram(spec, a.diagram)); return 0
-        elif a.report: print(json.dumps(report_data(spec, a.report), indent=2) if a.json else report(spec, a.report)); return 0
+        elif a.report:
+            others = import_specs(spec, a.spec) if a.report == "duplicates" else None
+            for f in a.ownership_spec if others is not None else ():
+                try: others[Path(f).stem] = load_spec(f)
+                except (OSError, yaml.YAMLError, ValidationError, IncludeError) as e: print(f"error: cannot load --ownership-spec '{f}': {e}", file=sys.stderr); return 1
+            root = a.root or (Path(a.spec).parent if a.report == "duplicates" else None)  # schema keys: --root, else the spec's directory
+            print(json.dumps(report_data(spec, a.report, others, a.ignore_duplicate, root), indent=2) if a.json else report(spec, a.report, others, a.ignore_duplicate, root)); return 0
         elif a.impact_paths: out = impact_paths(spec, [q for p in a.impact_paths for q in (sys.stdin.read().split("\n") if p == "-" else [p]) if q.strip()])
         elif a.impact: out = impact_analysis(spec, a.impact) if a.impact in known else {"valid": False, "errors": [f"Unknown --impact ID '{a.impact}'"]}
         else:
             stage = a.stage or "release"
-            errs = validate_spec(spec, stage, release_scope=scope) + (compare_specs(old, spec) if old else [])
-            out = {"valid": not errs, "stage": stage, "errors": errs, **stage_reports(spec, stage, scope, a.root, a.spec)}
+            errs = validate_spec(spec, stage, release_scope=scope) + compat()
+            out = {"valid": not errs, "stage": stage, "errors": errs, **stage_reports(spec, stage, scope, a.root, a.spec), **notes}
     if a.json: print(json.dumps(out, indent=2))
     elif "valid" not in out: print("\n".join(f"{k}: {', '.join(v)}" for k, v in out.items()))
     else:
         print("VALID" if out["valid"] else "\n".join(out.get("errors") or out["schema_errors"]))
+        if out.get("architecture_changes") and a.compat_architecture == "notes": print("\n".join(f"note: {x}" for x in out["architecture_changes"]))
         if out.get("omitted_categories"): print(f"note: verification categories not required by this project: {', '.join(out['omitted_categories'])}")
         if acc := out.get("acceptance"):
             print(f"note: accepted for {acc['stage']} by {acc['accepted_by']} on {acc['accepted_on']} at {acc['revision']}; --stage {acc['stage']} {'passes' if acc['passes'] else 'does not pass'} now")
@@ -2293,6 +2670,7 @@ def main(argv: list[str] | None = None, default_spec: str | Path | None = None, 
             for c, n in sorted(out["unbound_by_component"].items(), key=lambda kv: (-kv[1], kv[0])):
                 print(f"  {c}: {n}" + (" (not owned by an internal component; not counted by --max-unbound)" if c in out["unbound_not_counted"] else ""))
                 for f, k in sorted(out.get("unbound_files", {}).get(c, {}).items(), key=lambda kv: (-kv[1], kv[0])): print(f"    {f}: {k}")
+        if out.get("unchecked"): print(f'note: {len(out["unchecked"])} items not checked (see --json "unchecked")')
         if out.get("proposed"): print(f"note: proposed, not yet agreed: {len(out['proposed'])} requirements ({', '.join(out['proposed'])}); deferred at release")
         if out.get("deferred"): print(f"note: deferred by release scope (not passed): {len(out['deferred']['requirements'])} requirements, {len(out['deferred']['risks'])} risks, entities {', '.join(out['deferred']['entities'])}")
     return 0 if out.get("valid", True) else 1

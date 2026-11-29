@@ -664,3 +664,50 @@ def test_test_map_accepts_binding_lists(tmp_path):
     for bad in ("a: []", "a: {verifies: []}", "a: {verifies: [nover]}", "a: [r@1, x]"):
         m.write_text(bad)
         with pytest.raises(ValueError): load_test_map(m)
+
+def test_shared_storage_needs_one_owner_and_is_waivable():
+    s = spec(); s.data_models[0].namespace = s.data_models[2].namespace = "inv"  # both owned by inventory
+    assert validate_spec(s, "architecture") == []
+    s.data_models[1].namespace = "inv"
+    assert validate_spec(s, "architecture") == ["[DATA-07] Data models 'stock-item' (inventory) and 'order' (checkout) share namespace 'inv'"]
+    s.risks.append(Risk(id="r-share", target="order", treatment="mitigation", mitigated_by=["req-order"], waives="shared-storage", expires="release"))
+    assert validate_spec(s, "architecture") == []
+
+def test_layer_policy_skip_and_same_layer():
+    s = spec(); s.components[1].layer = "infrastructure"
+    assert validate_spec(s, "architecture") == []
+    s.system.layer_policy.skip = "deny"
+    assert validate_spec(s, "architecture") == ["[COMP-14] Component 'checkout' (application) depends on 'inventory' (infrastructure), skipping domain"]
+    s.components[0].via = {}; s.risks.append(Risk(id="r-skip", target="checkout", treatment="acceptance", mitigated_by=["req-order"], waives="layer-policy", expires="release"))
+    assert validate_spec(s, "architecture") == []
+    s = spec(); s.components[1].layer = "application"; s.system.layer_policy.same_layer = "deny"
+    assert validate_spec(s, "architecture") == ["[COMP-14] Component 'checkout' depends on 'inventory' in the same layer 'application'"]
+    s.components[1].external, s.components[1].layer = True, None
+    assert validate_spec(s, "architecture") == []
+
+def test_domain_neutral_layer_refuses_data_derived_from_another_domain():
+    from metamodel import Layer
+    s = spec(); s.system.domains = [Domain(id="sales", uses=["stock"]), Domain(id="stock")]; s.components[0].domain, s.components[1].domain = "sales", "stock"
+    s.system.layers[2] = Layer(id="domain", domain_neutral=True)  # inventory owns order-stock-projection, derived from checkout's order
+    assert validate_spec(s, "architecture") == ["[DOM-04] Component 'inventory' in domain-neutral layer 'domain' owns 'order-stock-projection', derived from 'order' of domain 'sales'"]
+    s.components[0].domain = "stock"; s.system.domains[0].uses = []
+    assert validate_spec(s, "architecture") == []
+
+def test_lineage_channels_classify_how_copies_are_fed():
+    from metamodel import lineage_channels
+    cap = lambda i: {"id": i, "version": "1.0", "status": "specified"}
+    comp = lambda i, p, r=(), **kw: {"id": i, "version": "1.0", "status": "specified", "provides": [p], "requires": list(r), **kw}
+    def chan(*comps):
+        s = Spec.model_validate({"system": {"id": "s", "version": "1.0"}, "capabilities": [cap(x) for x in ("pa", "pb", "pm", "pt")], "components": list(comps),
+                                 "data_models": [{"id": "copy", "version": "1.0", "owner": "a", "fields": {}, "derived_from": ["src"]}, {"id": "src", "version": "1.0", "owner": "b", "fields": {}}]})
+        for c in s.components: c.owns_data = [d.id for d in s.data_models if d.owner == c.id]
+        return s, lineage_channels(s)
+    assert chan(comp("a", "pa", ["pb"]), comp("b", "pb"))[1] == [{"model": "copy", "owner": "a", "source": "src", "source_owner": "b", "channel": "pull"}]
+    assert chan(comp("a", "pa"), comp("b", "pb", ["pa"]))[1][0]["channel"] == "push"
+    assert {k: v for k, v in chan(comp("a", "pa"), comp("b", "pb"), comp("m", "pm", ["pa", "pb"]))[1][0].items() if k in ("channel", "mediated_by")} == {"channel": "mediated", "mediated_by": ["m"]}
+    assert {k: v for k, v in chan(comp("a", "pa", ["pb", "pt"], via={"pb": "pt"}), comp("b", "pb"), comp("t", "pt"))[1][0].items() if k in ("channel", "via")} == {"channel": "via", "via": "pt"}
+    s, rows = chan(comp("a", "pa"), comp("b", "pb"))
+    d8 = lambda: [e for e in validate_spec(s, "architecture") if "DATA-08" in e]
+    assert rows[0]["channel"] == "none" and d8() == []
+    s.system.lineage_channel = "required"
+    assert d8() == ["[DATA-08] DataModel 'copy' of 'a' derives from 'src' of 'b' with no dependency path between them (hidden channel)"]

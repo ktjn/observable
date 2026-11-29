@@ -80,6 +80,28 @@
           ],
           "default": null,
           "description": "Interface contract; required when another component requires this capability."
+        },
+        "defined_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Consumer component that owns the contract (a port, a plug-in API) implemented by lower-layer providers; it requires the capability (CAP-05) (\u00a7 4).",
+          "title": "Defined By"
+        },
+        "contract_paths": {
+          "default": [],
+          "description": "Repository-relative files or directories of defined_by's code holding the contract; --check-drift accepts a provider's imports of them, and only of them (\u00a7 4).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Contract Paths",
+          "type": "array"
         }
       },
       "required": [
@@ -452,7 +474,7 @@
             }
           ],
           "default": null,
-          "description": "Physical schema or database namespace prefix (e.g. 'auth', 'control').",
+          "description": "Physical schema or database namespace prefix (e.g. 'auth', 'control'); not shared with another owner's models (DATA-07).",
           "title": "Namespace"
         },
         "storage_role": {
@@ -465,7 +487,7 @@
             }
           ],
           "default": null,
-          "description": "Dedicated database/storage role with access permissions (e.g. 'observable_auth_role').",
+          "description": "Dedicated database/storage role with access permissions (e.g. 'observable_auth_role'); not shared with another owner's models (DATA-07).",
           "title": "Storage Role"
         },
         "fields": {
@@ -508,7 +530,7 @@
             }
           ],
           "default": null,
-          "description": "Physical schema artifact (\u00a7 5).",
+          "description": "Physical schema artifact (\u00a7 5); an optional fragment names the type for --check-drift: 'file.json#/$defs/Cart' (JSON Pointer) or 'file.mdl#Cart' (aggregate, entity, event, value, record or projection).",
           "title": "Schema Path"
         },
         "declassified_by": {
@@ -1508,12 +1530,20 @@
                 "context-budget",
                 "verification-category",
                 "domain-violation",
+                "shared-storage",
+                "layer-policy",
+                "neutral-layer",
+                "hidden-channel",
                 "DATA-03",
+                "DATA-07",
+                "DATA-08",
                 "COMP-03",
                 "COMP-05",
+                "COMP-14",
                 "COMP-06",
                 "DOM-02",
                 "DOM-03",
+                "DOM-04",
                 "REQ-01"
               ],
               "type": "string"

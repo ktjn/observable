@@ -3,6 +3,7 @@ system:
   id: observable-platform
   version: "0.1.0"
   status: specified
+  field_naming: normalized
   layers:
     - experience
     - application
@@ -851,55 +852,78 @@ capabilities:
 
 data_models:
   - id: span-row
-    version: "0.1.0"
+    version: "1.0.0"
     owner: observable-store-clickhouse
     namespace: observable
     classification: confidential
     external_source: otel-collectors
-    schema_path: models/tracing.mdl
+    schema_path: models/tracing.mdl#SpanRow
     fields:
-      tenant_id: string
+      tenant_id: uuid
       trace_id: string
       span_id: string
+      parent_span_id: string
       service_name: string
+      service_namespace: string
+      service_version: string
       operation_name: string
-      start_time_ns: int64
-      duration_ns: int64
+      span_kind: string
+      start_time_unix_nano: uint64
+      end_time_unix_nano: uint64
+      duration_ns: uint64
       status_code: string
-      attributes: map<string,string>
-
+      status_message: string
+      attributes: string
+      resource_attributes: string
+      environment: string
+      host_id: string
+      workload: string
+      deployment_id: string
   - id: log-row
-    version: "0.1.0"
+    version: "1.0.0"
     owner: observable-store-clickhouse
     namespace: observable
     classification: confidential
     external_source: otel-collectors
-    schema_path: models/logs.mdl
+    schema_path: models/logs.mdl#LogRow
     fields:
-      tenant_id: string
-      timestamp_ns: int64
+      tenant_id: uuid
+      log_id: uuid
+      timestamp_unix_nano: uint64
+      observed_timestamp_unix_nano: uint64
+      severity_number: int32
+      severity_text: string
+      body: string
       trace_id: string
       span_id: string
-      severity_number: uint8
-      body: string
-      attributes: map<string,string>
-
+      attributes: string
+      resource_attributes: string
+      service_name: string
+      environment: string
+      host_id: string
+      fingerprint: uint64
   - id: metric-point
-    version: "0.1.0"
+    version: "1.0.0"
     owner: observable-store-clickhouse
     namespace: observable
     classification: internal
     derived_from:
       - span-row
     declassified_by: req-pii-scrubbing
-    schema_path: models/metrics.mdl
+    schema_path: models/metrics.mdl#MetricPoint
     fields:
-      tenant_id: string
+      tenant_id: uuid
+      metric_series_id: uuid
       metric_name: string
-      timestamp_ns: int64
-      value: float64
-      labels: map<string,string>
-
+      service_name: string
+      time_unix_nano: uint64
+      start_time_unix_nano: uint64
+      value_double: float64
+      value_int: int64
+      histogram_count: uint64
+      histogram_sum: float64
+      histogram_bucket_counts: array<uint64>
+      histogram_explicit_bounds: array<float64>
   - id: tenant-config
     version: "0.1.0"
     owner: observable-control
@@ -907,7 +931,7 @@ data_models:
     storage_role: observable_control_role
     classification: internal
     external_source: oidc-idp
-    schema_path: models/admin.mdl
+    schema_path: migrations/postgres/001_create_tenants.sql
     fields:
       tenant_id: uuid
       slug: string
@@ -937,7 +961,7 @@ data_models:
     storage_role: observable_control_role
     classification: internal
     external_source: cicd-events
-    schema_path: models/admin.mdl
+    schema_path: migrations/postgres/009_create_deployment_markers.sql
     fields:
       marker_id: uuid
       tenant_id: uuid
@@ -963,7 +987,7 @@ data_models:
     classification: internal
     derived_from:
       - tenant-config
-    schema_path: models/admin.mdl
+    schema_path: migrations/postgres/005_create_query_audit_log.sql
     fields:
       id: uuid
       tenant_id: uuid
@@ -979,7 +1003,7 @@ data_models:
     classification: internal
     derived_from:
       - tenant-config
-    schema_path: models/alerts.mdl
+    schema_path: migrations/postgres/007_create_alert_rules.sql
     fields:
       rule_id: uuid
       tenant_id: uuid
@@ -1034,7 +1058,7 @@ data_models:
     classification: internal
     derived_from:
       - metric-point
-    schema_path: models/slos.mdl
+    schema_path: migrations/postgres/021_create_slo_definitions.sql
     fields:
       slo_id: uuid
       tenant_id: uuid
@@ -1223,7 +1247,7 @@ data_models:
     namespace: catalog
     storage_role: observable_catalog_role
     classification: internal
-    schema_path: models/catalog.mdl
+    schema_path: migrations/postgres/048_create_catalog_service_records.sql
     fields:
       id: uuid
       tenant_id: uuid
@@ -1248,7 +1272,7 @@ data_models:
     namespace: catalog
     storage_role: observable_catalog_role
     classification: internal
-    schema_path: models/catalog.mdl
+    schema_path: migrations/postgres/051_create_catalog_journeys.sql
     fields:
       id: uuid
       tenant_id: uuid
@@ -1336,7 +1360,7 @@ data_models:
     storage_role: observable_auth_role
     classification: restricted
     external_source: oidc-idp
-    schema_path: models/admin.mdl
+    schema_path: migrations/postgres/002_create_api_keys.sql
     fields:
       key_id: uuid
       tenant_id: uuid
@@ -1351,7 +1375,7 @@ data_models:
     storage_role: observable_auth_role
     classification: restricted
     external_source: oidc-idp
-    schema_path: models/admin.mdl
+    schema_path: migrations/postgres/018_create_user_tables.sql
     fields:
       session_id: uuid
       user_id: uuid
