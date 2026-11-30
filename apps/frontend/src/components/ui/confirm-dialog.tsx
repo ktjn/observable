@@ -46,7 +46,7 @@ export function ConfirmDialog({
         if (!nextOpen && !isPending) onCancel();
       }}
     >
-      <AlertDialog.Content className="grid gap-4" initialFocus={cancelRef}>
+      <AlertDialog.Content className="grid gap-4 data-[starting-style]:opacity-100" initialFocus={cancelRef}>
         <div className="grid gap-2">
           <AlertDialog.Title className="text-lg font-bold">{title}</AlertDialog.Title>
           <AlertDialog.Description className="m-0 text-sm text-[var(--muted)]">
