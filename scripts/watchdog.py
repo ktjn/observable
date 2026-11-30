@@ -18,15 +18,18 @@ import json
 import signal
 import socket
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_NOTIFY_BODY = 64 * 1024
+STDOUT_LOCK = threading.Lock()
 
 
 def now() -> str:
@@ -34,7 +37,8 @@ def now() -> str:
 
 
 def emit(event: dict) -> None:
-    print(json.dumps(event, sort_keys=True), flush=True)
+    with STDOUT_LOCK:
+        print(json.dumps(event, sort_keys=True), flush=True)
 
 
 def endpoint(url: str) -> tuple[str, int]:
@@ -119,6 +123,32 @@ def step(t: Target, error: str | None, threshold: int) -> str | None:
     return None
 
 
+def watch_target(t: Target, args: argparse.Namespace, stop: threading.Event) -> None:
+    try:
+        while not stop.is_set():
+            started = time.monotonic()
+            error = probe(t.url, args.timeout)
+            emit({"event": "probe", "at": now(), "target": t.name, "ok": error is None,
+                  **({"error": error} if error else {})})
+            change = step(t, error, args.failures)
+            if change:
+                payload = {
+                    "event": f"monitored_target_{change}",
+                    "source": "observable-watchdog",
+                    "observer": args.observer,
+                    "target": t.name,
+                    "url": t.url,
+                    "at": now(),
+                    **({"down_since": t.down_since, "consecutive_failures": t.failures,
+                        "last_error": t.last_error} if change == "lost" else {}),
+                }
+                delivered = notify(args.notify_url, payload, args.notify_attempts, args.timeout)
+                emit({**payload, "notified": delivered})
+            stop.wait(max(0.0, args.interval - (time.monotonic() - started)))
+    finally:
+        stop.set()
+
+
 def watch(args: argparse.Namespace) -> int:
     targets: dict[str, str] = {}
     for spec in args.target:
@@ -139,43 +169,26 @@ def watch(args: argparse.Namespace) -> int:
         return 2
 
     state = [Target(n, u) for n, u in targets.items()]
-    stop = False
+    stop = threading.Event()
 
     def halt(*_: object) -> None:
-        nonlocal stop
-        stop = True
+        stop.set()
 
     signal.signal(signal.SIGTERM, halt)
     signal.signal(signal.SIGINT, halt)
     emit({"event": "watchdog_started", "at": now(), "targets": sorted(targets),
           "interval_s": args.interval, "failures": args.failures})
-    while not stop:
-        started = time.monotonic()
-        for t in state:
-            error = probe(t.url, args.timeout)
-            emit({"event": "probe", "at": now(), "target": t.name, "ok": error is None,
-                  **({"error": error} if error else {})})
-            change = step(t, error, args.failures)
-            if change:
-                payload = {
-                    "event": f"monitored_target_{change}",
-                    "source": "observable-watchdog",
-                    "observer": args.observer,
-                    "target": t.name,
-                    "url": t.url,
-                    "at": now(),
-                    **({"down_since": t.down_since, "consecutive_failures": t.failures,
-                        "last_error": t.last_error} if change == "lost" else {}),
-                }
-                delivered = notify(args.notify_url, payload, args.notify_attempts, args.timeout)
-                emit({**payload, "notified": delivered})
-        time.sleep(max(0.0, args.interval - (time.monotonic() - started)))
+    with ThreadPoolExecutor(max_workers=len(state)) as observers:
+        workers = [observers.submit(watch_target, target, args, stop) for target in state]
+        for worker in workers:
+            worker.result()
     emit({"event": "watchdog_stopped", "at": now()})
     return 0
 
 
 def receive(args: argparse.Namespace) -> int:
     out = open(args.out, "a", encoding="utf-8")
+    output_lock = threading.Lock()
 
     class Sink(BaseHTTPRequestHandler):
         def do_POST(self) -> None:  # noqa: N802
@@ -190,8 +203,9 @@ def receive(args: argparse.Namespace) -> int:
                 self.send_response(400)
                 self.end_headers()
                 return
-            out.write(json.dumps({"received_at": now(), "payload": payload}) + "\n")
-            out.flush()
+            with output_lock:
+                out.write(json.dumps({"received_at": now(), "payload": payload}) + "\n")
+                out.flush()
             self.send_response(202)
             self.end_headers()
 

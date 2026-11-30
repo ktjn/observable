@@ -13,9 +13,11 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -89,6 +91,60 @@ class WatchdogDrillTests(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.procs = Processes()
         self.addCleanup(self.procs.stop_all)
+
+    def test_slow_target_cannot_delay_another_targets_loss_or_recovery(self) -> None:
+        outage = threading.Event()
+        seen = {path: threading.Event() for path in ("/slow", "/fast")}
+
+        class Monitored(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen[self.path].set()
+                if outage.is_set() and self.path == "/slow":
+                    time.sleep(2)
+                self.send_response(503 if outage.is_set() else 200)
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Monitored)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        sink_port = free_port()
+        sink_file = self.tmp / "notifications.jsonl"
+        self.procs.start(str(WATCHDOG), "receive", "--port", str(sink_port), "--out", str(sink_file))
+
+        def sink_ready():
+            try:
+                with socket.create_connection(("127.0.0.1", sink_port), 0.2):
+                    return True
+            except OSError:
+                return False
+
+        wait_for(sink_ready, timeout=5, what="sink ready")
+        base = f"http://127.0.0.1:{server.server_port}"
+        self.procs.start(
+            str(WATCHDOG), "watch", "--target", f"slow={base}/slow", "--target", f"fast={base}/fast",
+            "--notify-url", f"http://127.0.0.1:{sink_port}/", "--interval", "0.15",
+            "--failures", "3", "--timeout", "1.0",
+        )
+        for target in seen.values():
+            self.assertTrue(target.wait(5))
+        outage.set()
+
+        def events(target, event):
+            return [n for n in received(sink_file) if n["target"] == target and n["event"] == event]
+
+        lost, recovered = "monitored_target_lost", "monitored_target_recovered"
+        wait_for(lambda: events("fast", lost), timeout=2, what="fast loss during slow probe")
+        wait_for(lambda: events("slow", lost), timeout=6, what="slow loss")
+        self.assertEqual(len(events("fast", lost)), 1)
+        self.assertEqual(len(events("slow", lost)), 1)
+        outage.clear()
+        for target in ("fast", "slow"):
+            wait_for(lambda: events(target, recovered), timeout=4, what=f"{target} recovery")
+            self.assertEqual(len(events(target, recovered)), 1)
 
     def test_loss_of_monitored_stack_is_detected_and_notified_out_of_band(self) -> None:
         stack_port, sink_port = free_port(), free_port()
