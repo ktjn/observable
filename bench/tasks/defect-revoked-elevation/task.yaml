@@ -1,0 +1,21 @@
+id: defect-revoked-elevation
+kind: defect
+base: .
+exclude: ["bench/*"]
+allowed: [libs/observable-auth/*]
+toolkit: present
+instructions: project
+test_hint: cargo test -p observable-auth
+code_only_remove: [spec, system-spec, docs, formal, .github/skills, AGENTS.md, AGENT.md, CLAUDE.md, GEMINI.md, README.md, ROADMAP.md, CONTRIBUTING.md, opencode.json]
+spec: spec/system.yaml
+spec_globs: ["spec/*.yaml"]
+hidden_to: libs/observable-auth/tests
+hidden_cmd: [cargo, test, -q, -p, observable-auth, --test, hidden_authz]
+visible_cmd: [cargo, test, -q, -p, observable-auth]
+env: {CARGO_TARGET_DIR: "{cache}/target-{config}"}
+prompt: |
+  # Security report
+
+  An administrator withdrew a user's elevation grant during an incident, but the user kept reading restricted
+  catalog records until the grant's original end time. Find and fix the defect in the access decision
+  (`libs/observable-auth`). Keep the public API of `observable_auth::authz` unchanged.

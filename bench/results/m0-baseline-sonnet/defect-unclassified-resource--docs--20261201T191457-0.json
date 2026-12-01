@@ -1,0 +1,30 @@
+{
+  "task": "defect-unclassified-resource",
+  "kind": "defect",
+  "config": "docs",
+  "agent": "bench/agents/claude.sh",
+  "agent_exit": 0,
+  "duration_s": 24.8,
+  "changed": [
+    "libs/observable-auth/src/authz.rs"
+  ],
+  "visible": {
+    "tests": 29,
+    "failed": 0,
+    "failing": []
+  },
+  "hidden": {
+    "tests": 5,
+    "failed": 0,
+    "failing": []
+  },
+  "scope_violations": [],
+  "validator_runs": 0,
+  "unversioned_requirement_changes": [],
+  "spec_valid": true,
+  "usage": {
+    "input_tokens": 305960,
+    "output_tokens": 1754
+  },
+  "escaped": 0
+}
