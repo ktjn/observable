@@ -60,3 +60,11 @@ Class values ([MODEL-SCOPE.md](../../system-spec/MODEL-SCOPE.md)): project inten
 - **Source:** `observability-spec` CHANGELOG 2.7.4 (2026-11-16).
 - **Observed:** validator pin only; `spec/catalog.yaml` `as_of` differs; no requirement, criterion, risk or experience change.
 - **Decision:** reject a `v2.7.4/` snapshot (churn without obligations); baseline stays `v2.7.3`. Snapshot again on the next content change.
+
+## IMP-008: Agents skip the spec process on bounded fixes
+
+- **Source:** agent benchmark baseline 2026-12-01, `bench/tasks/README.md` § Baseline (18 runs, repository at `d57c1bc`).
+- **Observed:** in all 9 `docs` runs (repository with `AGENTS.md`, `spec/`, `system-spec/`) the agent fixed or rebuilt `decide-access` correctly, but none ran `scripts/spec-gate.sh` or `system-spec`, edited the spec or recorded evidence. `code-only` runs (spec, docs and instructions removed) were equally correct: 9/9 in both, 0 escaped defects.
+- **Class:** optional policy (agent workflow); the tasks themselves are a measurement limit, not a spec defect.
+- **Open (hypothesis):** the mandated workflow is not followed without enforcement, and the spec adds no correctness on tasks whose intent the code already encodes. Candidates: (a) no change; (b) a pre-push hook or CI check that runs the gate and `--check-scope`; (c) shorter, task-sized instructions (toolkit M2 work packet). Measure on the benchmark: gate runs per task, evidence updated, escaped defects, tokens. Needs tasks whose intent exists only in the spec before (c) can show an effect.
+- **Decision:** defer until the task set discriminates. **Owner:** to assign.

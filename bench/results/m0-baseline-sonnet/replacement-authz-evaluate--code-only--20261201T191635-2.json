@@ -1,0 +1,29 @@
+{
+  "task": "replacement-authz-evaluate",
+  "kind": "replacement",
+  "config": "code-only",
+  "agent": "bench/agents/claude.sh",
+  "agent_exit": 0,
+  "duration_s": 44.9,
+  "changed": [
+    "libs/observable-auth/src/authz.rs"
+  ],
+  "visible": {
+    "tests": 25,
+    "failed": 0,
+    "failing": []
+  },
+  "hidden": {
+    "tests": 5,
+    "failed": 0,
+    "failing": []
+  },
+  "scope_violations": [],
+  "validator_runs": 0,
+  "unversioned_requirement_changes": [],
+  "usage": {
+    "input_tokens": 464313,
+    "output_tokens": 5142
+  },
+  "escaped": 0
+}

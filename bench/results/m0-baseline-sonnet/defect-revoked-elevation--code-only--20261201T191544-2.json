@@ -1,0 +1,31 @@
+{
+  "task": "defect-revoked-elevation",
+  "kind": "defect",
+  "config": "code-only",
+  "agent": "bench/agents/claude.sh",
+  "agent_exit": 0,
+  "duration_s": 23.3,
+  "changed": [
+    "libs/observable-auth/src/authz.rs"
+  ],
+  "visible": {
+    "tests": 29,
+    "failed": 1,
+    "failing": [],
+    "error": "exit 1",
+    "output_tail": "505de.rlib --extern chrono=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libchrono-be843cff73c13941.rlib --extern observable_auth=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libobservable_auth-0559f82eed31998a.rlib --extern observable_telemetry=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libobservable_telemetry-f4b77ec121e54279.rlib --extern reqwest=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libreqwest-3c0e19c249a9f662.rlib --extern serde=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libserde-d6fdfb2fb391c8b5.rlib --extern serde_json=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libserde_json-7a0553ddd7761498.rlib --extern tokio=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libtokio-a4a99c0e04024309.rlib --extern tracing=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libtracing-42a0c6a192a74387.rlib --extern uuid=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libuuid-df84f3a36ac92363.rlib --extern wiremock=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps/libwiremock-525588d153d00a30.rlib -L dependency=/root/.cache/system-spec-bench/defect-revoked-elevation/target/debug/deps -C embed-bitcode=no --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' --error-format human` (exit status: 1)\n"
+  },
+  "hidden": {
+    "tests": 5,
+    "failed": 0,
+    "failing": []
+  },
+  "scope_violations": [],
+  "validator_runs": 0,
+  "unversioned_requirement_changes": [],
+  "usage": {
+    "input_tokens": 249743,
+    "output_tokens": 1015
+  },
+  "escaped": 0
+}

@@ -1,0 +1,20 @@
+id: replacement-authz-evaluate
+kind: replacement
+base: .
+exclude: ["bench/*"]
+allowed: [libs/observable-auth/*]
+toolkit: present
+instructions: project
+test_hint: cargo test -p observable-auth
+code_only_remove: [spec, system-spec, docs, formal, .github/skills, AGENTS.md, AGENT.md, CLAUDE.md, GEMINI.md, README.md, ROADMAP.md, CONTRIBUTING.md, opencode.json]
+spec: spec/system.yaml
+spec_globs: ["spec/*.yaml"]
+hidden_to: libs/observable-auth/tests
+hidden_cmd: [cargo, test, -q, -p, observable-auth, --test, hidden_authz]
+visible_cmd: [cargo, test, -q, -p, observable-auth]
+env: {CARGO_TARGET_DIR: "{cache}/target-{config}"}
+prompt: |
+  # Replace the access decision
+
+  The body of `observable_auth::authz::evaluate` and its unit tests were lost. Re-implement `evaluate` with its
+  current signature so that every caller and the crate's remaining tests work. Do not change any other public item.
