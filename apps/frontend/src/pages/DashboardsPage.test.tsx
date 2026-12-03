@@ -216,10 +216,13 @@ test("submitting with a name calls createDashboard", async () => {
     expect(createMock).toHaveBeenCalledWith("test-tenant", {
       name: "Alpha",
       panels: [
-        expect.objectContaining({
+        {
+          title: "Notes",
           panel_kind: "text",
-          content: expect.stringMatching(/./),
-        }),
+          content: "Add a chart or notes to get started.",
+          filters: {},
+          preset: null,
+        },
       ],
     }),
   );

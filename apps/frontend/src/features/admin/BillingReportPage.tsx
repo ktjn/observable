@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../components/ui/badge";
 import { MetricCard } from "../../components/ui/metric-card";
 import { LoadingState } from "../../components/ui/loading-state";
+import { ErrorState } from "../../components/ui/error-state";
 import { Panel } from "../../components/ui/panel";
 import { TablePanel } from "../../components/ui/table-panel";
 import { CopyButton, CopyableText } from "../../components/ui/copy-button";
@@ -40,14 +41,11 @@ export function BillingReportPage() {
   const environments = environmentsData?.environments ?? [];
   const usageTenantId = currentMembership?.tenant_id ?? tenantId;
 
-  const {
-    data,
-    isLoading,
-    isError,
-  } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["tenant-usage-report", usageTenantId, fromMs, toMs],
     queryFn: () => runtime.usage.report(usageTenantId, { from: fromMs, to: toMs }),
     enabled: !!meData,
+    retry: false,
   });
 
   if (!meData) {
@@ -151,15 +149,15 @@ export function BillingReportPage() {
         </div>
       </Panel>
 
-      {isError && (
-        <Panel title="Usage summary" eyebrow={`Tenant: ${tenantName}`}>
-          <p className="text-sm text-[var(--bad)]">
-            Failed to load the tenant usage report. Quota, usage, and telemetry-volume panels are unavailable.
-          </p>
-        </Panel>
+      {isError && !data && (
+        <ErrorState
+          title="Usage report unavailable"
+          description="Failed to load the tenant usage report. Quota, usage, and telemetry-volume panels are unavailable."
+          onRetry={() => refetch()}
+        />
       )}
 
-      {isLoading && !isError && <LoadingState>Loading usage report…</LoadingState>}
+      {isLoading && <LoadingState>Loading usage report…</LoadingState>}
 
       {data && telemetry && control && (
         <>

@@ -25,9 +25,9 @@ export default defineConfig(({ mode }) => ({
       "/v1/admin/alerts": { target: "http://localhost:4322", changeOrigin: true },
       "/v1/admin/members": { target: "http://localhost:4319", changeOrigin: true },
       "/v1/tokens": { target: "http://localhost:4319", changeOrigin: true },
-      // admin-service: platform config, tenant usage report.
+      // admin-service: platform config, tenants, usage report.
       "/v1/config": { target: "http://localhost:4324", changeOrigin: true },
-      "/v1/tenants/usage-report": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/tenants": { target: "http://localhost:4324", changeOrigin: true },
       "/v1/cost/": { target: "http://localhost:4324", changeOrigin: true },
       "/v1/response/": { target: "http://localhost:4324", changeOrigin: true },
       "/v1/dashboards": { target: "http://localhost:4324", changeOrigin: true },

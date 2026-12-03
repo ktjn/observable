@@ -243,8 +243,10 @@ test("renders tenant context and an inline error when the usage report fails", a
   expect(within(screen.getAllByRole("table")[0]).getByText("Tenant admin")).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Environment scope" })).toBeInTheDocument();
 
-  await screen.findByText(/usage report/i);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/Failed to load the tenant usage report/i);
   expect(screen.queryByText("Loading admin console…")).not.toBeInTheDocument();
+  expect(screen.queryByText("Loading usage report…")).not.toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Usage summary" })).not.toBeInTheDocument();
 });
 
