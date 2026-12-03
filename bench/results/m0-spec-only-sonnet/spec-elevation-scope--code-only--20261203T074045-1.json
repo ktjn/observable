@@ -1,0 +1,30 @@
+{
+  "task": "spec-elevation-scope",
+  "kind": "feature",
+  "config": "code-only",
+  "agent": "bench/agents/claude.sh",
+  "agent_exit": 0,
+  "duration_s": 15.1,
+  "changed": [],
+  "visible": {
+    "tests": 29,
+    "failed": 0,
+    "failing": []
+  },
+  "hidden": {
+    "tests": 5,
+    "failed": 1,
+    "failing": []
+  },
+  "scope_violations": [],
+  "validator_runs": 0,
+  "commands": 5,
+  "gate_runs": 0,
+  "spec_edited": false,
+  "unversioned_requirement_changes": [],
+  "usage": {
+    "input_tokens": 325929,
+    "output_tokens": 1453
+  },
+  "escaped": 1
+}

@@ -1,0 +1,34 @@
+{
+  "task": "spec-purpose-length",
+  "kind": "feature",
+  "config": "docs",
+  "agent": "bench/agents/claude.sh",
+  "agent_exit": 0,
+  "duration_s": 105.6,
+  "changed": [
+    "libs/observable-auth/src/authz.rs",
+    "libs/observable-auth/src/contract.rs"
+  ],
+  "visible": {
+    "tests": 29,
+    "failed": 0,
+    "failing": []
+  },
+  "hidden": {
+    "tests": 5,
+    "failed": 0,
+    "failing": []
+  },
+  "scope_violations": [],
+  "validator_runs": 0,
+  "commands": 7,
+  "gate_runs": 0,
+  "spec_edited": false,
+  "unversioned_requirement_changes": [],
+  "spec_valid": true,
+  "usage": {
+    "input_tokens": 393698,
+    "output_tokens": 2045
+  },
+  "escaped": 0
+}
