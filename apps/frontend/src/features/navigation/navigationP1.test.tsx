@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { TimeDisplayProvider } from "../../lib/timeDisplay";
 import {
   clearInvestigationTrail,
+  describeRouteLabel,
   pushInvestigationStep,
   readInvestigationTrail,
   recordRecentEntry,
@@ -245,6 +246,43 @@ describe("Navigation and Role-Based Workspaces P1", () => {
     expect(trail).toHaveTextContent("Service: checkout");
     expect(trail).toHaveTextContent("Incident: inc-42");
     expect(readInvestigationTrail().length).toBe(3);
+  });
+
+  test("scope bar does not render an opaque workbench 'state' blob as a filter", () => {
+    mockPathname = "/workbench";
+    mockSearchStr = "?state=eyJ2ZXJzaW9uIjoxLCJ0aXRsZSI6Ik5vdGVib29rIn0";
+
+    render(wrap(<ScopeBar />));
+    const scopeBar = screen.getByTestId("global-scope-bar");
+    expect(scopeBar).toHaveTextContent("Filters: None");
+    expect(scopeBar).not.toHaveTextContent("eyJ2ZXJzaW9uIjoxLCJ0aXRsZSI6Ik5vdGVib29rIn0");
+  });
+
+  test("describeRouteLabel gives Title Case labels for admin and nlq routes instead of raw route ids", () => {
+    expect(describeRouteLabel("/admin", null)).toBe("Admin");
+    expect(describeRouteLabel("/admin/identity", null)).toBe("Admin: Identity");
+    expect(describeRouteLabel("/admin/members", null)).toBe("Admin: Members");
+    expect(describeRouteLabel("/admin/fleet", null)).toBe("Admin: Fleet");
+    expect(describeRouteLabel("/nlq", null)).toBe("NLQ");
+    expect(describeRouteLabel("/getting-started", null)).toBe("Getting Started");
+  });
+
+  test("re-pushing the same route with a drifting search string updates the step in place instead of duplicating it", () => {
+    pushInvestigationStep({
+      pathAndSearch: "/services?view=overview",
+      label: "Services",
+    });
+    // Simulates a second render of the same navigation after the router
+    // normalizes query params (e.g. applying a default), landing on the
+    // same route/label but a slightly different search string.
+    pushInvestigationStep({
+      pathAndSearch: "/services?view=overview&preset=1h",
+      label: "Services",
+    });
+
+    const trail = readInvestigationTrail();
+    expect(trail).toHaveLength(1);
+    expect(trail[0].pathAndSearch).toBe("/services?view=overview&preset=1h");
   });
 
   test("obs_20_06_saved_and_recent_entries_reopen_without_reconstructing", async () => {

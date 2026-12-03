@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { useGlobalDateRange, PRESET_OPTIONS } from "../hooks/useGlobalDateRange";
 import { useTenantContext } from "../hooks/useTenantContext";
@@ -53,8 +54,22 @@ export function readInvestigationTrail(): InvestigationStep[] {
 export function pushInvestigationStep(step: InvestigationStep): InvestigationStep[] {
   const existing = readInvestigationTrail();
   const last = existing[existing.length - 1];
+  // A route transition can re-render the scope bar more than once before the
+  // URL settles (e.g. query params getting normalized), producing the same
+  // destination with a slightly different search string across renders.
+  // Treat that as an update to the current step rather than a new one, or
+  // the trail accumulates visible duplicate entries for a single navigation.
   if (last && last.pathAndSearch === step.pathAndSearch) {
     return existing;
+  }
+  if (last && last.label === step.label) {
+    const next = [...existing.slice(0, -1), step];
+    try {
+      sessionStorage.setItem(TRAIL_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+    return next;
   }
   const existingIdx = existing.findIndex((s) => s.pathAndSearch === step.pathAndSearch);
   const next =
@@ -120,6 +135,13 @@ export function describeRouteLabel(pathname: string, activeService: string | nul
   if (pathname.startsWith("/alerts")) return "Alerts";
   if (pathname.startsWith("/catalog")) return "Service Catalog";
   if (pathname.startsWith("/workbench")) return "Workbench";
+  if (pathname.startsWith("/nlq")) return "NLQ";
+  if (pathname.startsWith("/getting-started")) return "Getting Started";
+  if (pathname.startsWith("/admin")) {
+    const section = pathname.replace("/admin", "").replace(/^\//, "").split("/")[0];
+    if (!section) return "Admin";
+    return `Admin: ${section.charAt(0).toUpperCase()}${section.slice(1)}`;
+  }
   return pathname.replace(/^\//, "") || "Overview";
 }
 
@@ -141,7 +163,11 @@ function activeServiceFromPath(pathname: string, params: URLSearchParams): strin
 }
 
 function activeFiltersFromParams(params: URLSearchParams): Array<[string, string]> {
-  const keys = ["state", "status", "q", "scope", "sort", "severity", "env"] as const;
+  // "state" is deliberately excluded: on workbench/nlq routes it carries an
+  // opaque base64-encoded notebook payload, not a human-readable filter, and
+  // the scope bar has no per-route way to tell that apart from a semantic
+  // filter value another page might use the same key for.
+  const keys = ["status", "q", "scope", "sort", "severity", "env"] as const;
   const out: Array<[string, string]> = [];
   for (const key of keys) {
     const val = params.get(key)?.trim();
@@ -170,13 +196,20 @@ export function ScopeBar() {
 
   const currentPathAndSearch = `${location.pathname || "/"}${rawSearch.startsWith("?") || !rawSearch ? rawSearch : `?${rawSearch}`}`;
   const currentLabel = describeRouteLabel(location.pathname || "/", activeService);
-  const trail = pushInvestigationStep({
-    pathAndSearch: currentPathAndSearch,
-    label: currentLabel,
-    service: activeService,
-    environment: envLabel,
-    preset: periodLabel,
-  });
+
+  const [trail, setTrail] = useState<InvestigationStep[]>(() => readInvestigationTrail());
+  useEffect(() => {
+    setTrail(
+      pushInvestigationStep({
+        pathAndSearch: currentPathAndSearch,
+        label: currentLabel,
+        service: activeService,
+        environment: envLabel,
+        preset: periodLabel,
+      }),
+    );
+  }, [currentPathAndSearch, currentLabel, activeService, envLabel, periodLabel]);
+
   const previousStep = trail.length > 1 ? trail[trail.length - 2] : null;
 
   return (
