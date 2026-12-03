@@ -44,7 +44,18 @@ export default function DashboardsPage() {
     setCreateSubmitting(true);
     setCreateError(null);
     try {
-      const created = await runtime.dashboards.create(tenantId, { name: newName.trim(), panels: [] });
+      const created = await runtime.dashboards.create(tenantId, {
+        name: newName.trim(),
+        panels: [
+          {
+            title: "Notes",
+            panel_kind: "text",
+            content: "Add a chart or notes to get started.",
+            filters: {},
+            preset: null,
+          },
+        ],
+      });
       await queryClient.invalidateQueries({ queryKey: ["dashboards", tenantId] });
       router.navigate({ to: `/dashboards/${created.dashboard_id}` });
       setCreating(false);
