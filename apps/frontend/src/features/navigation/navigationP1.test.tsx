@@ -265,6 +265,36 @@ describe("Navigation and Role-Based Workspaces P1", () => {
     expect(describeRouteLabel("/admin/fleet", null)).toBe("Admin: Fleet");
     expect(describeRouteLabel("/nlq", null)).toBe("NLQ");
     expect(describeRouteLabel("/getting-started", null)).toBe("Getting Started");
+    expect(describeRouteLabel("/setup", null)).toBe("Setup");
+    expect(describeRouteLabel("/setup/llm", null)).toBe("Setup: LLM");
+    expect(describeRouteLabel("/setup/tokens", null)).toBe("Setup: Tokens");
+    expect(describeRouteLabel("/change-events", null)).toBe("Change Events");
+    expect(describeRouteLabel("/infrastructure", null)).toBe("Infrastructure");
+    expect(describeRouteLabel("/infrastructure/host/web-1", null)).toBe("Infrastructure Detail");
+  });
+
+  test("visiting two different dashboards back to back keeps both as distinct trail entries", () => {
+    pushInvestigationStep({ pathAndSearch: "/dashboards/dash-1", label: "Dashboard Detail" });
+    pushInvestigationStep({ pathAndSearch: "/dashboards/dash-2", label: "Dashboard Detail" });
+
+    const trail = readInvestigationTrail();
+    expect(trail.map((s) => s.pathAndSearch)).toEqual([
+      "/dashboards/dash-1",
+      "/dashboards/dash-2",
+    ]);
+  });
+
+  test("navigating back to an earlier trail entry truncates even when its label matches the current last step", () => {
+    pushInvestigationStep({ pathAndSearch: "/services", label: "Services" });
+    pushInvestigationStep({ pathAndSearch: "/services/checkout", label: "Service: checkout" });
+    pushInvestigationStep({ pathAndSearch: "/services?q=a", label: "Services" });
+
+    // Re-visiting the first step: same label as the current last step, but
+    // truncating back to it must win over the drifting-search-string update.
+    pushInvestigationStep({ pathAndSearch: "/services", label: "Services" });
+
+    const trail = readInvestigationTrail();
+    expect(trail.map((s) => s.pathAndSearch)).toEqual(["/services"]);
   });
 
   test("re-pushing the same route with a drifting search string updates the step in place instead of duplicating it", () => {

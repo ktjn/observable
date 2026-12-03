@@ -54,28 +54,30 @@ export function readInvestigationTrail(): InvestigationStep[] {
 export function pushInvestigationStep(step: InvestigationStep): InvestigationStep[] {
   const existing = readInvestigationTrail();
   const last = existing[existing.length - 1];
-  // A route transition can re-render the scope bar more than once before the
-  // URL settles (e.g. query params getting normalized), producing the same
-  // destination with a slightly different search string across renders.
-  // Treat that as an update to the current step rather than a new one, or
-  // the trail accumulates visible duplicate entries for a single navigation.
   if (last && last.pathAndSearch === step.pathAndSearch) {
     return existing;
   }
-  if (last && last.label === step.label) {
-    const next = [...existing.slice(0, -1), step];
-    try {
-      sessionStorage.setItem(TRAIL_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage errors in restricted environments.
-    }
-    return next;
-  }
+
+  const stepPathname = step.pathAndSearch.split("?")[0];
   const existingIdx = existing.findIndex((s) => s.pathAndSearch === step.pathAndSearch);
-  const next =
-    existingIdx >= 0
-      ? existing.slice(0, existingIdx + 1)
-      : [...existing, step].slice(-MAX_TRAIL_STEPS);
+
+  let next: InvestigationStep[];
+  if (existingIdx >= 0) {
+    // Navigating back to an earlier step already in the trail: drop
+    // everything recorded after it rather than appending a duplicate.
+    next = existing.slice(0, existingIdx + 1);
+  } else if (last && last.pathAndSearch.split("?")[0] === stepPathname) {
+    // A route transition can re-render the scope bar more than once before
+    // the URL settles (e.g. query params getting normalized), producing the
+    // same destination with a slightly different search string across
+    // renders. Matching on pathname rather than label keeps this from
+    // collapsing genuinely distinct visits that happen to share a label
+    // (e.g. two different dashboards both labeled "Dashboards").
+    next = [...existing.slice(0, -1), step];
+  } else {
+    next = [...existing, step].slice(-MAX_TRAIL_STEPS);
+  }
+
   try {
     sessionStorage.setItem(TRAIL_KEY, JSON.stringify(next));
   } catch {
@@ -131,13 +133,22 @@ export function describeRouteLabel(pathname: string, activeService: string | nul
   if (pathname.startsWith("/traces")) return "Traces";
   if (pathname.startsWith("/logs")) return "Logs";
   if (pathname.startsWith("/metrics")) return "Metrics";
+  if (pathname.startsWith("/dashboards/")) return "Dashboard Detail";
   if (pathname.startsWith("/dashboards")) return "Dashboards";
+  if (pathname.startsWith("/alerts/")) return "Alert Rule Detail";
   if (pathname.startsWith("/alerts")) return "Alerts";
   if (pathname.startsWith("/catalog")) return "Service Catalog";
   if (pathname.startsWith("/workbench")) return "Workbench";
   if (pathname.startsWith("/nlq")) return "NLQ";
   if (pathname.startsWith("/getting-started")) return "Getting Started";
-  if (pathname.startsWith("/admin")) {
+  if (pathname.startsWith("/change-events")) return "Change Events";
+  if (pathname.startsWith("/infrastructure/")) return "Infrastructure Detail";
+  if (pathname.startsWith("/infrastructure")) return "Infrastructure";
+  if (pathname.startsWith("/service-overview")) return "Services";
+  if (pathname.startsWith("/setup/llm")) return "Setup: LLM";
+  if (pathname.startsWith("/setup/tokens")) return "Setup: Tokens";
+  if (pathname.startsWith("/setup")) return "Setup";
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     const section = pathname.replace("/admin", "").replace(/^\//, "").split("/")[0];
     if (!section) return "Admin";
     return `Admin: ${section.charAt(0).toUpperCase()}${section.slice(1)}`;
@@ -163,10 +174,11 @@ function activeServiceFromPath(pathname: string, params: URLSearchParams): strin
 }
 
 function activeFiltersFromParams(params: URLSearchParams): Array<[string, string]> {
-  // "state" is deliberately excluded: on workbench/nlq routes it carries an
-  // opaque base64-encoded notebook payload, not a human-readable filter, and
-  // the scope bar has no per-route way to tell that apart from a semantic
-  // filter value another page might use the same key for.
+  // "state" is deliberately excluded: on /workbench it carries an opaque
+  // base64-encoded notebook payload, and on /auth/callback it's the OAuth
+  // CSRF token -- neither is a human-readable filter, and the scope bar has
+  // no per-route way to tell those apart from a semantic filter value
+  // another page might use the same key for.
   const keys = ["status", "q", "scope", "sort", "severity", "env"] as const;
   const out: Array<[string, string]> = [];
   for (const key of keys) {
