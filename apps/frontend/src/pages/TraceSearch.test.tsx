@@ -298,6 +298,12 @@ test("labels the trace-count stat as capped when more rows exist than the displa
     ...nlqTraceRows[0],
     trace_id: `trace-${i}`,
   }));
+  // The row-returning query is itself capped at 500, so "more rows than the
+  // display limit" can only be observed via the separate, uncapped histogram
+  // count aggregate disagreeing with what was actually returned.
+  vi.mocked(fetchTraceHistogram).mockResolvedValueOnce({
+    buckets: [{ start_ms: 0, end_ms: 1, count: 8167 }],
+  });
   vi.mocked(submitNlqQuery).mockResolvedValueOnce({
     type: "frame",
     frame: {

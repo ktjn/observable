@@ -23,6 +23,7 @@ test.describe("onboarding wizard", () => {
     await page.route("**/v1/setup/status", (route) =>
       route.fulfill({ json: { state: "waiting", traces: 0, logs: 0, metrics: 0 } })
     );
+    await page.route("**/v1/services/summary**", (route) => route.fulfill({ json: { items: [] } }));
   });
 
   test("renders language picker on first step", async ({ page }) => {

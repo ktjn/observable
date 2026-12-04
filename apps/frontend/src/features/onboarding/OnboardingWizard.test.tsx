@@ -87,9 +87,37 @@ test("shows an already-set-up nudge on a fresh wizard visit when the tenant alre
   ).toBeInTheDocument();
 });
 
-test("does not show the already-set-up nudge when the tenant has no services yet", async () => {
+test("does not crash when /v1/services/summary returns a body without an items field", async () => {
+  // stubFetch's own unmatched-route fallback returns "{}" with 200, which is
+  // exactly this shape -- this test exists to pin that fallback (and any
+  // other malformed-but-200 response) from ever crashing the onboarding route.
   render(<App />);
   await screen.findByRole("heading", { name: "Getting Started" });
+
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/v1/services/summary"),
+    expect.anything(),
+  ));
+  expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
+});
+
+test("does not show the already-set-up nudge when the tenant has no services yet", async () => {
+  stubFetch({
+    "/v1/services/summary": () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+
+  // Wait for the services-summary request this check depends on to settle
+  // before asserting its absence, or the assertion passes vacuously while
+  // the query is still pending rather than because it resolved empty.
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+    expect.stringContaining("/v1/services/summary"),
+    expect.anything(),
+  ));
   expect(
     screen.queryByText(/already (sending|flowing)|telemetry is already/i),
   ).not.toBeInTheDocument();

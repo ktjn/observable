@@ -327,10 +327,14 @@ export function OnboardingWizard() {
   const isFreshWizardState = step === "language" && language === null;
   const { data: existingServicesData } = useQuery({
     queryKey: ["onboarding-existing-services", tenantId],
-    queryFn: () => runtime.services.list(tenantId, {}),
+    // A 30-day window, not the services.list default of the last hour: this
+    // check is "has this tenant ever been set up", not "is it active right
+    // now", so a quiet-but-established tenant should still be recognized.
+    queryFn: () => runtime.services.list(tenantId, { from: Date.now() - 30 * 24 * 60 * 60 * 1000 }),
     enabled: isFreshWizardState,
   });
-  const hasExistingTelemetry = isFreshWizardState && (existingServicesData?.items.length ?? 0) > 0;
+  const existingServiceCount = existingServicesData?.items?.length ?? 0;
+  const hasExistingTelemetry = isFreshWizardState && existingServiceCount > 0;
 
   function goTo(s: WizardStep) {
     setStep(s);
@@ -379,12 +383,11 @@ export function OnboardingWizard() {
       </div>
 
       {hasExistingTelemetry && (
-        <div
-          role="status"
-          className="rounded border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text)]"
-        >
-          Telemetry is already flowing for {existingServicesData?.items.length} service
-          {existingServicesData && existingServicesData.items.length === 1 ? "" : "s"} on this tenant.
+        <div className="rounded border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text)]">
+          <span role="status">
+            Telemetry is already flowing for {existingServiceCount} service
+            {existingServiceCount === 1 ? "" : "s"} on this tenant.
+          </span>{" "}
           You can{" "}
           <button type="button" className="underline hover:no-underline" onClick={handleDismiss}>
             jump straight to the dashboard

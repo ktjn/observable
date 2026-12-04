@@ -258,7 +258,13 @@ export function TraceExplorer({
 
   const rawTraces = data ?? [];
   const traces = rawTraces.slice(0, ROW_LIMIT);
-  const isCapped = rawTraces.length > ROW_LIMIT;
+  // The backend row-returning query is itself capped at ROW_LIMIT, so
+  // rawTraces.length can never exceed it -- comparing against ROW_LIMIT here
+  // is always false. The histogram is a separate, uncapped count aggregate,
+  // so its total (when higher than what was actually returned) is the real
+  // signal that the result set got truncated.
+  const histogramTotal = histogramData?.buckets?.reduce((sum, b) => sum + b.count, 0) ?? null;
+  const isCapped = histogramTotal !== null && histogramTotal > rawTraces.length;
 
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = { all: traces.length, ok: 0, error: 0 };
@@ -439,7 +445,11 @@ export function TraceExplorer({
           >
             <span>
               Units: <strong className="text-[var(--text)]">count</strong> · Sampling:{" "}
-              <strong className="text-[var(--text)]">{isCapped ? `Capped at ${ROW_LIMIT} traces` : "100% of authorized traces in scope"}</strong>
+              <strong className="text-[var(--text)]">
+                {isCapped
+                  ? `Capped at ${ROW_LIMIT} of ${histogramTotal} traces`
+                  : "100% of authorized traces in scope"}
+              </strong>
               {channelFilter && (
                 <>
                   {" · "}
@@ -474,7 +484,7 @@ export function TraceExplorer({
           >
             <MetricCard
               label={isCapped ? "Traces (capped)" : "Total Traces"}
-              value={String(statusCounts.all)}
+              value={isCapped ? `${statusCounts.all} of ${histogramTotal}` : String(statusCounts.all)}
               tone="info"
             />
             <MetricCard label="OK" value={String(statusCounts.ok)} tone="good" />
@@ -485,6 +495,12 @@ export function TraceExplorer({
               tone={statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.05 ? "bad" : statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.01 ? "warn" : "good"}
             />
           </div>
+          {isCapped && (
+            <p className="text-xs text-[var(--muted)]">
+              OK, Errors, and Error Rate reflect only the {ROW_LIMIT} matching traces shown below, not all{" "}
+              {histogramTotal} in range.
+            </p>
+          )}
 
           {/* Status pills */}
           <PillFilter
@@ -539,7 +555,7 @@ export function TraceExplorer({
                 />
                 {isCapped && (
                   <p className="px-3 py-2 text-xs text-[var(--muted)] border-t border-[var(--border)]">
-                    Showing {ROW_LIMIT} results — narrow the time range or add filters to see fewer.
+                    Showing {ROW_LIMIT} of {histogramTotal} results — narrow the time range or add filters to see fewer.
                   </p>
                 )}
               </>
