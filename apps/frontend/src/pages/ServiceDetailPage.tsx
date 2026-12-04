@@ -589,6 +589,7 @@ function ResponseTimeGraphSection({
         buckets: 60,
       }),
     enabled: Boolean(compareRange),
+    placeholderData: keepPreviousData,
   });
 
   const { data: deploymentData } = useQuery({
