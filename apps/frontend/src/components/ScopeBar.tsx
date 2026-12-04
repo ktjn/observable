@@ -139,7 +139,6 @@ export function describeRouteLabel(pathname: string, activeService: string | nul
   if (pathname.startsWith("/alerts")) return "Alerts";
   if (pathname.startsWith("/catalog")) return "Service Catalog";
   if (pathname.startsWith("/workbench")) return "Workbench";
-  if (pathname.startsWith("/nlq")) return "NLQ";
   if (pathname.startsWith("/getting-started")) return "Getting Started";
   if (pathname.startsWith("/change-events")) return "Change Events";
   if (pathname.startsWith("/infrastructure/")) return "Infrastructure Detail";
