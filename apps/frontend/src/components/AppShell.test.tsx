@@ -1,13 +1,15 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { AppShell } from "./AppShell";
+
+let mockPathname = "/";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
     Outlet: () => <div data-testid="outlet" />,
-    useLocation: () => ({ pathname: "/" }),
+    useLocation: () => ({ pathname: mockPathname }),
   };
 });
 
@@ -41,12 +43,16 @@ vi.mock("../hooks/useRuntime", () => ({
   }),
 }));
 
+const mockUseAuth = vi.fn<() => { data: { user_id: string } | undefined; isLoading: boolean }>(
+  () => ({ data: { user_id: "user-1" }, isLoading: false }),
+);
 vi.mock("../hooks/useAuth", () => ({
-  useAuth: () => ({ data: { user_id: "user-1" }, isLoading: false }),
+  useAuth: () => mockUseAuth(),
 }));
 
+const mockInitiateLogin = vi.fn();
 vi.mock("../api/auth", () => ({
-  initiateLogin: vi.fn(),
+  initiateLogin: () => mockInitiateLogin(),
 }));
 
 vi.mock("../lib/theme", () => ({
@@ -101,6 +107,45 @@ vi.mock("../components/UserMenu", () => ({
 }));
 
 describe("AppShell navigation", () => {
+  afterEach(() => {
+    mockPathname = "/";
+    mockUseAuth.mockReturnValue({ data: { user_id: "user-1" }, isLoading: false });
+    mockInitiateLogin.mockClear();
+  });
+
+  test("does not render the routed page while session state is unresolved, to avoid firing 401s before redirecting", () => {
+    mockUseAuth.mockReturnValue({ data: undefined, isLoading: true });
+
+    render(<AppShell />);
+
+    expect(screen.queryByTestId("outlet")).not.toBeInTheDocument();
+  });
+
+  test("does not render the routed page once confirmed unauthenticated, and redirects instead", () => {
+    mockUseAuth.mockReturnValue({ data: undefined, isLoading: false });
+
+    render(<AppShell />);
+
+    expect(screen.queryByTestId("outlet")).not.toBeInTheDocument();
+    expect(mockInitiateLogin).toHaveBeenCalled();
+  });
+
+  test("still renders the routed page on /login while unauthenticated", () => {
+    mockPathname = "/login";
+    mockUseAuth.mockReturnValue({ data: undefined, isLoading: false });
+
+    render(<AppShell />);
+
+    expect(screen.getByTestId("outlet")).toBeInTheDocument();
+    expect(mockInitiateLogin).not.toHaveBeenCalled();
+  });
+
+  test("renders the routed page once authenticated", () => {
+    render(<AppShell />);
+
+    expect(screen.getByTestId("outlet")).toBeInTheDocument();
+  });
+
   test("points the primary notebook entry at /workbench", () => {
     render(<AppShell />);
 

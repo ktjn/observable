@@ -59,7 +59,7 @@ afterEach(() => {
 
 test("renders language picker on first visit", async () => {
   render(<App />);
-  await screen.findByText("Getting Started");
+  await screen.findByRole("heading", { name: "Getting Started" });
   expect(screen.getByText("Node.js")).toBeInTheDocument();
   expect(screen.getByText("Python")).toBeInTheDocument();
   expect(screen.getByText("Go")).toBeInTheDocument();
@@ -67,7 +67,7 @@ test("renders language picker on first visit", async () => {
 
 test("Next button disabled until language selected", async () => {
   render(<App />);
-  await screen.findByText("Getting Started");
+  await screen.findByRole("heading", { name: "Getting Started" });
   const nextBtn = screen.getByRole("button", { name: "Next →" });
   expect(nextBtn).toBeDisabled();
   fireEvent.click(screen.getByText("Node.js"));
@@ -76,7 +76,7 @@ test("Next button disabled until language selected", async () => {
 
 test("advances to API key step after language selection", async () => {
   render(<App />);
-  await screen.findByText("Getting Started");
+  await screen.findByRole("heading", { name: "Getting Started" });
   fireEvent.click(screen.getByText("Python"));
   fireEvent.click(screen.getByRole("button", { name: "Next →" }));
   expect(screen.getAllByText("Get API key").length).toBeGreaterThan(0);
@@ -106,7 +106,7 @@ test("creates token and shows waiting step", async () => {
   ({ default: App } = await import("../../App"));
 
   render(<App />);
-  await screen.findByText("Getting Started");
+  await screen.findByRole("heading", { name: "Getting Started" });
   fireEvent.click(screen.getByText("Node.js"));
   fireEvent.click(screen.getByRole("button", { name: "Next →" }));
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
@@ -147,7 +147,7 @@ test("shows success state when signals detected", async () => {
   ({ default: App } = await import("../../App"));
 
   render(<App />);
-  await screen.findByText("Getting Started");
+  await screen.findByRole("heading", { name: "Getting Started" });
   fireEvent.click(screen.getByText("Node.js"));
   fireEvent.click(screen.getByRole("button", { name: "Next →" }));
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
@@ -160,7 +160,7 @@ test("shows success state when signals detected", async () => {
 
 test("skip wizard sets complete flag", async () => {
   render(<App />);
-  await screen.findByText("Getting Started");
+  await screen.findByRole("heading", { name: "Getting Started" });
 
   fireEvent.click(screen.getByRole("button", { name: "Skip wizard" }));
 

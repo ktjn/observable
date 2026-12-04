@@ -6,6 +6,7 @@ import { GlobalDateRangePicker } from "./GlobalDateRangePicker";
 import { UserMenu } from "./UserMenu";
 import { Button } from "./ui/button";
 import { ConfirmDialog } from "./ui/confirm-dialog";
+import { LoadingState } from "./ui/loading-state";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
 import { useEffect, useState } from "react";
@@ -142,12 +143,13 @@ export function AppShell() {
     setNavTree(buildNavTree(!isOnboardingComplete()));
   }, [location.pathname]);
 
+  const isAuthRoute = /^\/(login|auth\/callback)$/.test(location.pathname);
+
   useEffect(() => {
-    const pathname = location.pathname;
-    if (!authLoading && !user && !/^\/(login|auth\/callback)$/.test(pathname)) {
+    if (!authLoading && !user && !isAuthRoute) {
       initiateLogin();
     }
-  }, [authLoading, user, location.pathname]);
+  }, [authLoading, user, isAuthRoute]);
 
   // After login, sync the UI tenant context with the server-authoritative active
   // tenant on the session (if valid), or fall back to the first available tenant.
@@ -291,7 +293,11 @@ export function AppShell() {
         <ScopeBar />
 
         <main className="content-shell">
-          <Outlet />
+          {isAuthRoute || user ? (
+            <Outlet />
+          ) : (
+            <LoadingState>Checking session…</LoadingState>
+          )}
         </main>
       </div>
 
