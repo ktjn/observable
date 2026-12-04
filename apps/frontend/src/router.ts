@@ -23,7 +23,6 @@ import MetricsSearch from "./pages/MetricsSearch";
 import DashboardsPage from "./pages/DashboardsPage";
 import DashboardDetailPage from "./pages/DashboardDetailPage";
 import QueryWorkbenchPage from "./pages/QueryWorkbenchPage";
-import NlqQueryPage from "./pages/NlqQueryPage";
 import LoginPage from "./pages/LoginPage";
 import AuthCallbackPage from "./pages/AuthCallbackPage";
 import IdentitySettingsPage from "./pages/IdentitySettingsPage";
@@ -274,12 +273,6 @@ const changeEventsRoute = createRoute({
   path: "/change-events",
   component: ChangeEventsPage,
 });
-const nlqRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/nlq",
-  component: NlqQueryPage,
-});
-
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
@@ -364,6 +357,5 @@ export const router = createRouter({
     logSearchRoute,
     metricsSearchRoute,
     changeEventsRoute,
-    nlqRoute,
   ]),
 });

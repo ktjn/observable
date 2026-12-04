@@ -258,12 +258,11 @@ describe("Navigation and Role-Based Workspaces P1", () => {
     expect(scopeBar).not.toHaveTextContent("eyJ2ZXJzaW9uIjoxLCJ0aXRsZSI6Ik5vdGVib29rIn0");
   });
 
-  test("describeRouteLabel gives Title Case labels for admin and nlq routes instead of raw route ids", () => {
+  test("describeRouteLabel gives Title Case labels for admin routes instead of raw route ids", () => {
     expect(describeRouteLabel("/admin", null)).toBe("Admin");
     expect(describeRouteLabel("/admin/identity", null)).toBe("Admin: Identity");
     expect(describeRouteLabel("/admin/members", null)).toBe("Admin: Members");
     expect(describeRouteLabel("/admin/fleet", null)).toBe("Admin: Fleet");
-    expect(describeRouteLabel("/nlq", null)).toBe("NLQ");
     expect(describeRouteLabel("/getting-started", null)).toBe("Getting Started");
     expect(describeRouteLabel("/setup", null)).toBe("Setup");
     expect(describeRouteLabel("/setup/llm", null)).toBe("Setup: LLM");
