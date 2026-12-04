@@ -67,7 +67,7 @@ function TraceResultsRow({ trace, selected, onSelect, mode, columns, timeFormat,
             <span className="inline-flex items-center gap-1 strong-cell group">
               <Link to="/traces/$traceId" params={{ traceId: trace.trace_id }}
                 onClick={mode === "select" ? (event) => event.stopPropagation() : undefined}>
-                {mode === "link" ? trace.trace_id.substring(0, 16) : `${trace.trace_id.substring(0, 16)}…`}
+                {trace.trace_id}
               </Link>
               <CopyButton value={trace.trace_id} label="Copy trace id" />
             </span>

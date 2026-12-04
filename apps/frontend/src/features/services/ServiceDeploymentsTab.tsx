@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { listDeployments, type DeploymentMarker } from "../../api/deployments";
 import { Badge } from "../../components/ui/badge";
 import { CopyableText } from "../../components/ui/copy-button";
@@ -39,6 +39,7 @@ export function ServiceDeploymentsTab({ serviceName }: { serviceName: string }) 
         end_time: new Date(toMs).toISOString(),
         limit: 50,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const items = data?.items ?? [];

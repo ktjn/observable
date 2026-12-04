@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Badge } from "../../components/ui/badge";
 import { MetricCard } from "../../components/ui/metric-card";
 import { LoadingState } from "../../components/ui/loading-state";
@@ -46,6 +46,7 @@ export function BillingReportPage() {
     queryFn: () => runtime.usage.report(usageTenantId, { from: fromMs, to: toMs }),
     enabled: !!meData,
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   if (!meData) {

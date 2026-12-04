@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ChangeEvent, ChangeEventType } from "../../api/changeEvents";
 import { useRuntime } from "../../hooks/useRuntime";
 import { Badge } from "../../components/ui/badge";
@@ -42,6 +42,7 @@ export default function ChangeEventsPage() {
         end_time: new Date(toMs).toISOString(),
         limit: 200,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const items = useMemo(() => data?.items ?? [], [data]);

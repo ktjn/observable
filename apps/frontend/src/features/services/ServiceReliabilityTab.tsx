@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getServiceReliabilityReport } from "../../api/reliability";
 import { formatCommitmentTier, isSloApproved } from "../../api/slos";
 import { Badge } from "../../components/ui/badge";
@@ -51,6 +51,7 @@ export function ServiceReliabilityTab({
         from: fromMs,
         to: toMs,
       }),
+    placeholderData: keepPreviousData,
   });
 
   if (isLoading) {

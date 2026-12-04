@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MetricCatalogEntry } from "../../api/metrics";
 import { useRuntime } from "../../hooks/useRuntime";
 import { DataFreshness } from "../../components/ui/data-freshness";
@@ -360,6 +360,7 @@ function MetricGraphContainer({
     queryKey: ["metric-group-points", tenantId, selectedMetric ? metricIdentity(selectedMetric) : null, fromMs, toMs],
     queryFn: () => runtime.metrics.points(tenantId, selectedMetric!),
     enabled: Boolean(selectedMetric),
+    placeholderData: keepPreviousData,
   });
 
   const points = data?.points ?? [];

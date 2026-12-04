@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "@tanstack/react-router";
 import type { ServiceSummary } from "../api/services";
 import { getServiceReliabilityReport } from "../api/reliability";
@@ -53,6 +53,10 @@ export default function ServiceDetailPage() {
         from: fromMs,
         to: toMs,
       }),
+    // fromMs/toMs advance every few seconds for a relative time preset (see
+    // useGlobalDateRange), which changes this query's key and would
+    // otherwise drop the whole page to empty/loading on every tick.
+    placeholderData: keepPreviousData,
   });
 
   if (isLoading) {
@@ -259,6 +263,7 @@ function ServiceDetailView({
         to: toMs,
       }),
     retry: false,
+    placeholderData: keepPreviousData,
   });
 
   const { data: openIncidentsData } = useQuery({
@@ -565,6 +570,7 @@ function ResponseTimeGraphSection({
         buckets: 60,
       }),
     retry: 1,
+    placeholderData: keepPreviousData,
   });
 
   const { data: baselineData, isError: baselineError } = useQuery({
@@ -594,6 +600,7 @@ function ResponseTimeGraphSection({
         limit: 20,
       }),
     retry: 1,
+    placeholderData: keepPreviousData,
   });
 
   const { data: changeEventData } = useQuery({
@@ -606,6 +613,7 @@ function ResponseTimeGraphSection({
         limit: 20,
       }),
     retry: 1,
+    placeholderData: keepPreviousData,
   });
 
   if (historyError) {

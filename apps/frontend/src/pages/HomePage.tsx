@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "../components/ui/badge";
 import { DataFreshness } from "../components/ui/data-freshness";
 import { EmptyState } from "../components/ui/empty-state";
@@ -50,6 +50,10 @@ export default function HomePage() {
         from: fromMs,
         to: toMs,
       }),
+    // fromMs/toMs advance every few seconds for a relative time preset (see
+    // useGlobalDateRange), which changes this query's key and would
+    // otherwise drop the whole dashboard to empty/loading on every tick.
+    placeholderData: keepPreviousData,
   });
 
   const { data: alertsData } = useQuery({
