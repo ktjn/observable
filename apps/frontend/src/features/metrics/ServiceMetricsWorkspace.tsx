@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MetricCatalogEntry } from "../../api/metrics";
 import { useRuntime } from "../../hooks/useRuntime";
 import { DataFreshness } from "../../components/ui/data-freshness";
@@ -356,11 +356,17 @@ function MetricGraphContainer({
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
   const [aggregation, setAggregation] = useState<SeriesAggregation>("raw");
+  const metricKey = selectedMetric ? metricIdentity(selectedMetric) : null;
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["metric-group-points", tenantId, selectedMetric ? metricIdentity(selectedMetric) : null, fromMs, toMs],
+    queryKey: ["metric-group-points", tenantId, metricKey, fromMs, toMs],
     queryFn: () => runtime.metrics.points(tenantId, selectedMetric!),
     enabled: Boolean(selectedMetric),
-    placeholderData: keepPreviousData,
+    // Only keep the previous page while the time-range tick changes the key
+    // (see useLiveRefresh.ts); a metric switch is a different series, so
+    // falling back to the loading state avoids briefly pairing the new
+    // metric's label/unit with the old metric's data points.
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[2] === metricKey ? previousData : undefined,
   });
 
   const points = data?.points ?? [];

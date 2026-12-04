@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { TenantContextProvider } from "../../hooks/useTenantContext";
 import { ServiceMetricsWorkspace } from "./ServiceMetricsWorkspace";
@@ -42,7 +42,9 @@ const metrics = [
 ];
 
 const listMock = vi.fn(async () => ({ metrics }));
-const pointsMock = vi.fn(async () => ({ points: [] }));
+const pointsMock = vi.fn(async (_tenantId: string, _metric: { metric_name: string }) => ({
+  points: [] as { time_unix_nano: string; value_double: number }[],
+}));
 
 vi.mock("../../hooks/useRuntime", () => ({
   useRuntime: () => ({
@@ -103,4 +105,36 @@ test("renders saved views control in metrics explorer", async () => {
   renderWorkspace();
 
   expect(await screen.findByRole("button", { name: /saved views/i })).toBeInTheDocument();
+});
+
+test("does not show the previous metric's data points while a newly selected metric is loading", async () => {
+  // metrics[0] ("a.rarely_reported") is auto-selected on mount (see the
+  // auto-select effect, which picks the catalog's first entry).
+  let resolveSecondMetric: (() => void) | undefined;
+  pointsMock.mockImplementation(async (_tenantId: string, metric: { metric_name: string }) => {
+    if (metric.metric_name === "a.rarely_reported") {
+      return { points: [{ time_unix_nano: "1700096400000000000", value_double: 111 }] };
+    }
+    await new Promise<void>((resolve) => {
+      resolveSecondMetric = resolve;
+    });
+    return { points: [{ time_unix_nano: "1700096400000000000", value_double: 7 }] };
+  });
+
+  renderWorkspace();
+
+  await waitFor(() =>
+    expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111"),
+  );
+
+  fireEvent.click(screen.getByRole("row", { name: "Select b.request_latency" }));
+
+  expect(screen.queryByTestId("time-series-accessible-table")).not.toBeInTheDocument();
+  expect(screen.queryByText("111")).not.toBeInTheDocument();
+
+  resolveSecondMetric?.();
+
+  await waitFor(() =>
+    expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("7"),
+  );
 });

@@ -152,6 +152,7 @@ function ServiceDetailView({
         to: toMs,
         buckets: 60,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const viewTimeRange = useMemo(
