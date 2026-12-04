@@ -458,7 +458,7 @@ export function TraceExplorer({
                   Channel: <strong className="text-[var(--text)]">{channelFilter}</strong>{" "}
                   <button
                     type="button"
-                    className="underline hover:text-[var(--text)]"
+                    className="text-[var(--muted)] underline hover:text-[var(--text)]"
                     onClick={() => setChannelFilter("")}
                   >
                     Clear

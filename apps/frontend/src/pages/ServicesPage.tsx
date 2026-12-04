@@ -262,7 +262,7 @@ export default function ServicesPage() {
           <p className="text-xs text-[var(--muted)]">
             Telemetry signals per service name. Health and agreed expectations are assessed per catalog
             service and environment class in the{" "}
-            <Link to="/catalog" search={{ view: "review" }} className="underline">service review</Link>.
+            <Link to="/catalog" search={{ view: "review" }} className="text-[var(--brand)] underline">service review</Link>.
           </p>
 
           <div

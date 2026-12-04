@@ -43,3 +43,14 @@ test("preserves a consumer class override alongside the variant classes", () => 
   render(<Button className="extra-class">Save</Button>);
   expect(screen.getByRole("button", { name: "Save" }).className).toContain("extra-class");
 });
+
+test("renders with data-slot=\"button\", which styles.css's dark-mode button reset keys off of to exclude Designed's own styling", () => {
+  // @ktjn/designed-react's Button isn't contractually guaranteed to keep
+  // emitting this attribute (it's absent from its .d.ts and README) -- if a
+  // future version drops it, this test should fail loudly instead of
+  // styles.css's `button:not([data-slot="button"])` silently stopping to
+  // exclude Designed buttons and making every primary/danger variant's
+  // white text render on a transparent background.
+  render(<Button>Save</Button>);
+  expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("data-slot", "button");
+});

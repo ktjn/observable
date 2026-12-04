@@ -16,6 +16,72 @@
   ::after {
     box-sizing: border-box;
   }
+
+  /*
+   * Also not set by the missing preflight: an unstyled <button> keeps the
+   * browser's native UA background and text color (`ButtonFace`/`ButtonText`
+   * system colors). This app never actually sets the CSS `color-scheme`
+   * property to match its own dark theme -- only `:root { color-scheme:
+   * light dark }` below, with no sync to the `data-color-scheme` attribute --
+   * so those system colors stay resolved against the *light* used color
+   * scheme (ButtonFace ~#efefef) regardless of which theme is active, while
+   * our own --muted token still correctly switches to its dark value
+   * (~#a1a1aa). Light ButtonFace against dark-mode --muted text is ~2.3:1,
+   * failing WCAG AA's 4.5:1 -- confirmed via axe-core color-contrast scans
+   * across every theme x contrast combination, direct pixel sampling, and
+   * getComputedStyle. Every plain-text <a> sibling using the same utility
+   * classes (border + text, no bg-*) has no such UA default and already
+   * renders correctly. (Syncing `color-scheme` to the active theme would be
+   * the more complete fix -- it also affects scrollbars, native form control
+   * chrome, and autofill styling -- but doesn't replace this reset: a dark
+   * ButtonFace would still read as ~#6b6b6b against --muted text, still
+   * short of 4.5:1.)
+   *
+   * This matches Tailwind preflight's own button reset (background-color:
+   * transparent + color: inherit) exactly, just scoped narrower.
+   *
+   * Excludes [data-slot="button"] -- the shared Button component (components/
+   * ui/button.tsx) wraps @ktjn/designed-react's Button, which always renders
+   * that attribute (confirmed in its compiled output; not part of its public
+   * type surface, so a future version bump could silently drop it -- see the
+   * data-slot assertion in button.test.tsx) and sets its own variant
+   * background via its own CSS Module classes, themselves wrapped in
+   * `@layer ds.components`. An unscoped `button` reset here previously still
+   * won: which of this file's `@layer` statement or the CSS module's own
+   * conflicting `@layer` statement gets parsed first decides layer order,
+   * and Vite's CSS-module injection order isn't pinned -- so this exclusion
+   * is working around real layer-order fragility, not just a convenience.
+   */
+  button:not([data-slot="button"]) {
+    background: transparent;
+    color: inherit;
+  }
+
+  /*
+   * Same missing-preflight gap, same mechanism, different element: a plain
+   * <a>/<Link> with no explicit text-color utility keeps the browser's own
+   * default link color (#0000ee) instead of inheriting from its container.
+   * Fine against a light background; ~1.6-2.2:1 against this app's dark one,
+   * depending on the ancestor. Found repeatedly in unrelated files (a
+   * service-review link, a catalog tab, two "clear"/"jump to" buttons, and a
+   * table-cell service-name link across four separate pages) -- the same
+   * instance-by-instance pattern as the button background issue above, so
+   * fixed the same way: once, centrally, rather than patching each call
+   * site and leaving the next one undiscovered until the next contrast
+   * audit.
+   *
+   * Deliberately omits preflight's matching `text-decoration: inherit`:
+   * several of those same plain anchors (inline text-run links, edge-
+   * popover actions with no className at all) carry neither a color nor an
+   * `underline` utility, so they rely on the UA default underline as their
+   * only visual link affordance. Resetting decoration too would fix the
+   * contrast bug but leave them with no indication of being clickable at
+   * all -- a different, worse problem. Color is the one property this bug
+   * is actually about.
+   */
+  a {
+    color: inherit;
+  }
 }
 
 /*

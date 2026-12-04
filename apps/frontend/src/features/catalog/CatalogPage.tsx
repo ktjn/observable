@@ -27,7 +27,7 @@ export default function CatalogPage() {
         {catalogViews.map(({ id, label }) => (
           <Link key={id} to="/catalog" search={{ view: id === "services" ? undefined : id }}
             aria-current={(view ?? "services") === id ? "page" : undefined}
-            className={(view ?? "services") === id ? "font-semibold underline underline-offset-4" : "text-[var(--muted)]"}>
+            className={(view ?? "services") === id ? "text-[var(--brand)] font-semibold underline underline-offset-4" : "text-[var(--muted)]"}>
             {label}
           </Link>
         ))}
