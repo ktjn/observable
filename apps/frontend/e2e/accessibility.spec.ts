@@ -270,6 +270,51 @@ test.describe("services catalog", () => {
   });
 });
 
+test.describe("services catalog (dark mode)", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockAuth(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("observable.theme", "dark");
+      window.localStorage.setItem("observable.contrast", "default");
+    });
+    await page.route("**/v1/environments**", (route) =>
+      route.fulfill({ json: FIXTURE_ENVIRONMENTS })
+    );
+    await page.route("**/v1/services**", (route) =>
+      route.fulfill({ json: FIXTURE_SERVICES })
+    );
+  });
+
+  // Covers the "service review" inline link specifically -- it's the one
+  // element on this page this bug class actually hit (an underline-only
+  // class with no explicit text color).
+  test("has no color-contrast violations", async ({ page }) => {
+    await page.goto("/services");
+    await page.waitForSelector("table[aria-label='Service catalog']");
+    const results = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+    expect(results.violations).toEqual([]);
+  });
+});
+
+test.describe("catalog tabs (dark mode)", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockAuth(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("observable.theme", "dark");
+      window.localStorage.setItem("observable.contrast", "default");
+    });
+  });
+
+  // Covers the active-tab link specifically -- the same underline-only,
+  // no-explicit-text-color pattern as the services-review link above.
+  test("has no color-contrast violations", async ({ page }) => {
+    await page.goto("/catalog");
+    await page.waitForSelector("nav[aria-label='Catalog views']");
+    const results = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+    expect(results.violations).toEqual([]);
+  });
+});
+
 // ── Service and infrastructure detail ────────────────────────────────────────
 
 test.describe("service and infrastructure detail", () => {
