@@ -17,22 +17,32 @@ export default defineConfig(({ mode }) => ({
     // The playground build must never depend on a live backend (it has none on
     // GitHub Pages). Proxying is dev-only tooling for the production runtime.
     proxy: mode === "playground" ? undefined : {
-      "/v1/auth": { target: "http://localhost:4319", changeOrigin: true },
-      // Mirrors the ^~ prefix blocks in apps/frontend/nginx.conf (production) —
-      // these must stay scoped exactly to their service's routes and precede the
+      // Mirrors the `location ^~ /v1/...` prefix blocks in apps/frontend/nginx.conf
+      // (production) one-for-one, in the same order they appear there — these
+      // must stay scoped exactly to their service's routes and precede the
       // generic "/v1" fallback below, or they get silently swallowed by it.
-      // auth-service: tenant members and ingestion tokens.
+      // Keep this list in sync whenever nginx.conf gains or moves a route.
+      "/v1/auth/": { target: "http://localhost:4319", changeOrigin: true },
       "/v1/admin/alerts": { target: "http://localhost:4322", changeOrigin: true },
       "/v1/admin/members": { target: "http://localhost:4319", changeOrigin: true },
       "/v1/tokens": { target: "http://localhost:4319", changeOrigin: true },
-      // admin-service: platform config, tenants, usage report.
       "/v1/config": { target: "http://localhost:4324", changeOrigin: true },
       "/v1/tenants": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/deployments": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/change-freezes": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/events/changes": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/schemas": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/saved-views": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/dashboards": { target: "http://localhost:4324", changeOrigin: true },
+      "/v1/alerts": { target: "http://localhost:4322", changeOrigin: true },
+      "/v1/slos": { target: "http://localhost:4322", changeOrigin: true },
+      "/v1/notifications": { target: "http://localhost:4322", changeOrigin: true },
       "/v1/cost/": { target: "http://localhost:4324", changeOrigin: true },
       "/v1/response/": { target: "http://localhost:4324", changeOrigin: true },
-      "/v1/dashboards": { target: "http://localhost:4324", changeOrigin: true },
-      "/v1/catalog/": { target: "http://localhost:4325", changeOrigin: true },
+      "/v1/incidents": { target: "http://localhost:4322", changeOrigin: true },
+      "/v1/objectives": { target: "http://localhost:4322", changeOrigin: true },
       "/v1/guidance/": { target: "http://localhost:4322", changeOrigin: true },
+      "/v1/catalog/": { target: "http://localhost:4325", changeOrigin: true },
       "/v1": { target: "http://localhost:8090", changeOrigin: true },
     },
   },
