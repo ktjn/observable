@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const TENANT_ID = "00000000-0000-0000-0000-000000000002";
 
@@ -91,19 +91,15 @@ test("does not crash when /v1/services/summary returns a body without an items f
   // stubFetch's own unmatched-route fallback returns "{}" with 200, which is
   // exactly this shape -- this test exists to pin that fallback (and any
   // other malformed-but-200 response) from ever crashing the onboarding route.
-  render(<App />);
-  await screen.findByRole("heading", { name: "Getting Started" });
-
-  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-    expect.stringContaining("/v1/services/summary"),
-    expect.anything(),
-  ));
-  expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
-});
-
-test("does not show the already-set-up nudge when the tenant has no services yet", async () => {
+  let resolveSummaryFetched: () => void;
+  const summaryFetched = new Promise<void>((resolve) => {
+    resolveSummaryFetched = resolve;
+  });
   stubFetch({
-    "/v1/services/summary": () => new Response(JSON.stringify({ items: [] }), { status: 200 }),
+    "/v1/services/summary": () => {
+      resolveSummaryFetched();
+      return new Response(JSON.stringify({}), { status: 200 });
+    },
   });
   vi.resetModules();
   ({ default: App } = await import("../../App"));
@@ -111,13 +107,38 @@ test("does not show the already-set-up nudge when the tenant has no services yet
   render(<App />);
   await screen.findByRole("heading", { name: "Getting Started" });
 
-  // Wait for the services-summary request this check depends on to settle
-  // before asserting its absence, or the assertion passes vacuously while
-  // the query is still pending rather than because it resolved empty.
-  await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
-    expect.stringContaining("/v1/services/summary"),
-    expect.anything(),
-  ));
+  // Wait for the services-summary fetch to resolve, then flush the
+  // resulting react-query state update and re-render, or an assertion of
+  // absence could pass merely because the query hadn't settled yet.
+  await summaryFetched;
+  await act(async () => {});
+
+  expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
+});
+
+test("does not show the already-set-up nudge when the tenant has no services yet", async () => {
+  let resolveSummaryFetched: () => void;
+  const summaryFetched = new Promise<void>((resolve) => {
+    resolveSummaryFetched = resolve;
+  });
+  stubFetch({
+    "/v1/services/summary": () => {
+      resolveSummaryFetched();
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    },
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+
+  // Same reasoning as above: wait for the actual fetch resolution and one
+  // more flush, not just for the request to have been issued, or this
+  // assertion could pass vacuously while the query is still pending.
+  await summaryFetched;
+  await act(async () => {});
+
   expect(
     screen.queryByText(/already (sending|flowing)|telemetry is already/i),
   ).not.toBeInTheDocument();

@@ -258,13 +258,15 @@ export function TraceExplorer({
 
   const rawTraces = data ?? [];
   const traces = rawTraces.slice(0, ROW_LIMIT);
-  // The backend row-returning query is itself capped at ROW_LIMIT, so
-  // rawTraces.length can never exceed it -- comparing against ROW_LIMIT here
-  // is always false. The histogram is a separate, uncapped count aggregate,
-  // so its total (when higher than what was actually returned) is the real
-  // signal that the result set got truncated.
+  // The backend's row-returning query is itself capped at ROW_LIMIT, so
+  // hitting that limit means rawTraces.length === ROW_LIMIT exactly -- that
+  // is the real, direct signal that results were truncated. The histogram is
+  // a separate count aggregate over a different filter set (it doesn't reset
+  // when a free-text search narrows the list, and doesn't apply the list's
+  // root-span-only filter), so it cannot be compared against the list's
+  // count to detect capping -- it's shown only as an approximate total.
+  const isCapped = rawTraces.length >= ROW_LIMIT;
   const histogramTotal = histogramData?.buckets?.reduce((sum, b) => sum + b.count, 0) ?? null;
-  const isCapped = histogramTotal !== null && histogramTotal > rawTraces.length;
 
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = { all: traces.length, ok: 0, error: 0 };
@@ -447,7 +449,7 @@ export function TraceExplorer({
               Units: <strong className="text-[var(--text)]">count</strong> · Sampling:{" "}
               <strong className="text-[var(--text)]">
                 {isCapped
-                  ? `Capped at ${ROW_LIMIT} of ${histogramTotal} traces`
+                  ? `Capped at ${traces.length} traces${histogramTotal !== null ? ` (~${histogramTotal} in range)` : ""}`
                   : "100% of authorized traces in scope"}
               </strong>
               {channelFilter && (
@@ -484,7 +486,13 @@ export function TraceExplorer({
           >
             <MetricCard
               label={isCapped ? "Traces (capped)" : "Total Traces"}
-              value={isCapped ? `${statusCounts.all} of ${histogramTotal}` : String(statusCounts.all)}
+              value={
+                isCapped
+                  ? histogramTotal !== null
+                    ? `${statusCounts.all} of ~${histogramTotal}`
+                    : `${statusCounts.all}+`
+                  : String(statusCounts.all)
+              }
               tone="info"
             />
             <MetricCard label="OK" value={String(statusCounts.ok)} tone="good" />
@@ -497,8 +505,8 @@ export function TraceExplorer({
           </div>
           {isCapped && (
             <p className="text-xs text-[var(--muted)]">
-              OK, Errors, and Error Rate reflect only the {ROW_LIMIT} matching traces shown below, not all{" "}
-              {histogramTotal} in range.
+              OK, Errors, and Error Rate are computed over only the {traces.length} matching traces within this
+              capped window, not the full range.
             </p>
           )}
 
@@ -555,7 +563,7 @@ export function TraceExplorer({
                 />
                 {isCapped && (
                   <p className="px-3 py-2 text-xs text-[var(--muted)] border-t border-[var(--border)]">
-                    Showing {ROW_LIMIT} of {histogramTotal} results — narrow the time range or add filters to see fewer.
+                    Showing {traces.length}{histogramTotal !== null ? ` of ~${histogramTotal}` : ""} results — narrow the time range or add filters to see fewer.
                   </p>
                 )}
               </>
