@@ -1,0 +1,33 @@
+{
+  "task": "spec-elevation-ceiling",
+  "kind": "feature",
+  "config": "docs",
+  "agent": "bench/agents/claude.sh",
+  "agent_exit": 0,
+  "duration_s": 38.5,
+  "changed": [
+    "libs/observable-auth/src/authz.rs"
+  ],
+  "visible": {
+    "tests": 29,
+    "failed": 0,
+    "failing": []
+  },
+  "hidden": {
+    "tests": 5,
+    "failed": 0,
+    "failing": []
+  },
+  "scope_violations": [],
+  "validator_runs": 0,
+  "commands": 8,
+  "gate_runs": 0,
+  "spec_edited": false,
+  "unversioned_requirement_changes": [],
+  "spec_valid": true,
+  "usage": {
+    "input_tokens": 421168,
+    "output_tokens": 2431
+  },
+  "escaped": 0
+}

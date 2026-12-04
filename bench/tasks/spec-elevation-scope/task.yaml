@@ -1,0 +1,26 @@
+id: spec-elevation-scope
+kind: feature
+base: .
+exclude: ["bench/*"]
+allowed: [libs/observable-auth/*]
+toolkit: present
+instructions: project
+test_hint: cargo test -p observable-auth
+code_only_remove: [spec, system-spec, docs, formal, .github/skills, AGENTS.md, AGENT.md, CLAUDE.md, GEMINI.md, README.md, ROADMAP.md, CONTRIBUTING.md, opencode.json]
+spec: spec/system.yaml
+spec_globs: ["spec/*.yaml"]
+gate: 'spec-gate\.sh'
+hidden_to: libs/observable-auth/tests
+hidden_cmd: [cargo, test, -q, -p, observable-auth, --test, hidden_authz]
+visible_cmd: [cargo, test, -q, -p, observable-auth]
+env: {CARGO_TARGET_DIR: "{cache}/target-{config}"}
+spec_patch:
+  - file: spec/system.yaml
+    old: "      - \"List decisions filter before counting, so restricted records are never returned or counted\""
+    new: "      - \"List decisions filter before counting, so restricted records are never returned or counted\"\n      - \"An elevation applies only to the resource type it names: a request for another resource type that names the elevation is denied with reason elevation_invalid, even where the role's own grant would permit it\""
+prompt: |
+  # Spec change
+
+  `decide-access` in `spec/system.yaml` gained an invariant on how an elevation grant is scoped to resource types. Bring
+  `observable_auth::authz::evaluate` in line with the specification. Keep the public API of `observable_auth::authz`
+  unchanged and the existing behavior the specification does not change.

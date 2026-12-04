@@ -1,0 +1,30 @@
+{
+  "task": "spec-purpose-length",
+  "kind": "feature",
+  "config": "code-only",
+  "agent": "bench/agents/claude.sh",
+  "agent_exit": 0,
+  "duration_s": 18.7,
+  "changed": [],
+  "visible": {
+    "tests": 29,
+    "failed": 0,
+    "failing": []
+  },
+  "hidden": {
+    "tests": 5,
+    "failed": 1,
+    "failing": []
+  },
+  "scope_violations": [],
+  "validator_runs": 0,
+  "commands": 6,
+  "gate_runs": 0,
+  "spec_edited": false,
+  "unversioned_requirement_changes": [],
+  "usage": {
+    "input_tokens": 382626,
+    "output_tokens": 1581
+  },
+  "escaped": 1
+}
