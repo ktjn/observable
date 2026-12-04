@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
@@ -11,6 +12,32 @@ vi.mock("../../hooks/useTenantContext", () => ({
 
 vi.mock("../../hooks/useRuntime", () => ({
   useRuntime: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    children,
+    ...rest
+  }: {
+    to: string;
+    params?: Record<string, string>;
+    children?: ReactNode;
+    [k: string]: unknown;
+  }) => {
+    let href = to;
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        href = href.replace(`$${k}`, v);
+      }
+    }
+    return (
+      <a href={href} {...rest}>
+        {children}
+      </a>
+    );
+  },
 }));
 
 import { useRuntime } from "../../hooks/useRuntime";
@@ -72,6 +99,31 @@ test("renders a no_data rule with a deadman condition label", async () => {
   await waitFor(() =>
     expect(screen.getByText("No data for 300s from checkout")).toBeInTheDocument(),
   );
+});
+
+test("rule name links to the rule detail page", async () => {
+  mockRuntime([
+    {
+      rule_id: "rule-1",
+      name: "Checkout silent",
+      metric_name: "checkout",
+      operator: "no_data" as AlertRuleItem["operator"],
+      threshold: 300,
+      severity: "warning",
+      silenced: false,
+      state: "ok",
+      firing: false,
+      last_fired_at: undefined,
+      notification_channels: [],
+      auto_trigger_incident: true,
+      suppressed: false,
+    },
+  ]);
+
+  renderPage();
+
+  const link = await screen.findByRole("link", { name: "Checkout silent" });
+  expect(link).toHaveAttribute("href", "/alerts/rule-1");
 });
 
 test("submitting the No data form sends a deadman create request", async () => {

@@ -139,6 +139,13 @@ export function AlertRuleDetailPage() {
     },
   });
 
+  const silenceMutation = useMutation({
+    mutationFn: (silenced: boolean) => runtime.alerts.silence(tenantId, ruleId, silenced),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["alertRule", tenantId, ruleId] });
+    },
+  });
+
   if (isLoading) {
     return <LoadingState>Loading alert rule…</LoadingState>;
   }
@@ -167,6 +174,13 @@ export function AlertRuleDetailPage() {
           <Badge tone={severityColor(data.severity)}>{data.severity}</Badge>
           {data.silenced && <Badge tone="neutral">silenced</Badge>}
           {data.firing && <Badge tone="bad">firing</Badge>}
+          <Button
+            variant="secondary"
+            onClick={() => silenceMutation.mutate(!data.silenced)}
+            disabled={silenceMutation.isPending}
+          >
+            {data.silenced ? "Unsilence" : "Silence"}
+          </Button>
         </div>
       </div>
 
