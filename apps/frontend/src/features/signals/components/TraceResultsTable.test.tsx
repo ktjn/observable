@@ -108,7 +108,7 @@ test("renders linked trace rows for scoped service views", () => {
 
   const table = screen.getByRole("table", { name: "Service traces" });
   expect(within(table).queryByRole("columnheader", { name: "service.name" })).not.toBeInTheDocument();
-  expect(within(table).getByRole("link", { name: "trace-abc-123456" })).toHaveAttribute(
+  expect(within(table).getByRole("link", { name: "trace-abc-1234567890" })).toHaveAttribute(
     "href",
     "/traces/trace-abc-1234567890",
   );

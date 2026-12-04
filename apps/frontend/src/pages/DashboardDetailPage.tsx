@@ -1,7 +1,7 @@
 import { GridLayout, useContainerWidth, type LayoutItem } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type {
@@ -784,6 +784,7 @@ function QueryPanel({
         service_name: panel.service ?? undefined,
         base_ir: baseIr,
       }),
+    placeholderData: keepPreviousData,
   });
 
   if (isLoading) return <LoadingState>Loading panel…</LoadingState>;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGlobalServiceFilter } from "../hooks/useGlobalServiceFilter";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   LogRecord,
   LogHistogramBucket as ApiHistogramBucket,
@@ -170,6 +170,10 @@ export function LogExplorer({
       if (response.type !== "frame") return [];
       return response.frame.data as unknown as LogRecord[];
     },
+    // fromMs/toMs advance every few seconds for a relative time preset (see
+    // useGlobalDateRange), which changes this query's key and would
+    // otherwise drop the whole table to empty/loading on every tick.
+    placeholderData: keepPreviousData,
   });
 
   const { data: histogramData, isError: isHistogramError } = useQuery({

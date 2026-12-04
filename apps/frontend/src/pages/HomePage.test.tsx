@@ -30,6 +30,7 @@ vi.mock("@tanstack/react-query", () => ({
     return { data: { items: [] }, isLoading: false };
   },
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
+  keepPreviousData: Symbol("keepPreviousData"),
 }));
 
 vi.mock("../hooks/useTenantContext", () => ({
