@@ -258,7 +258,15 @@ export function TraceExplorer({
 
   const rawTraces = data ?? [];
   const traces = rawTraces.slice(0, ROW_LIMIT);
-  const isCapped = rawTraces.length > ROW_LIMIT;
+  // The backend's row-returning query is itself capped at ROW_LIMIT, so
+  // hitting that limit means rawTraces.length === ROW_LIMIT exactly -- that
+  // is the real, direct signal that results were truncated. The histogram is
+  // a separate count aggregate over a different filter set (it doesn't reset
+  // when a free-text search narrows the list, and doesn't apply the list's
+  // root-span-only filter), so it cannot be compared against the list's
+  // count to detect capping -- it's shown only as an approximate total.
+  const isCapped = rawTraces.length >= ROW_LIMIT;
+  const histogramTotal = histogramData?.buckets?.reduce((sum, b) => sum + b.count, 0) ?? null;
 
   const statusCounts = useMemo(() => {
     const counts: Record<StatusFilter, number> = { all: traces.length, ok: 0, error: 0 };
@@ -439,7 +447,11 @@ export function TraceExplorer({
           >
             <span>
               Units: <strong className="text-[var(--text)]">count</strong> · Sampling:{" "}
-              <strong className="text-[var(--text)]">{isCapped ? `Capped at ${ROW_LIMIT} traces` : "100% of authorized traces in scope"}</strong>
+              <strong className="text-[var(--text)]">
+                {isCapped
+                  ? `Capped at ${traces.length} traces${histogramTotal !== null ? ` (~${histogramTotal} in range)` : ""}`
+                  : "100% of authorized traces in scope"}
+              </strong>
               {channelFilter && (
                 <>
                   {" · "}
@@ -472,7 +484,17 @@ export function TraceExplorer({
             style={{ gridTemplateColumns: "repeat(4, minmax(100px, 1fr))" }}
             aria-label="Trace summary"
           >
-            <MetricCard label="Total Traces" value={String(statusCounts.all)} tone="info" />
+            <MetricCard
+              label={isCapped ? "Traces (capped)" : "Total Traces"}
+              value={
+                isCapped
+                  ? histogramTotal !== null
+                    ? `${statusCounts.all} of ~${histogramTotal}`
+                    : `${statusCounts.all}+`
+                  : String(statusCounts.all)
+              }
+              tone="info"
+            />
             <MetricCard label="OK" value={String(statusCounts.ok)} tone="good" />
             <MetricCard label="Errors" value={String(statusCounts.error)} tone={statusCounts.error > 0 ? "bad" : "good"} />
             <MetricCard
@@ -481,6 +503,12 @@ export function TraceExplorer({
               tone={statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.05 ? "bad" : statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.01 ? "warn" : "good"}
             />
           </div>
+          {isCapped && (
+            <p className="text-xs text-[var(--muted)]">
+              OK, Errors, and Error Rate are computed over only the {traces.length} matching traces within this
+              capped window, not the full range.
+            </p>
+          )}
 
           {/* Status pills */}
           <PillFilter
@@ -535,7 +563,7 @@ export function TraceExplorer({
                 />
                 {isCapped && (
                   <p className="px-3 py-2 text-xs text-[var(--muted)] border-t border-[var(--border)]">
-                    Showing {ROW_LIMIT} results — narrow the time range or add filters to see fewer.
+                    Showing {traces.length}{histogramTotal !== null ? ` of ~${histogramTotal}` : ""} results — narrow the time range or add filters to see fewer.
                   </p>
                 )}
               </>

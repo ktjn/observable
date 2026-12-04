@@ -445,7 +445,7 @@ export function LogExplorer({
             >
               {isLive && (
                 <span
-                  className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--bad)] animate-pulse"
+                  className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--bad)] motion-safe:animate-pulse"
                   aria-hidden="true"
                 />
               )}

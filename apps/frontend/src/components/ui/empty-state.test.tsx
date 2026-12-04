@@ -1,6 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import { EmptyState } from "./empty-state";
 
+test("titleAs renders the title at the requested heading level, for use inside an already-titled panel", () => {
+  render(<EmptyState title="No active alerts" titleAs="h3" />);
+
+  expect(screen.getByRole("heading", { level: 3, name: "No active alerts" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+});
+
 test("renders title, description, metadata, and actions", () => {
   render(
     <EmptyState

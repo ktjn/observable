@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const TENANT_ID = "00000000-0000-0000-0000-000000000002";
 
@@ -65,6 +65,85 @@ test("renders language picker on first visit", async () => {
   expect(screen.getByText("Go")).toBeInTheDocument();
 });
 
+test("shows an already-set-up nudge on a fresh wizard visit when the tenant already has telemetry", async () => {
+  stubFetch({
+    "/v1/services/summary": () =>
+      new Response(
+        JSON.stringify({
+          items: [
+            { service_name: "checkout", request_rate: 10, error_rate: 0, p95_latency_ms: 50, slo_breaching: false, active_alert_count: 0, latest_deployment: null },
+          ],
+        }),
+        { status: 200 },
+      ),
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+  expect(
+    await screen.findByText(/already (sending|flowing)|telemetry is already/i),
+  ).toBeInTheDocument();
+});
+
+test("does not crash when /v1/services/summary returns a body without an items field", async () => {
+  // stubFetch's own unmatched-route fallback returns "{}" with 200, which is
+  // exactly this shape -- this test exists to pin that fallback (and any
+  // other malformed-but-200 response) from ever crashing the onboarding route.
+  let resolveSummaryFetched: () => void;
+  const summaryFetched = new Promise<void>((resolve) => {
+    resolveSummaryFetched = resolve;
+  });
+  stubFetch({
+    "/v1/services/summary": () => {
+      resolveSummaryFetched();
+      return new Response(JSON.stringify({}), { status: 200 });
+    },
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+
+  // Wait for the services-summary fetch to resolve, then flush the
+  // resulting react-query state update and re-render, or an assertion of
+  // absence could pass merely because the query hadn't settled yet.
+  await summaryFetched;
+  await act(async () => {});
+
+  expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
+});
+
+test("does not show the already-set-up nudge when the tenant has no services yet", async () => {
+  let resolveSummaryFetched: () => void;
+  const summaryFetched = new Promise<void>((resolve) => {
+    resolveSummaryFetched = resolve;
+  });
+  stubFetch({
+    "/v1/services/summary": () => {
+      resolveSummaryFetched();
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    },
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+
+  // Same reasoning as above: wait for the actual fetch resolution and one
+  // more flush, not just for the request to have been issued, or this
+  // assertion could pass vacuously while the query is still pending.
+  await summaryFetched;
+  await act(async () => {});
+
+  expect(
+    screen.queryByText(/already (sending|flowing)|telemetry is already/i),
+  ).not.toBeInTheDocument();
+});
+
 test("Next button disabled until language selected", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "Getting Started" });
@@ -117,6 +196,7 @@ test("creates token and shows waiting step", async () => {
   await waitFor(() =>
     expect(screen.getByRole("status")).toBeInTheDocument(),
   );
+  expect(screen.getByRole("status").className).toContain("motion-safe:animate-pulse");
 });
 
 test("shows success state when signals detected", async () => {

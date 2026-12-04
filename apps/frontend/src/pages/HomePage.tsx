@@ -328,7 +328,7 @@ export default function HomePage() {
       {allReviewItems.length > 0 && (
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <div className="text-xs font-bold uppercase text-[var(--muted)]">Critical Services</div>
+            <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">Critical Services</h2>
             <div className="flex flex-wrap items-center gap-2">
               <Select
                 aria-label="Accountable scope"
@@ -352,7 +352,7 @@ export default function HomePage() {
           </div>
           <TablePanel>
             {filteredReviewItems.length === 0 ? (
-              <EmptyState title="No services match your personal filter" compact />
+              <EmptyState title="No services match your personal filter" titleAs="h3" compact />
             ) : (
               <table aria-label="Critical services">
                 <thead>
@@ -420,16 +420,16 @@ export default function HomePage() {
       {(businessJourneys.length > 0 || workspaceRole === "business_stakeholder") && (
         <div data-testid="business-journeys-panel">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-xs font-bold uppercase text-[var(--muted)]">
+            <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">
               Customer Journeys &amp; Business Impact
-            </div>
+            </h2>
             <Link to="/catalog" search={{ view: "overview" }} className="text-xs text-[var(--brand)] hover:underline">
               Journey outcomes →
             </Link>
           </div>
           <TablePanel>
             {businessJourneys.length === 0 ? (
-              <EmptyState title="No customer journeys registered yet" compact />
+              <EmptyState title="No customer journeys registered yet" titleAs="h3" compact />
             ) : (
               <table aria-label="Customer journeys">
                 <thead>
@@ -461,16 +461,16 @@ export default function HomePage() {
       {/* Saved & Recent Investigations (OBS-20-06) */}
       <div data-testid="saved-recent-panel">
         <div className="flex items-center justify-between mb-2">
-          <div className="text-xs font-bold uppercase text-[var(--muted)]">
+          <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">
             Saved &amp; Recent Investigations
-          </div>
+          </h2>
           <Link to="/traces" className="text-xs text-[var(--brand)] hover:underline">
             Open explorer →
           </Link>
         </div>
         <TablePanel>
           {savedInvestigations.length === 0 && recentEntries.length === 0 ? (
-            <EmptyState title="No saved or recent investigations yet" compact />
+            <EmptyState title="No saved or recent investigations yet" titleAs="h3" compact />
           ) : (
             <ul className="divide-y divide-[var(--border)] text-xs">
               {savedInvestigations.map((sv) => {
@@ -507,7 +507,7 @@ export default function HomePage() {
         {/* Highest error rates: a telemetry signal, not a health assessment */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <div className="text-xs font-bold uppercase text-[var(--muted)]">Highest Error Rates</div>
+            <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">Highest Error Rates</h2>
             <Link to="/services" className="text-xs text-[var(--brand)] hover:underline">
               View all →
             </Link>
@@ -516,7 +516,7 @@ export default function HomePage() {
             {servicesLoading ? (
               <LoadingState>Loading…</LoadingState>
             ) : errorServices.length === 0 ? (
-              <EmptyState title="No errors in observed telemetry" compact />
+              <EmptyState title="No errors in observed telemetry" titleAs="h3" compact />
             ) : (
               <table aria-label="Highest error rates">
                 <thead>
@@ -553,14 +553,14 @@ export default function HomePage() {
           {/* Firing alerts */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs font-bold uppercase text-[var(--muted)]">Firing Alerts</div>
+              <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">Firing Alerts</h2>
               <Link to="/alerts" className="text-xs text-[var(--brand)] hover:underline">
                 View all →
               </Link>
             </div>
             <TablePanel>
               {firingAlerts.length === 0 ? (
-                <EmptyState title="No active alerts" compact />
+                <EmptyState title="No active alerts" titleAs="h3" compact />
               ) : (
                 <table aria-label="Firing alerts">
                   <thead>
@@ -601,14 +601,14 @@ export default function HomePage() {
           {/* Open incidents */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <div className="text-xs font-bold uppercase text-[var(--muted)]">Open Incidents</div>
+              <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">Open Incidents</h2>
               <Link to="/incidents" className="text-xs text-[var(--brand)] hover:underline">
                 View all →
               </Link>
             </div>
             <TablePanel>
               {recentIncidents.length === 0 ? (
-                <EmptyState title="No open incidents" compact />
+                <EmptyState title="No open incidents" titleAs="h3" compact />
               ) : (
                 <table aria-label="Open incidents">
                   <thead>

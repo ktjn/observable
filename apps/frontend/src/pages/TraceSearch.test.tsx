@@ -292,6 +292,64 @@ test("renders the trace summary stat-card row", async () => {
   expect(summary).toBeInTheDocument();
 });
 
+function nlqFrameWith(rows: typeof nlqTraceRows) {
+  return {
+    type: "frame",
+    frame: {
+      frame_type: "table",
+      x_field: null,
+      y_field: null,
+      series_field: null,
+      unit: null,
+      suggested_visualization: "table",
+      field_roles: [],
+      data: rows,
+      nlq_ir: {},
+      source_sql: "",
+      time_range: { from: "now-1h", to: "now" },
+      signal_types: ["traces"],
+      sample_rate: null,
+      approximation_statement: "",
+    },
+  } as unknown as Awaited<ReturnType<typeof import("../api/nlq").submitNlqQuery>>;
+}
+
+test("labels the trace-count stat as capped when the list query itself returns exactly the row limit", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  // Exactly 500 rows returned is itself the signal the backend's capped
+  // query hit its limit -- this must not depend on the histogram, which is a
+  // different, uncapped aggregate over a different filter set.
+  const manyRows = Array.from({ length: 500 }, (_, i) => ({
+    ...nlqTraceRows[0],
+    trace_id: `trace-${i}`,
+  }));
+  vi.mocked(fetchTraceHistogram).mockResolvedValue({
+    buckets: [{ start_ms: 0, end_ms: 1, count: 8167 }],
+  });
+  vi.mocked(submitNlqQuery).mockResolvedValueOnce(nlqFrameWith(manyRows));
+
+  renderTraceSearch();
+
+  const summary = await screen.findByLabelText("Trace summary");
+  const label = within(summary).getByText(/Traces \(capped\)/i);
+  expect(label).toBeInTheDocument();
+  expect(label.closest("article")).toHaveTextContent("500 of ~8167");
+});
+
+test("does not claim capped when the list has fewer rows than the limit, even if the histogram (a different filter set) totals higher", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  vi.mocked(fetchTraceHistogram).mockResolvedValue({
+    buckets: [{ start_ms: 0, end_ms: 1, count: 8167 }],
+  });
+  vi.mocked(submitNlqQuery).mockResolvedValueOnce(nlqFrameWith(nlqTraceRows));
+
+  renderTraceSearch();
+
+  const summary = await screen.findByLabelText("Trace summary");
+  expect(within(summary).queryByText(/Traces \(capped\)/i)).not.toBeInTheDocument();
+  expect(within(summary).getByText("Total Traces")).toBeInTheDocument();
+});
+
 test("renders saved views control in trace explorer", async () => {
   renderTraceSearch();
 
