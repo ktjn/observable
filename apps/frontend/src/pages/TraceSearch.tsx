@@ -472,7 +472,11 @@ export function TraceExplorer({
             style={{ gridTemplateColumns: "repeat(4, minmax(100px, 1fr))" }}
             aria-label="Trace summary"
           >
-            <MetricCard label="Total Traces" value={String(statusCounts.all)} tone="info" />
+            <MetricCard
+              label={isCapped ? "Traces (capped)" : "Total Traces"}
+              value={String(statusCounts.all)}
+              tone="info"
+            />
             <MetricCard label="OK" value={String(statusCounts.ok)} tone="good" />
             <MetricCard label="Errors" value={String(statusCounts.error)} tone={statusCounts.error > 0 ? "bad" : "good"} />
             <MetricCard

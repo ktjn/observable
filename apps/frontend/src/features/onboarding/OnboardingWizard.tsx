@@ -256,7 +256,7 @@ function StepWaiting({ tenantId, plaintext, onDetected }: StepWaitingProps) {
         </div>
       )}
       <div
-        className="h-8 w-8 animate-pulse rounded-full bg-[var(--accent)]"
+        className="h-8 w-8 motion-safe:animate-pulse rounded-full bg-[var(--accent)]"
         aria-label="Waiting for signal"
         role="status"
       />
@@ -312,11 +312,25 @@ const STEP_ORDER: WizardStep[] = ["language", "apikey", "waiting", "done"];
 export function OnboardingWizard() {
   const { tenantId } = useTenantContext();
   const navigate = useNavigate();
+  const runtime = useRuntime();
 
   const [step, setStep] = useState<WizardStep>(() => readOnboardingState().step);
   const [language, setLanguage] = useState<Language | null>(() => readOnboardingState().language);
   const [tokenPlaintext, setTokenPlaintext] = useState<string | null>(null);
   const [signalCounts, setSignalCounts] = useState<{ traces: number; logs: number; metrics: number } | null>(null);
+
+  // A fresh browser session (no persisted wizard progress) can still land on
+  // an already-established tenant -- e.g. a different device, a cleared
+  // profile, or a tenant set up by someone else. Local wizard-completion
+  // state alone can't tell those apart from a genuinely new tenant, so check
+  // whether the tenant already has services reporting telemetry.
+  const isFreshWizardState = step === "language" && language === null;
+  const { data: existingServicesData } = useQuery({
+    queryKey: ["onboarding-existing-services", tenantId],
+    queryFn: () => runtime.services.list(tenantId, {}),
+    enabled: isFreshWizardState,
+  });
+  const hasExistingTelemetry = isFreshWizardState && (existingServicesData?.items.length ?? 0) > 0;
 
   function goTo(s: WizardStep) {
     setStep(s);
@@ -363,6 +377,21 @@ export function OnboardingWizard() {
           Skip wizard
         </Button>
       </div>
+
+      {hasExistingTelemetry && (
+        <div
+          role="status"
+          className="rounded border border-[var(--border)] bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text)]"
+        >
+          Telemetry is already flowing for {existingServicesData?.items.length} service
+          {existingServicesData && existingServicesData.items.length === 1 ? "" : "s"} on this tenant.
+          You can{" "}
+          <button type="button" className="underline hover:no-underline" onClick={handleDismiss}>
+            jump straight to the dashboard
+          </button>
+          , or continue this walkthrough to add another source.
+        </div>
+      )}
 
       {/* Progress bar */}
       <div className="mb-6 flex gap-2" aria-label="Wizard progress">

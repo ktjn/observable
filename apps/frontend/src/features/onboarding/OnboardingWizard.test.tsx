@@ -65,6 +65,36 @@ test("renders language picker on first visit", async () => {
   expect(screen.getByText("Go")).toBeInTheDocument();
 });
 
+test("shows an already-set-up nudge on a fresh wizard visit when the tenant already has telemetry", async () => {
+  stubFetch({
+    "/v1/services/summary": () =>
+      new Response(
+        JSON.stringify({
+          items: [
+            { service_name: "checkout", request_rate: 10, error_rate: 0, p95_latency_ms: 50, slo_breaching: false, active_alert_count: 0, latest_deployment: null },
+          ],
+        }),
+        { status: 200 },
+      ),
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+  expect(
+    await screen.findByText(/already (sending|flowing)|telemetry is already/i),
+  ).toBeInTheDocument();
+});
+
+test("does not show the already-set-up nudge when the tenant has no services yet", async () => {
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+  expect(
+    screen.queryByText(/already (sending|flowing)|telemetry is already/i),
+  ).not.toBeInTheDocument();
+});
+
 test("Next button disabled until language selected", async () => {
   render(<App />);
   await screen.findByRole("heading", { name: "Getting Started" });
@@ -117,6 +147,7 @@ test("creates token and shows waiting step", async () => {
   await waitFor(() =>
     expect(screen.getByRole("status")).toBeInTheDocument(),
   );
+  expect(screen.getByRole("status").className).toContain("motion-safe:animate-pulse");
 });
 
 test("shows success state when signals detected", async () => {

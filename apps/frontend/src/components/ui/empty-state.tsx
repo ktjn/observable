@@ -4,6 +4,8 @@ import { cn } from "./cn";
 
 export interface EmptyStateProps extends HTMLAttributes<HTMLDivElement> {
   title: string;
+  /** Override the title's heading level, e.g. "h3" when nesting inside a panel that already has its own h2 title. Defaults to h2. */
+  titleAs?: "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
   description?: string;
   metadata?: string[];
   actions?: ReactNode;
@@ -12,6 +14,7 @@ export interface EmptyStateProps extends HTMLAttributes<HTMLDivElement> {
 
 export function EmptyState({
   title,
+  titleAs,
   description,
   metadata = [],
   actions,
@@ -22,6 +25,7 @@ export function EmptyState({
   return (
     <DesignedEmptyState
       title={title}
+      titleAs={titleAs}
       description={description}
       action={actions && <div className="modern-toolbar justify-center">{actions}</div>}
       classNames={{

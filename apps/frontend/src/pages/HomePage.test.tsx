@@ -36,6 +36,24 @@ vi.mock("../hooks/useRuntime", () => ({
   }),
 }));
 
+describe("HomePage heading structure", () => {
+  test("panel section titles are real headings, nested above their empty-state message", () => {
+    render(<HomePage />);
+
+    for (const title of ["Highest Error Rates", "Firing Alerts", "Open Incidents", "Saved & Recent Investigations"]) {
+      expect(screen.getByRole("heading", { level: 2, name: title })).toBeInTheDocument();
+    }
+    for (const message of [
+      "No errors in observed telemetry",
+      "No active alerts",
+      "No open incidents",
+      "No saved or recent investigations yet",
+    ]) {
+      expect(screen.getByRole("heading", { level: 3, name: message })).toBeInTheDocument();
+    }
+  });
+});
+
 describe("HomePage navigation", () => {
   test("points the quick nav at the workbench", () => {
     render(<HomePage />);

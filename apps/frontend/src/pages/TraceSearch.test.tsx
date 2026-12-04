@@ -292,6 +292,40 @@ test("renders the trace summary stat-card row", async () => {
   expect(summary).toBeInTheDocument();
 });
 
+test("labels the trace-count stat as capped when more rows exist than the display limit", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  const manyRows = Array.from({ length: 600 }, (_, i) => ({
+    ...nlqTraceRows[0],
+    trace_id: `trace-${i}`,
+  }));
+  vi.mocked(submitNlqQuery).mockResolvedValueOnce({
+    type: "frame",
+    frame: {
+      frame_type: "table",
+      x_field: null,
+      y_field: null,
+      series_field: null,
+      unit: null,
+      suggested_visualization: "table",
+      field_roles: [],
+      data: manyRows,
+      nlq_ir: {},
+      source_sql: "",
+      time_range: { from: "now-1h", to: "now" },
+      signal_types: ["traces"],
+      sample_rate: null,
+      approximation_statement: "",
+    },
+  } as unknown as Awaited<ReturnType<typeof submitNlqQuery>>);
+
+  renderTraceSearch();
+
+  const summary = await screen.findByLabelText("Trace summary");
+  const label = within(summary).getByText(/Traces \(capped\)/i);
+  expect(label).toBeInTheDocument();
+  expect(label.closest("article")).toHaveTextContent("500");
+});
+
 test("renders saved views control in trace explorer", async () => {
   renderTraceSearch();
 
