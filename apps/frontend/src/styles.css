@@ -637,15 +637,10 @@ tbody tr:nth-child(even) td {
     padding: 16px;
   }
 
-  .nav-list,
-  .tree-nav {
-    flex-direction: column;
-  }
-
-  .nav-link,
-  .tree-node {
-    flex: none;
-  }
+  /* Keep the 2-column reflow from the 860px breakpoint instead of reverting
+     to a full-width single column here: at phone widths that single column
+     ran to ~14 stacked rows before any page content, which is a worse
+     regression than the 2-column layout it was replacing. */
 }
 
 th.sortable,
