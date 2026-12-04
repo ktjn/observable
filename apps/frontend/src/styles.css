@@ -66,13 +66,21 @@
    * service-review link, a catalog tab, two "clear"/"jump to" buttons, and a
    * table-cell service-name link across four separate pages) -- the same
    * instance-by-instance pattern as the button background issue above, so
-   * fixed the same way: once, centrally, matching Tailwind preflight's own
-   * anchor reset exactly, rather than patching each call site and leaving
-   * the next one undiscovered until the next contrast audit.
+   * fixed the same way: once, centrally, rather than patching each call
+   * site and leaving the next one undiscovered until the next contrast
+   * audit.
+   *
+   * Deliberately omits preflight's matching `text-decoration: inherit`:
+   * several of those same plain anchors (inline text-run links, edge-
+   * popover actions with no className at all) carry neither a color nor an
+   * `underline` utility, so they rely on the UA default underline as their
+   * only visual link affordance. Resetting decoration too would fix the
+   * contrast bug but leave them with no indication of being clickable at
+   * all -- a different, worse problem. Color is the one property this bug
+   * is actually about.
    */
   a {
     color: inherit;
-    text-decoration: inherit;
   }
 }
 
