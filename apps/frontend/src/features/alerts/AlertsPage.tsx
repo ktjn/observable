@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveViewQueryOptions } from "../../hooks/useLiveRefresh";
 import type {
@@ -918,7 +919,11 @@ function AlertRuleRow({
   return (
     <tr className={rowClass}>
       <td className="py-3 pr-4 font-bold text-[var(--text-strong)]">
-        <CopyableText value={rule.name} label="Copy rule name" />
+        <CopyableText value={rule.name} label="Copy rule name">
+          <Link to="/alerts/$ruleId" params={{ ruleId: rule.rule_id }} className="hover:underline">
+            {rule.name}
+          </Link>
+        </CopyableText>
       </td>
       <td className="py-3 pr-4">
         <CopyableText value={rule.metric_name} label="Copy metric name" mono />

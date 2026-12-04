@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
 import type { AlertRuleDetailResponse } from "../../api/alerts";
@@ -53,9 +53,15 @@ const sampleRule: AlertRuleDetailResponse = {
   runbook_url: null,
 };
 
+const silenceMock = vi.fn(async () => {});
+
 function mockRule(rule: AlertRuleDetailResponse) {
   vi.mocked(useRuntime).mockReturnValue({
-    alerts: { get: vi.fn(async () => rule), setRunbook: vi.fn(async () => {}) },
+    alerts: {
+      get: vi.fn(async () => rule),
+      setRunbook: vi.fn(async () => {}),
+      silence: silenceMock,
+    },
   } as unknown as RuntimeApi);
 }
 
@@ -112,6 +118,26 @@ test("renders runbook URL as a link when present", async () => {
   expect(
     screen.getByRole("link", { name: "https://runbooks.example.com/high-cpu" }),
   ).toHaveAttribute("href", "https://runbooks.example.com/high-cpu");
+});
+
+test("shows a Silence action for an active rule and calls silence on click", async () => {
+  mockRule(sampleRule);
+  renderPage();
+
+  const button = await screen.findByRole("button", { name: "Silence" });
+  fireEvent.click(button);
+
+  await waitFor(() => expect(silenceMock).toHaveBeenCalledWith("test-tenant", "rule-1", true));
+});
+
+test("shows an Unsilence action for an already-silenced rule", async () => {
+  mockRule({ ...sampleRule, silenced: true });
+  renderPage();
+
+  const button = await screen.findByRole("button", { name: "Unsilence" });
+  fireEvent.click(button);
+
+  await waitFor(() => expect(silenceMock).toHaveBeenCalledWith("test-tenant", "rule-1", false));
 });
 
 test("renders dash when runbook URL is null", async () => {
