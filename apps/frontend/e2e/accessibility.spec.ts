@@ -212,6 +212,42 @@ test.describe("log search", () => {
   });
 });
 
+// ── Dark mode (color-contrast) ────────────────────────────────────────────────
+//
+// Every test above only ever runs in light mode: nothing in this suite or
+// playwright.config.ts forces a color scheme, and Chromium defaults to light.
+// Dark mode has its own token values and is reachable without any OS-level
+// preference via the in-app Theme selector, so it needs its own explicit
+// check rather than relying on "light passed" to imply "dark passes too" --
+// confirmed the hard way: an unstyled <button> here fell back to the
+// browser's native dark-mode ButtonFace background (~2:1 contrast against
+// --muted text) purely because this project doesn't import Tailwind
+// preflight, and a handful of underline-only links/tabs fell back to the
+// default link blue (#0000ee, ~2.2:1 on a dark background) the same way.
+
+test.describe("log search (dark mode)", () => {
+  test.beforeEach(async ({ page }) => {
+    await mockAuth(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("observable.theme", "dark");
+      window.localStorage.setItem("observable.contrast", "default");
+    });
+    await page.route("**/v1/nlq", (route) =>
+      route.fulfill({ json: { type: "frame", frame: { data: FIXTURE_LOGS.logs } } })
+    );
+    await page.route("**/v1/logs/histogram**", (route) =>
+      route.fulfill({ json: EMPTY_LOG_HISTOGRAM })
+    );
+  });
+
+  test("has no color-contrast violations", async ({ page }) => {
+    await page.goto("/logs");
+    await page.waitForSelector("text=order received");
+    const results = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+    expect(results.violations).toEqual([]);
+  });
+});
+
 // ── Services catalog ──────────────────────────────────────────────────────────
 
 test.describe("services catalog", () => {

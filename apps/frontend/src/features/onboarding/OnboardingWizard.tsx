@@ -389,7 +389,7 @@ export function OnboardingWizard() {
             {existingServiceCount === 1 ? "" : "s"} on this tenant.
           </span>{" "}
           You can{" "}
-          <button type="button" className="underline hover:no-underline" onClick={handleDismiss}>
+          <button type="button" className="text-[var(--text)] underline hover:no-underline" onClick={handleDismiss}>
             jump straight to the dashboard
           </button>
           , or continue this walkthrough to add another source.
