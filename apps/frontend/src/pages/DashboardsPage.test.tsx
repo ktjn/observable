@@ -213,7 +213,18 @@ test("submitting with a name calls createDashboard", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
   await waitFor(() =>
-    expect(createMock).toHaveBeenCalledWith("test-tenant", { name: "Alpha", panels: [] }),
+    expect(createMock).toHaveBeenCalledWith("test-tenant", {
+      name: "Alpha",
+      panels: [
+        {
+          title: "Notes",
+          panel_kind: "text",
+          content: "Add a chart or notes to get started.",
+          filters: {},
+          preset: null,
+        },
+      ],
+    }),
   );
   await waitFor(() =>
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/dashboards/dash-new" }),

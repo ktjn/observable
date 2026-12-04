@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../components/ui/badge";
 import { MetricCard } from "../../components/ui/metric-card";
 import { LoadingState } from "../../components/ui/loading-state";
+import { ErrorState } from "../../components/ui/error-state";
 import { Panel } from "../../components/ui/panel";
 import { TablePanel } from "../../components/ui/table-panel";
 import { CopyButton, CopyableText } from "../../components/ui/copy-button";
@@ -40,17 +41,19 @@ export function BillingReportPage() {
   const environments = environmentsData?.environments ?? [];
   const usageTenantId = currentMembership?.tenant_id ?? tenantId;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["tenant-usage-report", usageTenantId, fromMs, toMs],
     queryFn: () => runtime.usage.report(usageTenantId, { from: fromMs, to: toMs }),
     enabled: !!meData,
+    retry: false,
   });
 
-  if (isLoading || !data) {
+  if (!meData) {
     return <LoadingState>Loading admin console…</LoadingState>;
   }
-  const telemetry = data.telemetry_summary;
-  const control = data.control_plane_summary;
+
+  const telemetry = data?.telemetry_summary;
+  const control = data?.control_plane_summary;
 
   const issuer =
     typeof window !== "undefined"
@@ -133,31 +136,6 @@ export function BillingReportPage() {
         </div>
       </Panel>
 
-      <Panel title="Quota posture" eyebrow="Usage">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard label="Retention window" value={`${data.retention_days ?? 30} days`} tone="info" />
-          <MetricCard label="Ingest quota" value={`${data.ingest_quota_per_sec ?? 100} req/s`} tone="info" />
-          <MetricCard
-            label="Active metric series"
-            value={telemetry.active_metric_series ?? telemetry.metric_series_created}
-            tone={countTone(telemetry.active_metric_series ?? telemetry.metric_series_created)}
-          />
-          <MetricCard
-            label="Token operations"
-            value={control.token_operations ?? 0}
-            tone={countTone(control.token_operations ?? 0)}
-          />
-          <MetricCard label="Cost index" value={data.estimated_cost_index} tone={countTone(data.estimated_cost_index)} />
-          <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
-          <MetricCard label="Telemetry spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
-          <MetricCard
-            label="Credential denials"
-            value={control.credential_denies}
-            tone={control.credential_denies > 0 ? "warn" : "good"}
-          />
-        </div>
-      </Panel>
-
       <Panel title="Environment scope" eyebrow="Discovery">
         <div className="flex flex-wrap gap-2">
           {environments.map((entry) => (
@@ -171,81 +149,120 @@ export function BillingReportPage() {
         </div>
       </Panel>
 
-      <Panel title="Usage summary" eyebrow={`Tenant: ${tenantName}`}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Usage summary">
-          <MetricCard label="Cost index" value={data.estimated_cost_index} tone={countTone(data.estimated_cost_index)} />
-          <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
-          <MetricCard label="Credential checks" value={control.credential_checks} tone={countTone(control.credential_checks)} />
-          <MetricCard label="Metric series" value={telemetry.metric_series_created} tone={countTone(telemetry.metric_series_created)} />
-        </div>
-      </Panel>
+      {isError && !data && (
+        <ErrorState
+          title="Usage report unavailable"
+          description="Failed to load the tenant usage report. Quota, usage, and telemetry-volume panels are unavailable."
+          onRetry={() => refetch()}
+        />
+      )}
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Telemetry volume" eyebrow="Hot-path data" className="h-full">
-          <div
-            className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-            role="group"
-            aria-label="Telemetry volume"
-          >
-            <MetricCard label="Spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
-            <MetricCard label="Logs" value={telemetry.logs} tone={countTone(telemetry.logs)} />
-            <MetricCard label="Metric points" value={telemetry.metric_points} tone={countTone(telemetry.metric_points)} />
-            <MetricCard
-              label="Metric series created"
-              value={telemetry.metric_series_created}
-              tone={countTone(telemetry.metric_series_created)}
-            />
+      {isLoading && <LoadingState>Loading usage report…</LoadingState>}
+
+      {data && telemetry && control && (
+        <>
+          <Panel title="Quota posture" eyebrow="Usage">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <MetricCard label="Retention window" value={`${data.retention_days ?? 30} days`} tone="info" />
+              <MetricCard label="Ingest quota" value={`${data.ingest_quota_per_sec ?? 100} req/s`} tone="info" />
+              <MetricCard
+                label="Active metric series"
+                value={telemetry.active_metric_series ?? telemetry.metric_series_created}
+                tone={countTone(telemetry.active_metric_series ?? telemetry.metric_series_created)}
+              />
+              <MetricCard
+                label="Token operations"
+                value={control.token_operations ?? 0}
+                tone={countTone(control.token_operations ?? 0)}
+              />
+              <MetricCard label="Cost index" value={data.estimated_cost_index} tone={countTone(data.estimated_cost_index)} />
+              <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
+              <MetricCard label="Telemetry spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
+              <MetricCard
+                label="Credential denials"
+                value={control.credential_denies}
+                tone={control.credential_denies > 0 ? "warn" : "good"}
+              />
+            </div>
+          </Panel>
+
+          <Panel title="Usage summary" eyebrow={`Tenant: ${tenantName}`}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Usage summary">
+              <MetricCard label="Cost index" value={data.estimated_cost_index} tone={countTone(data.estimated_cost_index)} />
+              <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
+              <MetricCard label="Credential checks" value={control.credential_checks} tone={countTone(control.credential_checks)} />
+              <MetricCard label="Metric series" value={telemetry.metric_series_created} tone={countTone(telemetry.metric_series_created)} />
+            </div>
+          </Panel>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            <Panel title="Telemetry volume" eyebrow="Hot-path data" className="h-full">
+              <div
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                role="group"
+                aria-label="Telemetry volume"
+              >
+                <MetricCard label="Spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
+                <MetricCard label="Logs" value={telemetry.logs} tone={countTone(telemetry.logs)} />
+                <MetricCard label="Metric points" value={telemetry.metric_points} tone={countTone(telemetry.metric_points)} />
+                <MetricCard
+                  label="Metric series created"
+                  value={telemetry.metric_series_created}
+                  tone={countTone(telemetry.metric_series_created)}
+                />
+              </div>
+            </Panel>
+
+            <Panel title="Control-plane activity" eyebrow="Tenant work" className="h-full">
+              <div
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                role="group"
+                aria-label="Control-plane activity"
+              >
+                <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
+                <MetricCard label="Query rows" value={control.query_rows} tone={countTone(control.query_rows)} />
+                <MetricCard
+                  label="Credential checks"
+                  value={control.credential_checks}
+                  tone={countTone(control.credential_checks)}
+                />
+                <MetricCard
+                  label="Credential allowances"
+                  value={control.credential_allows}
+                  tone={control.credential_allows > 0 ? "good" : "info"}
+                />
+                <MetricCard
+                  label="Credential denials"
+                  value={control.credential_denies}
+                  tone={control.credential_denies > 0 ? "warn" : "good"}
+                />
+              </div>
+            </Panel>
           </div>
-        </Panel>
 
-        <Panel title="Control-plane activity" eyebrow="Tenant work" className="h-full">
-          <div
-            className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-            role="group"
-            aria-label="Control-plane activity"
-          >
-            <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
-            <MetricCard label="Query rows" value={control.query_rows} tone={countTone(control.query_rows)} />
-            <MetricCard
-              label="Credential checks"
-              value={control.credential_checks}
-              tone={countTone(control.credential_checks)}
-            />
-            <MetricCard
-              label="Credential allowances"
-              value={control.credential_allows}
-              tone={control.credential_allows > 0 ? "good" : "info"}
-            />
-            <MetricCard
-              label="Credential denials"
-              value={control.credential_denies}
-              tone={control.credential_denies > 0 ? "warn" : "good"}
-            />
-          </div>
-        </Panel>
-      </div>
-
-      {telemetry.top_cardinality_metrics && telemetry.top_cardinality_metrics.length > 0 && (
-        <Panel title="Cardinality diagnostics" eyebrow="Top metric series">
-          <TablePanel>
-            <table className="min-w-full border-collapse text-left text-sm">
-              <thead className="bg-[var(--surface-muted)] text-[var(--muted)]">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-semibold">Metric name</th>
-                  <th scope="col" className="px-3 py-2 font-semibold text-right">Active series</th>
-                </tr>
-              </thead>
-              <tbody>
-                {telemetry.top_cardinality_metrics.map((item) => (
-                  <tr key={item.metric_name}>
-                    <td className="px-3 py-2 font-mono text-xs text-[var(--text-strong)]">{item.metric_name}</td>
-                    <td className="px-3 py-2 text-right font-medium text-[var(--text)]">{item.series_count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TablePanel>
-        </Panel>
+          {telemetry.top_cardinality_metrics && telemetry.top_cardinality_metrics.length > 0 && (
+            <Panel title="Cardinality diagnostics" eyebrow="Top metric series">
+              <TablePanel>
+                <table className="min-w-full border-collapse text-left text-sm">
+                  <thead className="bg-[var(--surface-muted)] text-[var(--muted)]">
+                    <tr>
+                      <th scope="col" className="px-3 py-2 font-semibold">Metric name</th>
+                      <th scope="col" className="px-3 py-2 font-semibold text-right">Active series</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {telemetry.top_cardinality_metrics.map((item) => (
+                      <tr key={item.metric_name}>
+                        <td className="px-3 py-2 font-mono text-xs text-[var(--text-strong)]">{item.metric_name}</td>
+                        <td className="px-3 py-2 text-right font-medium text-[var(--text)]">{item.series_count}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TablePanel>
+            </Panel>
+          )}
+        </>
       )}
 
       <Panel title="Identity provider" eyebrow="Auth">

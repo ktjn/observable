@@ -88,7 +88,7 @@ test("renders the tenant usage report for the admin overview", async () => {
   expect(screen.getByText(TENANT_ID)).toBeInTheDocument();
   expect(within(screen.getAllByRole("table")[0]).getByText("Tenant admin")).toBeInTheDocument();
 
-  const usageSummary = screen.getByRole("group", { name: "Usage summary" });
+  const usageSummary = await screen.findByRole("group", { name: "Usage summary" });
   expect(within(usageSummary).getByText("Cost index")).toBeInTheDocument();
   expect(within(usageSummary).getByText("2434")).toBeInTheDocument();
 
@@ -185,7 +185,7 @@ test("renders zero usage without an empty state", async () => {
   render(<App />);
 
   await screen.findByRole("heading", { name: "Admin Console" });
-  const usageSummary = screen.getByRole("group", { name: "Usage summary" });
+  const usageSummary = await screen.findByRole("group", { name: "Usage summary" });
   expect(within(usageSummary).getByText("Cost index")).toBeInTheDocument();
   expect(within(usageSummary).getAllByText("0")).toHaveLength(4);
 
@@ -194,6 +194,60 @@ test("renders zero usage without an empty state", async () => {
 
   const controlPlane = screen.getByRole("group", { name: "Control-plane activity" });
   expect(within(controlPlane).getAllByText("0")).toHaveLength(5);
+});
+
+test("renders tenant context and an inline error when the usage report fails", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "alice@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "tenant_admin" }],
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.includes("/v1/tenants/") && url.includes("/environments")) {
+        return new Response(JSON.stringify({ environments: [{ environment: "prod" }] }), {
+          status: 200,
+        });
+      }
+
+      if (url.includes("/v1/tenants/usage-report")) {
+        return new Response(JSON.stringify({ error: "internal error" }), { status: 500 });
+      }
+
+      if (url.includes("/v1/tenants")) {
+        return new Response(
+          JSON.stringify({
+            tenants: [{ id: TENANT_ID, name: "observable" }],
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+  ({ default: App } = await import("../App"));
+
+  render(<App />);
+
+  await screen.findByRole("heading", { name: "Admin Console" });
+  expect(within(screen.getAllByRole("table")[0]).getByText("Tenant admin")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Environment scope" })).toBeInTheDocument();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/Failed to load the tenant usage report/i);
+  expect(screen.queryByText("Loading admin console…")).not.toBeInTheDocument();
+  expect(screen.queryByText("Loading usage report…")).not.toBeInTheDocument();
+  expect(screen.queryByRole("group", { name: "Usage summary" })).not.toBeInTheDocument();
 });
 
 test("renders the fleet management page at /admin/fleet", async () => {
