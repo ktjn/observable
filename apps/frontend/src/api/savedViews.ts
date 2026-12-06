@@ -19,6 +19,8 @@ export interface TraceViewConfig {
 export interface MetricViewConfig {
   service: string;
   selected_metric: string | null;
+  pinned_metrics?: string[];
+  aggregation?: string;
   time_range: { mode: "preset"; preset: string } | { mode: "absolute"; from_ms: number; to_ms: number };
 }
 

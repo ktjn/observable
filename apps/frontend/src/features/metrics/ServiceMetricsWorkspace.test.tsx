@@ -1,8 +1,33 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import type { MetricCatalogEntry } from "../../api/metrics";
 import { TenantContextProvider } from "../../hooks/useTenantContext";
 import { ServiceMetricsWorkspace } from "./ServiceMetricsWorkspace";
+
+const setCustomRangeMock = vi.fn();
+const clearCustomRangeMock = vi.fn();
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({
+      children,
+      to,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      search?: Record<string, unknown>;
+      children?: React.ReactNode;
+    }) => (
+      <a href={typeof to === "string" ? to : "#"} {...props}>
+        {children}
+      </a>
+    ),
+  };
+});
 
 vi.mock("../../hooks/useGlobalDateRange", () => ({
   useGlobalDateRange: vi.fn(() => ({
@@ -10,15 +35,15 @@ vi.mock("../../hooks/useGlobalDateRange", () => ({
     fromMs: 1_700_096_400_000,
     toMs: 1_700_100_000_000,
     setPreset: vi.fn(),
-    setCustomRange: vi.fn(),
-    clearCustomRange: vi.fn(),
+    setCustomRange: setCustomRangeMock,
+    clearCustomRange: clearCustomRangeMock,
   })),
 }));
 
 // Deliberately ordered as the catalog would come back pre-fix: alphabetical,
 // with the low-cardinality metric first. The workspace should still default
 // to (auto-select) the entry with the most backing series.
-const metrics = [
+const metrics: MetricCatalogEntry[] = [
   {
     tenant_id: "00000000-0000-0000-0000-000000000001",
     metric_name: "a.rarely_reported",
@@ -65,6 +90,7 @@ vi.mock("../../hooks/useRuntime", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   listMock.mockImplementation(async () => ({ metrics }));
   pointsMock.mockImplementation(async () => ({ points: [] }));
 });
@@ -133,4 +159,173 @@ test("does not show the previous metric's data points while a newly selected met
   resolveSecondMetric?.();
 
   await waitFor(() => expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("7"));
+});
+
+test("respects global environment context filter", async () => {
+  localStorage.setItem("observable.environment", "staging");
+  listMock.mockResolvedValue({
+    metrics: [
+      ...metrics,
+      {
+        tenant_id: "00000000-0000-0000-0000-000000000001",
+        metric_name: "c.staging_queue_depth",
+        description: "Queue depth in staging",
+        unit: "1",
+        metric_type: "gauge",
+        service_name: "worker",
+        environment: "staging",
+        series_count: 8,
+      },
+    ],
+  });
+
+  renderWorkspace();
+
+  await waitFor(() => expect(screen.getByText("c.staging_queue_depth")).toBeInTheDocument());
+  expect(screen.queryByRole("row", { name: "Select b.request_latency" })).not.toBeInTheDocument();
+});
+
+test("transforms counter values when switching between rate and raw aggregation", async () => {
+  const counterMetric = {
+    tenant_id: "00000000-0000-0000-0000-000000000001",
+    metric_name: "http_requests_total",
+    description: "Total requests",
+    unit: "count",
+    metric_type: "counter",
+    is_monotonic: true,
+    aggregation_temporality: "cumulative",
+    service_name: "checkout",
+    environment: "prod",
+    series_count: 10,
+  };
+  listMock.mockResolvedValue({ metrics: [counterMetric] });
+  pointsMock.mockResolvedValue({
+    points: [
+      { time_unix_nano: String(1_700_097_000_000 * 1_000_000), value_double: 100 },
+      { time_unix_nano: String(1_700_097_010_000 * 1_000_000), value_double: 150 },
+    ],
+  });
+
+  renderWorkspace();
+
+  await waitFor(() => expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("5/s"));
+
+  fireEvent.change(screen.getByLabelText("Metric aggregation"), { target: { value: "raw" } });
+  await waitFor(() => expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("150"));
+});
+
+test("allows pinning a second metric for comparison and unpinning it", async () => {
+  pointsMock.mockImplementation(async (_tenantId: string, metric: { metric_name: string }) => ({
+    points: [
+      {
+        time_unix_nano: String(1_700_097_000_000 * 1_000_000),
+        value_double: metric.metric_name === "a.rarely_reported" ? 10 : 25,
+      },
+    ],
+  }));
+
+  const { container } = renderWorkspace();
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Compare b.request_latency" })).toBeInTheDocument(),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Compare b.request_latency" }));
+
+  await waitFor(() => {
+    expect(container.querySelectorAll("polyline[data-series-key]")).toHaveLength(2);
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove b.request_latency from comparison" }));
+  await waitFor(() => {
+    expect(container.querySelectorAll("polyline[data-series-key]")).toHaveLength(1);
+  });
+});
+
+test("keeps Details inspector closed when closed instead of re-opening", async () => {
+  renderWorkspace();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument());
+
+  expect(screen.queryByLabelText("Selected metric details")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  expect(screen.getByLabelText("Selected metric details")).toBeInTheDocument();
+
+  fireEvent.click(
+    within(screen.getByLabelText("Selected metric details")).getByRole("button", { name: "Close" }),
+  );
+  expect(screen.queryByLabelText("Selected metric details")).not.toBeInTheDocument();
+});
+
+test("sorts catalog table and filters by description, service, and environment", async () => {
+  listMock.mockResolvedValue({
+    metrics: [
+      {
+        ...metrics[0],
+        description: "Legacy counter",
+      },
+      {
+        ...metrics[1],
+        description: "P99 gateway latency",
+        service_name: "payments",
+        environment: "staging",
+      },
+    ],
+  });
+
+  renderWorkspace();
+  await waitFor(() => expect(screen.getByRole("table", { name: "Service metrics" })).toBeInTheDocument());
+
+  const sortMetricBtn = screen.getByRole("button", { name: /Sort by Metric/i });
+  fireEvent.click(sortMetricBtn);
+  expect(sortMetricBtn.closest("th")).toHaveAttribute("aria-sort", "ascending");
+
+  fireEvent.change(screen.getByLabelText("Search metric names"), { target: { value: "gateway" } });
+  expect(screen.getByRole("row", { name: "Select b.request_latency" })).toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: "Select a.rarely_reported" })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search metric names"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Filter by service"), { target: { value: "payments" } });
+  expect(screen.getByRole("row", { name: "Select b.request_latency" })).toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: "Select a.rarely_reported" })).not.toBeInTheDocument();
+});
+
+test("shows Fit range to data button when points exist outside the active time window", async () => {
+  pointsMock.mockResolvedValue({
+    points: [{ time_unix_nano: String(1_699_000_000_000 * 1_000_000), value_double: 12 }],
+  });
+
+  renderWorkspace();
+  await waitFor(() => expect(screen.getByText("No data points in this time range")).toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole("button", { name: "Fit range to data" }));
+  expect(setCustomRangeMock).toHaveBeenCalledTimes(1);
+});
+
+test("shows description, OTel semantics, stats, and cross-signal links in inspector", async () => {
+  listMock.mockResolvedValue({
+    metrics: [
+      {
+        ...metrics[0],
+        description: "Requests served per endpoint",
+        is_monotonic: true,
+        aggregation_temporality: "cumulative",
+      },
+    ],
+  });
+  pointsMock.mockResolvedValue({
+    points: [{ time_unix_nano: String(1_700_097_000_000 * 1_000_000), value_double: 42 }],
+  });
+
+  renderWorkspace();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const aside = screen.getByLabelText("Selected metric details");
+  expect(aside).toHaveTextContent("Requests served per endpoint");
+  expect(aside).toHaveTextContent("cumulative");
+  expect(aside).toHaveTextContent("Monotonic");
+  expect(within(aside).getByRole("link", { name: "Service" })).toBeInTheDocument();
+  expect(within(aside).getByRole("link", { name: "Logs" })).toBeInTheDocument();
+  expect(within(aside).getByRole("link", { name: "Traces" })).toBeInTheDocument();
+  expect(within(aside).getByRole("link", { name: "Workbench" })).toBeInTheDocument();
+  expect(within(aside).getByRole("link", { name: "Alerts" })).toBeInTheDocument();
 });
