@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { MetricCatalogEntry, MetricPointsResponse } from "../../api/metrics";
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { MetricCatalogEntry } from "../../api/metrics";
 import type { MetricViewConfig } from "../../api/savedViews";
 import type { SaveStatus } from "../../components/shared/SignalExplorer";
 import { Badge } from "../../components/ui/badge";
@@ -18,6 +18,7 @@ import { Select, SelectOption } from "../../components/ui/select";
 import { TablePanel } from "../../components/ui/table-panel";
 import { TimeSeriesGraph, type TimeSeriesSeries } from "../../components/ui/time-series-graph";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
+import { LIVE_VIEW_REFRESH_INTERVAL_MS } from "../../hooks/useLiveRefresh";
 import { useReadonlyViewSubscription } from "../../hooks/useReadonlyViewSubscription";
 import { useRuntime } from "../../hooks/useRuntime";
 import { useTenantContext } from "../../hooks/useTenantContext";
@@ -242,12 +243,10 @@ export function ServiceMetricsWorkspace({
     queries: activeMetrics.map((metric) => {
       const id = metricIdentity(metric);
       return {
-        queryKey: ["metric-group-points", tenantId, id, fromMs, toMs] as const,
+        queryKey: ["metric-group-points", tenantId, id] as const,
         queryFn: () => runtime.metrics.points(tenantId, metric),
-        placeholderData: (
-          previousData: MetricPointsResponse | undefined,
-          previousQuery: { queryKey: readonly unknown[] } | undefined,
-        ) => (previousQuery?.queryKey[2] === id ? previousData : undefined),
+        refetchInterval: preset !== null ? LIVE_VIEW_REFRESH_INTERVAL_MS : false,
+        refetchIntervalInBackground: false,
       };
     }),
   });
@@ -264,6 +263,7 @@ export function ServiceMetricsWorkspace({
         limit: 20,
       }),
     enabled: overlaysEnabled && typeof runtime.deployments?.list === "function",
+    placeholderData: keepPreviousData,
   });
   const { data: changeEventData } = useQuery({
     queryKey: ["metric-overlays", "change-events", tenantId, overlayService, fromMs, toMs],
@@ -275,6 +275,7 @@ export function ServiceMetricsWorkspace({
         limit: 20,
       }),
     enabled: overlaysEnabled && typeof runtime.changeEvents?.list === "function",
+    placeholderData: keepPreviousData,
   });
 
   const transformedEntries = useMemo(
@@ -707,7 +708,7 @@ function MetricChartSection({
     );
   }
 
-  const anyLoading = entries.some((e) => e.isLoading);
+  const primaryLoading = primaryEntry?.isLoading ?? false;
   const primaryError = primaryEntry?.isError ?? false;
   const anyPointsInWindow = entries.some((e) => e.transformed.seriesPoints.length > 0);
   const totalPointsAcrossActive = entries.reduce((sum, e) => sum + e.transformed.totalPointCount, 0);
@@ -814,25 +815,25 @@ function MetricChartSection({
         </div>
       </div>
 
-      {anyLoading ? (
-        <LoadingState variant="skeleton" className="h-[180px]" />
+      {primaryLoading ? (
+        <LoadingState variant="skeleton" className="h-[244px]" />
       ) : primaryError ? (
         <ErrorState
-          className="h-[180px] min-h-0"
+          className="h-[244px] min-h-0"
           title="Failed to load metric data"
           description="Something went wrong while loading data points for this metric."
         />
       ) : totalPointsAcrossActive === 0 ? (
         <EmptyState
           compact
-          className="h-[180px]"
+          className="h-[244px]"
           title="No data points"
           description="This metric has no data points in the selected time range."
         />
       ) : !anyPointsInWindow ? (
         <EmptyState
           compact
-          className="h-[180px]"
+          className="h-[244px]"
           title="No data points in this time range"
           description={`${totalPointsAcrossActive} ${plural(totalPointsAcrossActive, "point")} exist outside the selected window.`}
           actions={

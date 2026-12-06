@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { MetricCatalogEntry } from "../../api/metrics";
+import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { TenantContextProvider } from "../../hooks/useTenantContext";
 import { ServiceMetricsWorkspace } from "./ServiceMetricsWorkspace";
 
@@ -91,6 +92,17 @@ vi.mock("../../hooks/useRuntime", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  vi.mocked(useGlobalDateRange).mockReturnValue({
+    preset: "1h",
+    fromMs: 1_700_096_400_000,
+    toMs: 1_700_100_000_000,
+    compare: null,
+    compareRange: null,
+    setPreset: vi.fn(),
+    setCustomRange: setCustomRangeMock,
+    clearCustomRange: clearCustomRangeMock,
+    setCompare: vi.fn(),
+  });
   listMock.mockImplementation(async () => ({ metrics }));
   pointsMock.mockImplementation(async () => ({ points: [] }));
 });
@@ -328,4 +340,70 @@ test("shows description, OTel semantics, stats, and cross-signal links in inspec
   expect(within(aside).getByRole("link", { name: "Traces" })).toBeInTheDocument();
   expect(within(aside).getByRole("link", { name: "Workbench" })).toBeInTheDocument();
   expect(within(aside).getByRole("link", { name: "Alerts" })).toBeInTheDocument();
+});
+
+test("does not flicker to loading skeleton when the rolling time range ticks", async () => {
+  let calls = 0;
+  pointsMock.mockImplementation(async () => {
+    calls += 1;
+    if (calls === 1) {
+      return {
+        points: [{ time_unix_nano: String(1_700_097_000_000 * 1_000_000), value_double: 111 }],
+      };
+    }
+    return new Promise(() => {});
+  });
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const { rerender } = render(
+    <TenantContextProvider>
+      <QueryClientProvider client={client}>
+        <ServiceMetricsWorkspace />
+      </QueryClientProvider>
+    </TenantContextProvider>,
+  );
+
+  await waitFor(() => expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111"));
+
+  vi.mocked(useGlobalDateRange).mockReturnValue({
+    preset: "1h",
+    fromMs: 1_700_096_405_000,
+    toMs: 1_700_100_005_000,
+    compare: null,
+    compareRange: null,
+    setPreset: vi.fn(),
+    setCustomRange: setCustomRangeMock,
+    clearCustomRange: clearCustomRangeMock,
+    setCompare: vi.fn(),
+  });
+
+  rerender(
+    <TenantContextProvider>
+      <QueryClientProvider client={client}>
+        <ServiceMetricsWorkspace />
+      </QueryClientProvider>
+    </TenantContextProvider>,
+  );
+
+  expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111");
+  expect(screen.queryByRole("status", { name: /loading/i })).not.toBeInTheDocument();
+});
+
+test("keeps primary metric chart visible while loading a newly pinned comparison metric", async () => {
+  pointsMock.mockImplementation(async (_tenantId: string, metric: { metric_name: string }) => {
+    if (metric.metric_name === "a.rarely_reported") {
+      return {
+        points: [{ time_unix_nano: String(1_700_097_000_000 * 1_000_000), value_double: 111 }],
+      };
+    }
+    return new Promise(() => {});
+  });
+
+  renderWorkspace();
+  await waitFor(() => expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Compare b.request_latency" }));
+
+  expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111");
+  expect(screen.getByLabelText("Graph for a.rarely_reported")).toBeInTheDocument();
 });
