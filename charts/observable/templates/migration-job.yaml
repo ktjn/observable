@@ -38,7 +38,7 @@ spec:
       initContainers:
         # Step 1: PostgreSQL migrations (mirrors postgres-setup in docker-compose.yml)
         - name: postgres-migrate
-          image: postgres:16
+          image: postgres:19
           command:
             - /bin/bash
             - -c
@@ -86,7 +86,7 @@ spec:
       # Step 2: ClickHouse migrations (mirrors clickhouse-setup in docker-compose.yml)
       containers:
         - name: clickhouse-migrate
-          image: clickhouse/clickhouse-server:24.3
+          image: clickhouse/clickhouse-server:26.11
           command:
             - /bin/bash
             - -c

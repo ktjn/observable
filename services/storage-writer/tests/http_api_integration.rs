@@ -43,7 +43,7 @@ async fn storage_writer_readyz_returns_200_when_clickhouse_is_reachable() {
     use testcontainers_modules::clickhouse::ClickHouse;
 
     let container = ClickHouse::default()
-        .with_tag("26.9")
+        .with_tag("26.11")
         .with_env_var("CLICKHOUSE_USER", "default")
         .with_env_var("CLICKHOUSE_PASSWORD", "test")
         .start()

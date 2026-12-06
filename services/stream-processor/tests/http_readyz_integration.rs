@@ -57,7 +57,7 @@ async fn stream_processor_readyz_returns_200_when_redpanda_reachable() {
     };
     let advertise_addr = format!("127.0.0.1:{host_port}");
 
-    let _container = GenericImage::new("redpandadata/redpanda", "v26.2.4")
+    let _container = GenericImage::new("redpandadata/redpanda", "v26.3.1")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda!"))
         .with_cmd([
             "redpanda",

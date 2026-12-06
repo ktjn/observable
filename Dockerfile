@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # --- Rust Build ---
-FROM lukemathwalker/cargo-chef:0.1.77-rust-1.97.0-bookworm@sha256:974d873357408b6ececac8729285204664e23f5aab21a34e353ae5bf9bb899a2 AS chef
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS rust-base
 WORKDIR /app
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
@@ -13,20 +13,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         libssl-dev \
         pkg-config \
         zlib1g-dev \
-    && rustup component add rustfmt clippy
-FROM chef AS planner
-COPY Cargo.toml Cargo.lock ./
-COPY libs libs
-COPY services services
-RUN cargo chef prepare --recipe-path recipe.json
+    && rm -rf /var/lib/apt/lists/*
 
-FROM chef AS cacher
-COPY --from=planner /app/recipe.json recipe.json
-RUN --mount=type=cache,id=observable-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,id=observable-cargo-git,target=/usr/local/cargo/git,sharing=locked \
-    cargo chef cook --release --all-targets --recipe-path recipe.json
-
-FROM cacher AS rust-source
+FROM rust-base AS rust-source
 COPY Cargo.toml Cargo.lock ./
 COPY libs libs
 COPY services services
@@ -36,7 +25,8 @@ FROM rust-source AS rust-ci
 RUN --mount=type=cache,id=observable-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=observable-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=observable-cargo-target,target=/app/target,sharing=locked \
-    cargo fmt --check \
+    rustup component add rustfmt clippy \
+    && cargo fmt --check \
     && cargo clippy --workspace --all-targets -- -D warnings \
     && cargo test --workspace --lib --bins
 
@@ -65,10 +55,8 @@ RUN --mount=type=cache,id=observable-cargo-registry,target=/usr/local/cargo/regi
 # The /app/target mount is a BuildKit cache: it exists only for the duration of
 # the RUN that declares it. Copy the built binary to a real path under /app
 # inside the same RUN (mirroring rust-builder) so the stage actually carries it
-# forward; otherwise component-runtime copies the cargo-chef `cook` dummy
-# binary baked into the cacher layer, and every component image exits
-# immediately on start.
-FROM cacher AS component-builder
+# forward into component-runtime.
+FROM rust-base AS component-builder
 ARG SERVICE
 COPY Cargo.toml Cargo.lock ./
 COPY libs libs

@@ -55,7 +55,7 @@ async fn server() -> &'static Server {
             let container = CONTAINER
                 .get_or_init(|| async {
                     let container = ClickHouse::default()
-                        .with_tag("26.9")
+                        .with_tag("26.11")
                         .with_env_var("CLICKHOUSE_USER", CONTAINER_USER)
                         .with_env_var("CLICKHOUSE_PASSWORD", CONTAINER_PASSWORD)
                         .start()
