@@ -19,6 +19,13 @@ The platform will use a **Kubernetes-first deployment model**.
 - Operators (e.g., ClickHouse Operator, Strimzi/Redpanda Operator) will be used to manage complex stateful components in production; **kind** is used for local Kubernetes integration testing (see ADR-020).
 - Docker Compose remains the canonical local development environment; Helm targets CI/staging/production environments.
 
+## Demo Distribution Exception (2026-12-06)
+
+An additive single-container OCI image (`Dockerfile.demo`) is permitted exclusively for local evaluation and demonstration runs (`spec/single-container-demo.md`):
+- Production Kubernetes/Helm deployments and the Docker Compose development stack remain unchanged.
+- No service or domain boundaries are collapsed; existing binaries run as separate processes under a container supervisor on loopback ports.
+- Loopback host binding (`127.0.0.1`), generated per-volume credentials, and synthetic demo data are mandatory; this topology must never be used for production workloads, HA, or external exposure.
+
 ## Consequences
 
 **Easier:** 

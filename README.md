@@ -177,7 +177,7 @@ graph LR
 The full specification is located in the [spec/](spec/) directory, indexed in
 [spec/README.md](spec/README.md). See [docs/signal-support.md](docs/signal-support.md) for
 the signal-support matrix and known limitations. For operating an evaluation deployment, see the
-[evaluation guide](docs/evaluation-guide.md), [deployment guide](docs/deployment.md),
+[single-container demo guide](docs/demo.md), [evaluation guide](docs/evaluation-guide.md), [deployment guide](docs/deployment.md),
 [resource requirements](docs/resource-requirements.md), and [API stability policy](docs/api-stability.md).
 
 ## Contributing
@@ -196,6 +196,8 @@ Mandatory instructions for any AI agent interacting with this repository can be 
 ## Development
 
 ### Quick start
+
+> For a self-contained single-container evaluation run (`Dockerfile.demo`), see [docs/demo.md](docs/demo.md).
 
 The entire stack is started with a single command. All service images are built
 locally from source — no registry login needed. The first run compiles the Rust

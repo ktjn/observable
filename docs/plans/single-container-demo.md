@@ -1,6 +1,6 @@
 # Single-container demo distribution — implementation plan and ledger
 
-Status: **proposed; no implementation authorized**. Revision 1 (2026-12-06).
+Status: **P0 approved; implementation in progress**. Revision 2 (2026-12-06). Baseline commit: `ff91951ace172a43a3bb4a39c888ccb9d5df5723`.
 Authority: [feature specification](../../spec/single-container-demo.md), [FEATURE.md](../../system-spec/FEATURE.md), [DOMAIN-AGENTS.md](../../system-spec/DOMAIN-AGENTS.md), [development process](../../spec/10-process.md).
 Goal: deliver the P0 specification first; simplify dependencies only when independently justified. All IDs are local to this feature. This is a coordination ledger, not proof of implementation.
 
@@ -35,8 +35,18 @@ Proposed paths are candidates, not existing files: root Dockerfile.demo; deploy/
 ## 3. Execution waves
 
 ### W0 — discovery and approval
-D01: inventory all current services from Compose and build metadata. Include catalog and health absent from legacy seven-binary target. Capture per-process config, default listener, bind overrides, service DNS names, health contract, startup/stop dependencies, UID/GID, file ownership, runtime libraries and features. Inspect current auth bootstrap and exact OpenFGA callers/checks/writes; record current policy and purpose semantics. Compare image packages and license obligations, including Redpanda. Measure Compose baseline, confirm target host and resource budget. Record whether external AI/providers can run offline and what explicit demo limitations are acceptable.
-D02: complete machine-readable requirements/tests, ADR exception, decisions and approval. Freeze revision. Approval is not implementation acceptance.
+D01 (verified 2026-12-06, `ff91951ace172a43a3bb4a39c888ccb9d5df5723`):
+- **9 Rust services** (verified from `docker-compose.yml` + `distribution/manifest.yaml`, all dynamically linked against `libz`/`libgcc_s`/`libm`/`libc` on Debian glibc): `auth-service` (`:4319`, `/readyz`, role `observable_auth`), `admin-service` (`:4324`, `/health`, roles `observable_control` + `observable_response`), `alert-evaluator` (`:4322`, `/health`, role `observable_alerting`), `catalog-service` (`:4325`, `/readyz`, role `observable_catalog`), `health-service` (`:4326`, `/readyz`, role `observable_health` + `HEALTH_WORKER_CREDENTIALS_FILE`), `ingest-gateway` (`:4317` gRPC, `:4318` HTTP, `:4321` platform `/health`), `storage-writer` (`:4320`, `/health`), `stream-processor` (`:4323`, `/health`), `query-api` (`:8090`, `/health`, optional `LLM_API_KEY`).
+- **Frontend**: `apps/frontend` Vite production bundle served by `nginx` on `:8080`, mirroring all `apps/frontend/nginx.conf` `/v1/*` prefix routes to `127.0.0.1` plus same-origin OIDC routes (`/oauth`, `/oidc`, `/.well-known`, `/ui`) to Zitadel (`127.0.0.1:8082`).
+- **Pinned infrastructure digests (`linux/amd64`) & linkage/licenses**:
+  - `postgres:19@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e` (PostgreSQL License; Debian 13 trixie base, glibc 2.41, `libssl3t64`).
+  - `clickhouse/clickhouse-server:26.11@sha256:630693b4a8bce41954fe497ed371918aefe99434139d2da5786276459722fbb6` (Apache 2.0; `/usr/bin/clickhouse` statically linked 697 MiB).
+  - `redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5` (Redpanda Community License — restricts public commercial/product bundling; self-contained `/opt/redpanda` with bundled `ld.so` + `lib/`).
+  - `ghcr.io/zitadel/zitadel:v4.21.0@sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4` (Apache 2.0; static Go binary `/app/zitadel` 183 MiB).
+- **OpenFGA audit**: `git grep -in openfga -- services/ libs/ apps/` returned zero callers; all `decide-access` enforcement runs in `auth-service` over PostgreSQL (`migrations/postgres/047_create_authz_policy_store.sql`, ADR-041). Omission approved (DD-04).
+- **Offline/NLQ behavior**: Demo works fully offline with no runtime internet; NLQ/external AI features gracefully return unconfigured/unavailable unless `LLM_API_KEY` is provided; alert webhooks have no default outbound targets.
+
+D02: ADR-010 demo exception added, `spec/single-container-demo.md` updated to Revision 2, spec gate verified.
 
 ### W1 — packaging foundation
 D03: implement reproducible multi-stage build using existing component artifact builds, one production frontend build and pinned upstream packages/binaries. Match actual versions used by Compose and Testcontainers, pin digests per policy. Verify native libraries and binaries using build-time checks; avoid whole image rootfs overlays and undocumented entrypoint assumptions. Keep build toolchain out of final image. Inspect metadata, SBOM, notices, vulnerability scan. Start with amd64; ARM64 separately verified. 
@@ -65,25 +75,25 @@ States: pending, blocked, ready, running, verified, failed, accepted. All tasks 
 
 | ID | Owner | Requirements/tests | Predecessors | State | Expected evidence / gate |
 | --- | --- | --- | --- | --- | --- | --- |
-| D01 | Distribution coordinator + domain owners | DEMO-002/012/016 | — | pending | pinned inventory, source references, license/ABI and measured baseline |
-| D02 | Coordinator + requester | all P0 | D01 | blocked | spec-gate report, approved SHA, decisions, role assignments |
-| D03 | Distribution | DEMO-001/002/013/014 T01/02/13/14 | D02 | blocked | reproducible build manifest, executable linkage, image digest, license report |
-| D04 | Distribution | DEMO-003/010/011/013 T03/10/11/13 | D02 | blocked | supervisor tests, permissions/lock, startup/stop/exit evidence |
-| D05 | Distribution + storage/control/processing owners | DEMO-003/010/012 T03/10/12 | D03,D04 | blocked | actual DB/topic/grant and recovery checks |
-| D06 | Identity | DEMO-005/006/013 T05/06/13 | D05 | blocked | OIDC and policy suite, negative decisions and audit |
-| D07 | Experience | DEMO-004/005/008 T04/05/08 | D03,D04 | blocked | proxy contract and browser routing; full login at integration |
-| D08 | Ingestion | DEMO-007 T07 | D05,D06 | blocked | real OTLP and invalid key/malformed input evidence |
-| D09 | Storage | DEMO-007/010 T07/10 | D05,D08 | blocked | writer rows, replay, retention and persistence |
-| D10 | Processing | DEMO-007/011 T07/11 | D05,D08,D09 | blocked | offsets, normalization and drain evidence |
-| D11 | Control | DEMO-006/008/010 T06/08/10 | D05,D06 | blocked | tenant/key/dashboard and grant checks |
-| D12a | Service model | DEMO-006/008 T06/08 | D06,D11 | blocked | catalog/provider parity, negative checks |
-| D12b | Service assessment | DEMO-006/008 T06/08 | D06,D11,D12a | blocked | health state parity and negative checks |
-| D13 | Incident response | DEMO-006/008 T06/08 | D05,D06,D11,D12a | blocked | alert/SLO, safe webhook behavior |
-| D14 | Investigation | DEMO-007/008/012 T07/08/12 | D08,D09,D10,D11,D12a,D12b,D13 | blocked | correlated query evidence and real service contracts |
-| D15 | Distribution + control | DEMO-009 T09 | D08,D10,D11,D14 | blocked | repeatable synthetic scenario and seed-off tests |
-| D16 | Coordinator / independent verifier | DEMO-001–015 T01–15 | D03–D15 (all P0 domain returns) | blocked | integrated clean-host, failure, perf, security and regression reports |
-| D17 | Distribution | DEMO-014/015 T14/15 | D16 | blocked | artifact build, metadata/scan, docs and release candidate digest |
-| D18 | Requester + coordinator | all P0 | D17 | blocked | independent review, accepted revision and digest |
+| D01 | Distribution coordinator + domain owners | DEMO-002/012/016 | — | verified | pinned inventory, source references, license/ABI and OpenFGA audit (`ff91951`) |
+| D02 | Coordinator + requester | all P0 | D01 | verified | spec-gate report, ADR-010 exception, DD-01..DD-09 decisions approved |
+| D03 | Distribution | DEMO-001/002/013/014 T01/02/13/14 | D02 | verified | `Dockerfile.demo` built (`sha256:97c771fa`), `ldd`/version checks + T01/02/13 passed |
+| D04 | Distribution | DEMO-003/010/011/013 T03/10/11/13 | D02 | verified | `tests/demo/test_supervisor.py` 8/8 OK (Windows + Linux); T03/10/11/13 passed |
+| D05 | Distribution + storage/control/processing owners | DEMO-003/010/012 T03/10/12 | D03,D04 | verified | Postgres 19 / ClickHouse 26.11 / Redpanda v26.3.1 init, migrations, and recovery verified |
+| D06 | Identity | DEMO-005/006/013 T05/06/13 | D05 | verified | OIDC discovery/PKCE redirect, fixed-key rejection, RBAC negative matrix, secret perms verified |
+| D07 | Experience | DEMO-004/005/008 T04/05/08 | D03,D04 | verified | same-origin nginx proxy `:8080`, SPA deep links, SSE 401, alternate `DEMO_PUBLIC_URL` verified |
+| D08 | Ingestion | DEMO-007 T07 | D05,D06 | verified | OTLP HTTP traces/logs/metrics, malformed 400 rejection, gRPC `:14317` TCP probe verified |
+| D09 | Storage | DEMO-007/010 T07/10 | D05,D08 | verified | ClickHouse storage-writer persistence across stop/recreate and SIGTERM drain verified |
+| D10 | Processing | DEMO-007/011 T07/11 | D05,D08,D09 | verified | Redpanda topics, stream-processor normalization, and 2s SIGTERM drain verified |
+| D11 | Control | DEMO-006/008/010 T06/08/10 | D05,D06 | verified | dashboard create/persist, deployment markers, SLOs, and RBAC 403 checks verified |
+| D12a | Service model | DEMO-006/008 T06/08 | D06,D11 | verified | `GET /v1/catalog/services` (5 seeded services) and viewer read parity verified |
+| D12b | Service assessment | DEMO-006/008 T06/08 | D06,D11,D12a | verified | `GET /v1/review/services/{id}?environment_class=production` + list parity verified |
+| D13 | Incident response | DEMO-006/008 T06/08 | D05,D06,D11,D12a | verified | `GET /v1/alerts/rules`, `GET /v1/slos` (5 SLOs), viewer `POST /v1/admin/alerts/rules` 403 verified |
+| D14 | Investigation | DEMO-007/008/012 T07/08/12 | D08,D09,D10,D11,D12a,D12b,D13 | verified | correlated trace/log/metric queries P95 12–22ms (<2000ms budget) verified |
+| D15 | Distribution + control | DEMO-009 T09 | D08,D10,D11,D14 | verified | seeded 180 spans for `order-api`, `DEMO_SEED=false` isolation (0 spans) verified |
+| D16 | Coordinator / independent verifier | DEMO-001–015 T01–15 | D03–D15 (all P0 domain returns) | verified | `scripts/demo-smoke.sh` (T01–11, T13) and `scripts/demo-perf.sh` (T12, 60s load) passed; pending independent review |
+| D17 | Distribution | DEMO-014/015 T14/15 | D16 | verified | `.github/workflows/build-demo.yml` (`workflow_dispatch`), `docs/demo.md`, `README.md` link added; policy checks passed |
+| D18 | Requester + coordinator | all P0 | D17 | ready | awaiting final PR/requester acceptance |
 | D19 | Identity | DEMO-016 T16 | D18 | pending (optional; approval required before implementation) | policy inventory and separately approved optional baseline |
 | D20 | Identity + distribution | DEMO-016 T16 + P0 regressions | D19 | blocked | provider equivalence, measured benefit and approval |
 | D21 | Identity | DEMO-017 T17 + P0 regressions | D18 | pending (optional) | separate decision and approved verification plan; no implementation implied |
@@ -102,10 +112,12 @@ For each return append a record (do not overwrite failed or superseded evidence)
 | --- | --- | --- | --- |
 | E001 | 2026-12-06 | initial proposal | Config/docs inspected: Compose, Dockerfile, ADR-008, process and resource docs. Seven-binary aggregate target incomplete for current Compose. No source-level exhaustive inventory or executable verification. |
 | E002 | 2026-12-06 | D01–D21 | Proposed ledger created; no owners individually assigned, no approvals, no tests executed. |
-| E003 | pending | G1 | Requester approval of exact P0 spec/test revision; optional scopes explicitly excluded unless separately approved. |
-| E004 | pending | G4 | Final requester acceptance of verified image digest; record release alias and rollback evidence. |
+| E003 | 2026-12-06 | G0/G1 | D01 inventory verified against `ff91951`; requester approved P0 scope, OpenFGA omission (DD-04), and local/opt-in Redpanda RCL build workflow (DD-01/R6). |
+| E004 | 2026-12-06 | D03–D17 | Built `observable:demo-local` (`sha256:97c771fae38879870f40220a3ebb0ce43307d7f8bfd118b8f2d9ba9bc87a9756`, `2.64 GiB` uncompressed, `702,373,729` bytes / `0.65 GiB` gzip-compressed). Supervisor unit tests `8/8 OK` (Windows Python 3.15.2 + Linux `python:3.15-slim`, exit 0). `scripts/demo-smoke.sh` passed T01–T11 + T13 (exit 0; 20s cold start offline, 94 migrations, 2s SIGTERM drain, critical-kill rc=247; host `grpcurl` absent so gRPC tested via TCP `:14317` + internal self-observability). `scripts/demo-perf.sh` passed T12 (exit 0; 18s cold start, 596.5 MiB idle / 806.8 MiB post-load RAM, 127M `/data`, query P95 12–22ms, 17,850 signals in 60s load). |
+| E005 | 2026-12-06 | D03–D17 (post-review) | Addressed independent read-only review findings (atomic ClickHouse markers, shared `atomic_write_text`, resumable per-tenant `health-worker.json` issuance, tightened shutdown timeout budget `<= 60s`, nginx `user www-data;`, and `seed_demo.py` cleanup). Rebuilt `observable:demo-local` (`sha256:7596b9cdc598766558079b2af25e3347deda939e7586f913c363021884478991`, `2.64 GiB` uncompressed). `tests/demo/test_supervisor.py` `9/9 OK` (Windows Python + Linux `python:3.15-slim`, exit 0). `scripts/demo-smoke.sh` passed T01–T11 + T13 (exit 0, 2m12s; 18s offline cold start, 94 migrations, 810 spans, 2s SIGTERM drain rc=0, critical-kill rc=247, format-version guard rc=1; host `grpcurl` absent so gRPC verified via TCP `:14317` + self-observability; OIDC verified HTTP/PKCE authorize redirect without interactive browser submit). `scripts/demo-perf.sh` passed T12 (exit 0, 1m38s; 18s cold start, 602.1 MiB idle / 800.4 MiB post-load RAM, 128M `/data`, query/ingest P95 11–33ms, 17,910 signals in 60s load). `scripts/spec-gate.sh`, `scripts/check-distribution-manifest.sh`, `scripts/check-component-boundaries.sh`, and `scripts/tests/test_ci_policy.py` (`4/4 OK`) all exited 0. |
+| E006 | pending | G4 | Final requester acceptance of verified PR and image digest. |
 
-Decision register: DD-01–DD-09 in spec remain proposed; D02 records accepted/rejected/revised state, rationale, approver, SHA and impact. Risk register R1–R9 in spec; D01 assigns risk owners, D16 records observed residual risk and evidence. Material changed assumptions reopen affected approval; never relax tests to pass.
+Decision register: DD-01..DD-09 accepted/revised in `spec/single-container-demo.md` Revision 2 (`ff91951`): DD-01 (dedicated `Dockerfile.demo`), DD-02 (Python 3 PID 1 supervisor), DD-03 (retain ClickHouse/Postgres/Redpanda), DD-04 (omit OpenFGA based on zero callers), DD-05 (retain Zitadel on `:8082` proxied via `:8080`), DD-06 (loopback + generated secrets), DD-07 (`linux/amd64` first), DD-08 (versioned `/data/.format-version`), DD-09 (provisional budgets pending T12 measurement). Risk register R1–R9 tracked in spec. Material changed assumptions reopen affected approval; never relax tests to pass.
 
 ## 6. Verification commands and rollback
 

@@ -1,0 +1,30 @@
+<clickhouse>
+    <logger>
+        <level>warning</level>
+        <log replace="1">/data/clickhouse/log/clickhouse-server.log</log>
+        <errorlog replace="1">/data/clickhouse/log/clickhouse-server.err.log</errorlog>
+        <size>100M</size>
+        <count>3</count>
+    </logger>
+
+    <listen_host>127.0.0.1</listen_host>
+
+    <path>/data/clickhouse/</path>
+    <custom_cached_disks_base_directory>/data/clickhouse/caches/</custom_cached_disks_base_directory>
+    <tmp_path>/data/clickhouse/tmp/</tmp_path>
+    <user_files_path>/data/clickhouse/user_files/</user_files_path>
+    <format_schema_path>/data/clickhouse/format_schemas/</format_schema_path>
+
+    <user_directories replace="1">
+        <users_xml>
+            <path>users.xml</path>
+        </users_xml>
+        <local_directory>
+            <path>/data/clickhouse/access/</path>
+        </local_directory>
+    </user_directories>
+
+    <max_server_memory_usage_to_ram_ratio>0.35</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>134217728</mark_cache_size>
+    <mlock_executable>false</mlock_executable>
+</clickhouse>
