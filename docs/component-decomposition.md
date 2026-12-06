@@ -241,7 +241,7 @@ Owns product composition and full-platform integration:
 - Helm umbrella chart
 - demos
 - full-system E2E tests
-- kind testbench
+- kind cluster tests
 - upgrade/rollback tests
 - deployment documentation
 - supported component-version manifest

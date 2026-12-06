@@ -14,7 +14,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 COMMON_CHART="$REPO_ROOT/charts/observable-common"
 INFRA_CHART="$REPO_ROOT/charts/observable-infra"
 APP_CHART="$REPO_ROOT/charts/observable"
-TESTBENCH_CHART="$REPO_ROOT/charts/observable-testbench"
 
 echo "==> Checking helm version"
 helm version --short
@@ -87,14 +86,6 @@ helm template observable-dev "$APP_CHART" \
   --set services.authService.replicas=2 \
   --dry-run \
   > /dev/null
-
-echo ""
-echo "==> Building dependencies for observable-testbench (from Chart.lock)"
-helm dependency build "$TESTBENCH_CHART"
-
-echo ""
-echo "==> Linting observable-testbench"
-helm lint "$TESTBENCH_CHART"
 
 echo ""
 echo "All Helm lint and template checks passed."

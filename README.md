@@ -276,16 +276,6 @@ password with `OBSERVABLE_DEV_ADMIN_PASSWORD` when needed.
 
 ### Stopping and resetting
 
-> **⚠️ Port conflict with the kind testbench cluster**
-> The kind testbench (`bash scripts/testbench.sh`) binds host port **8080** for the
-> Observable frontend ingress, which overlaps with `make demo` (`:8080`) but not Docker
-> Compose's frontend (`:5173`). If a stale kind cluster is running it may also hold other
-> ports, so stop it before starting either stack:
->
-> ```bash
-> kind delete cluster --name observable-test
-> ```
-
 ```bash
 # Stop all containers (keeps volumes)
 docker compose down
@@ -304,47 +294,27 @@ docker compose up smoke-test --abort-on-container-exit
 make smoke-test
 ```
 
-### Kubernetes testbench (kind)
+### Kubernetes (kind)
 
-For end-to-end testing with real OTel traffic and the Observable frontend, use the kind testbench.
-
-**First run — start the cluster once and keep it alive:**
-
-```bash
-# Builds images, deploys everything, keeps cluster after Ctrl+C
-bash scripts/testbench.sh --keep-cluster
-```
-
-URLs once ready:
-
-- Observable frontend: http://localhost:8080/
-- Testbench shop: http://localhost:3000/
-
-**Subsequent changes — hot-reload a single service in seconds:**
+`scripts/kind-test.sh` builds the component images, deploys the Helm charts into a local kind
+cluster and runs ingest-to-query smoke checks. Keep the cluster for a fast edit loop:
 
 ```bash
+bash scripts/kind-test.sh --keep-cluster
+
 # Rebuild and redeploy only what changed
 bash scripts/dev-reload.sh --service query-api
-bash scripts/dev-reload.sh --service frontend
-bash scripts/dev-reload.sh --service testbench-api
+bash scripts/dev-reload.sh --service frontend --run-tests
 
-# Also run unit tests after reload
-bash scripts/dev-reload.sh --service query-api --run-tests
+# Open the frontend
+kubectl port-forward -n observable service/frontend 8080:80
 ```
-
-The cluster keeps running between reloads. Docker layer caching makes rebuilds fast
-(typically 5–30 s for Rust services, <10 s for Node.js testbench images).
 
 Valid `--service` values: `query-api`, `stream-processor`, `ingest-gateway`,
-`storage-writer`, `auth-service`, `alert-evaluator`, `backend` (all Rust),
-`frontend`, `testbench-api`, `testbench-frontend`, `testbench-worker`,
-`testbench-loadgen`, `testbench` (all testbench), `all` (default).
+`storage-writer`, `auth-service`, `alert-evaluator`, `admin-service`, `catalog-service`,
+`health-service`, `backend` (all Rust), `frontend`, `all` (default).
 
-**Tear down when done:**
-
-```bash
-kind delete cluster --name observable-test
-```
+Tear down with `kind delete cluster --name observable-test`.
 
 See [spec/10-process.md](spec/10-process.md) for the official development process and engineering standards.
 
