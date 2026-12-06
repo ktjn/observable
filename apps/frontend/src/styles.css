@@ -132,7 +132,9 @@
     --radius-md: var(--ds-radius-surface);
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
+}
 
+@layer ds.tokens.brand {
   [data-color-scheme="light"] {
     color-scheme: light;
   }
