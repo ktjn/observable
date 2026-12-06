@@ -463,7 +463,11 @@ h1 {
   height: 100vh;
   overflow: hidden;
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
+  grid-template-columns: 180px minmax(0, 1fr);
+}
+
+.app-shell.sidebar-collapsed {
+  grid-template-columns: 0px minmax(0, 1fr);
 }
 
 .sidebar {
@@ -472,6 +476,26 @@ h1 {
   display: flex;
   flex-direction: column;
   padding: 10px 0;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.app-shell.sidebar-collapsed .sidebar {
+  visibility: hidden;
+  overflow: hidden;
+  padding: 0;
+  border-right: 0;
+}
+
+.mobile-nav-toggle,
+.mobile-nav-backdrop {
+  display: none;
+}
+
+.sidebar-collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .brand-lockup {
@@ -964,36 +988,51 @@ tbody tr:nth-child(even) td {
 }
 
 @media (max-width: 860px) {
-  .app-shell {
+  .app-shell,
+  .app-shell.sidebar-collapsed {
     grid-template-columns: 1fr;
   }
 
-  .sidebar {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .nav-list,
-  .tree-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-
-  .nav-link,
-  .tree-node {
-    flex: 0 0 50%;
-  }
-
-  .tree-node-children {
+  .sidebar-collapse-toggle {
     display: none;
   }
 
-  .tree-toggle-area {
-    display: none;
+  .mobile-nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
-  .tree-link.indented {
-    padding-left: 10px;
+  .mobile-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: rgba(0, 0, 0, 0.45);
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .sidebar,
+  .app-shell.sidebar-collapsed .sidebar {
+    display: none;
+    visibility: visible;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(260px, 82vw);
+    z-index: 40;
+    border-right: 1px solid var(--border-strong);
+    border-bottom: 0;
+    padding: 10px 0;
+    overflow-y: auto;
+  }
+
+  .sidebar.mobile-open,
+  .app-shell.sidebar-collapsed .sidebar.mobile-open {
+    display: flex;
   }
 
   .topbar {

@@ -38,15 +38,33 @@ import {
   Search,
   Users,
   FileBarChart2,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
+
+const SIDEBAR_COLLAPSED_STORAGE_KEY = "observable.sidebar-collapsed";
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 function buildNavTree(showGettingStarted: boolean): NavTreeItem[] {
   const base: NavTreeItem[] = [
-    { id: "home", label: "Home", to: "/", icon: HomeIcon },
+    { id: "home", label: "Home", to: "/", exact: true, icon: HomeIcon },
     { id: "service-health", label: "Service Health", to: "/catalog?view=overview", icon: HeartPulse },
     { id: "incidents", label: "Incidents", to: "/incidents", icon: Siren },
-    { id: "investigation", label: "Investigation", to: "/traces", icon: Search },
-    { id: "customer-experience", label: "Customer Experience", to: "/services", icon: Users },
+    { id: "investigation", label: "Investigation", to: "/traces", exact: true, icon: Search },
+    {
+      id: "customer-experience",
+      label: "Customer Experience",
+      to: "/services?focus=experience",
+      icon: Users,
+    },
     { id: "reporting", label: "Reporting", to: "/catalog?view=review", icon: FileBarChart2 },
     { id: "services", label: "Services", to: "/services", icon: Workflow },
     catalogModule.navigation,
@@ -70,10 +88,11 @@ function buildNavTree(showGettingStarted: boolean): NavTreeItem[] {
       label: "Administration",
       icon: Settings,
       children: [
-        { id: "admin-overview", label: "Overview", to: "/admin" },
+        { id: "admin-overview", label: "Overview", to: "/admin", exact: true },
         { id: "admin-members", label: "Members", to: "/admin/members" },
         { id: "admin-fleet", label: "Fleet management", to: "/admin/fleet" },
-        { id: "setup-ingest", label: "Ingest", to: "/setup" },
+        { id: "admin-identity", label: "Identity", to: "/admin/identity" },
+        { id: "setup-ingest", label: "Ingest", to: "/setup", exact: true },
         { id: "setup-llm", label: "LLM", to: "/setup/llm" },
         { id: "setup-tokens", label: "Tokens", to: "/setup/tokens" },
       ],
@@ -113,8 +132,10 @@ export function AppShell() {
     setPalettePreference,
   } = useTheme();
   const { format, setFormat } = useTimeDisplay();
-  const { tenantId, tenantName, environment, setTenant, setEnvironment } = useTenantContext();
+  const { tenantId, environment, setTenant, setEnvironment } = useTenantContext();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const runtime = useRuntime();
@@ -192,11 +213,25 @@ export function AppShell() {
       if ((e.ctrlKey || e.metaKey) && e.key === "k") {
         e.preventDefault();
         setPaletteOpen(true);
+      } else if (e.key === "Escape" && mobileNavOpen) {
+        setMobileNavOpen(false);
       }
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [mobileNavOpen]);
+
+  function toggleSidebarCollapse() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(next));
+      } catch {
+        return next;
+      }
+      return next;
+    });
+  }
 
   if (isAuthRoute) {
     return (
@@ -207,13 +242,21 @@ export function AppShell() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar" aria-label="Application sidebar">
+    <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
+      {mobileNavOpen && (
+        <button
+          type="button"
+          className="mobile-nav-backdrop"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+      <aside className={`sidebar${mobileNavOpen ? " mobile-open" : ""}`} aria-label="Application sidebar">
         <div className="brand-lockup">
           <div className="brand-mark">OBSERVABLE</div>
         </div>
 
-        <TreeNav items={navTree} />
+        <TreeNav items={navTree} onNavigate={() => setMobileNavOpen(false)} />
 
         <div className="sidebar-footer">
           <div className="field-label">Theme</div>
@@ -260,8 +303,44 @@ export function AppShell() {
 
       <div className="workspace">
         <header className="topbar">
-          <div className="topbar-title">Platform — {tenantName}</div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="context-pill sidebar-collapse-toggle"
+              aria-label="Toggle navigation sidebar"
+              aria-expanded={!sidebarCollapsed}
+              onClick={toggleSidebarCollapse}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen size={14} aria-hidden="true" />
+              ) : (
+                <PanelLeftClose size={14} aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              className="context-pill mobile-nav-toggle"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileNavOpen}
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+            >
+              <Menu size={14} aria-hidden="true" />
+            </button>
+            <div className="topbar-title">Platform</div>
+          </div>
           <fieldset className="m-0 min-w-0 border-0 p-0 topbar-controls" aria-label="Global context">
+            <button
+              type="button"
+              className="context-pill inline-flex items-center gap-1.5"
+              aria-label="Open command palette"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Search size={12} aria-hidden="true" />
+              <span>Search…</span>
+              <kbd className="rounded border border-[var(--border)] px-1 font-mono text-[9px] text-[var(--muted)]">
+                Ctrl+K
+              </kbd>
+            </button>
             <GlobalDateRangePicker />
             <select
               aria-label="Time display format"

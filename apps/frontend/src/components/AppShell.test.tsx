@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AppShell } from "./AppShell";
 
@@ -180,13 +180,42 @@ describe("AppShell navigation", () => {
     }
   });
 
-  test("shows Ingest, LLM and Tokens under Administration, not under a separate Setup group", () => {
+  test("shows Ingest, LLM, Tokens, and Identity under Administration, not under a separate Setup group", () => {
     render(<AppShell />);
 
     expect(screen.getByRole("link", { name: "Ingest" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "LLM" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Tokens" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Identity" })).toHaveAttribute("href", "/admin/identity");
     // No top-level "Setup" parent link should appear
     expect(screen.queryByRole("link", { name: "Setup" })).not.toBeInTheDocument();
+  });
+
+  test("toggles sidebar collapse state and mobile navigation drawer", () => {
+    const { container } = render(<AppShell />);
+
+    const collapseBtn = screen.getByRole("button", { name: "Toggle navigation sidebar" });
+    expect(collapseBtn).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(collapseBtn);
+    expect(collapseBtn).toHaveAttribute("aria-expanded", "false");
+    expect(container.querySelector(".app-shell")).toHaveClass("sidebar-collapsed");
+
+    const mobileBtn = screen.getByRole("button", { name: "Toggle navigation menu" });
+    expect(mobileBtn).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(mobileBtn);
+    expect(mobileBtn).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelector(".sidebar")).toHaveClass("mobile-open");
+  });
+
+  test("renders topbar without repeating tenant name and opens command palette from Search button", () => {
+    render(<AppShell />);
+
+    const banner = screen.getByRole("banner");
+    expect(banner.querySelector(".topbar-title")).toHaveTextContent("Platform");
+    expect(banner.querySelector(".topbar-title")).not.toHaveTextContent("observable");
+
+    expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open command palette" }));
+    expect(screen.getByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
   });
 });

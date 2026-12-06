@@ -91,3 +91,39 @@ test("reset button calls clearCustomRange", () => {
   fireEvent.click(screen.getByRole("button", { name: /reset/i }));
   expect(mockClearCustomRange).toHaveBeenCalledOnce();
 });
+
+test("opens custom range popover, validates start before end, and applies range", () => {
+  vi.mocked(useGlobalDateRange).mockReturnValue({
+    preset: "1h",
+    fromMs: 1746100800000,
+    toMs: 1746104400000,
+    compare: null,
+    compareRange: null,
+    setPreset: mockSetPreset,
+    setCustomRange: mockSetCustomRange,
+    clearCustomRange: mockClearCustomRange,
+    setCompare: mockSetCompare,
+  });
+  render(<GlobalDateRangePicker />);
+
+  fireEvent.click(screen.getByRole("button", { name: "Custom time range" }));
+  expect(screen.getByRole("dialog", { name: "Custom time range" })).toBeInTheDocument();
+
+  const startInput = screen.getByLabelText("Start time");
+  const endInput = screen.getByLabelText("End time");
+
+  fireEvent.change(startInput, { target: { value: "2026-05-01T12:00" } });
+  fireEvent.change(endInput, { target: { value: "2026-05-01T11:00" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply range" }));
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+  expect(mockSetCustomRange).not.toHaveBeenCalled();
+
+  fireEvent.change(startInput, { target: { value: "2026-05-01T10:00" } });
+  fireEvent.change(endInput, { target: { value: "2026-05-01T11:30" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply range" }));
+
+  const expectedStart = new Date("2026-05-01T10:00").getTime();
+  const expectedEnd = new Date("2026-05-01T11:30").getTime();
+  expect(mockSetCustomRange).toHaveBeenCalledWith(expectedStart, expectedEnd);
+  expect(screen.queryByRole("dialog", { name: "Custom time range" })).not.toBeInTheDocument();
+});

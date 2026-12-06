@@ -1,47 +1,90 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import type { LucideIcon } from "lucide-react";
 
 export type NavTreeItem = {
   id: string;
   label: string;
   to?: string;
+  exact?: boolean;
   icon?: LucideIcon;
   children?: NavTreeItem[];
 };
 
 type TreeNavProps = {
   items: NavTreeItem[];
-  /** Override pathname for testing. */
   pathname?: string;
+  search?: string;
+  onNavigate?: () => void;
 };
 
-function isActive(pathname: string, to: string): boolean {
-  if (to === "/") return pathname === "/";
-  return pathname === to || pathname.startsWith(to + "/");
+function isActive(pathname: string, search: string, to: string, exact?: boolean): boolean {
+  const [targetPath, targetQuery] = to.split("?");
+  const pathMatch =
+    targetPath === "/" || exact
+      ? pathname === targetPath
+      : pathname === targetPath || pathname.startsWith(`${targetPath}/`);
+  if (!pathMatch) return false;
+
+  const currentParams = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  if (targetQuery) {
+    const expectedParams = new URLSearchParams(targetQuery);
+    for (const [k, v] of expectedParams.entries()) {
+      if (currentParams.get(k) !== v) return false;
+    }
+    return true;
+  }
+
+  if (targetPath === "/catalog") {
+    const view = currentParams.get("view");
+    if (view === "overview" || view === "review") return false;
+  }
+  if (targetPath === "/services" && currentParams.get("focus") === "experience") {
+    return false;
+  }
+  return true;
 }
 
-function hasActiveChild(pathname: string, item: NavTreeItem): boolean {
+function hasActiveChild(pathname: string, search: string, item: NavTreeItem): boolean {
   if (!item.children) return false;
   return item.children.some(
-    (child) => (child.to && isActive(pathname, child.to)) || hasActiveChild(pathname, child),
+    (child) =>
+      (child.to && isActive(pathname, search, child.to, child.exact)) ||
+      hasActiveChild(pathname, search, child),
   );
 }
 
-function getInitiallyExpanded(items: NavTreeItem[], pathname: string): Set<string> {
+function getInitiallyExpanded(items: NavTreeItem[], pathname: string, search: string): Set<string> {
   const expanded = new Set<string>();
   for (const item of items) {
-    if (item.children && hasActiveChild(pathname, item)) {
+    if (item.children && hasActiveChild(pathname, search, item)) {
       expanded.add(item.id);
     }
   }
   return expanded;
 }
 
-export function TreeNav({ items, pathname: pathnameProp }: TreeNavProps) {
+export function TreeNav({ items, pathname: pathnameProp, search: searchProp, onNavigate }: TreeNavProps) {
   const location = useLocation();
   const pathname = pathnameProp ?? location.pathname;
-  const [expanded, setExpanded] = useState<Set<string>>(() => getInitiallyExpanded(items, pathname));
+  const search = searchProp ?? (location as { searchStr?: string }).searchStr ?? "";
+  const [expanded, setExpanded] = useState<Set<string>>(() => getInitiallyExpanded(items, pathname, search));
+
+  useEffect(() => {
+    const nextActive = getInitiallyExpanded(items, pathname, search);
+    if (nextActive.size === 0) return;
+    setExpanded((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of nextActive) {
+        if (!next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [items, pathname, search]);
 
   const toggle = useCallback((id: string) => {
     setExpanded((prev) => {
@@ -65,6 +108,8 @@ export function TreeNav({ items, pathname: pathnameProp }: TreeNavProps) {
           expanded={expanded}
           onToggle={toggle}
           pathname={pathname}
+          search={search}
+          onNavigate={onNavigate}
         />
       ))}
     </nav>
@@ -77,13 +122,15 @@ type TreeNodeProps = {
   expanded: Set<string>;
   onToggle: (id: string) => void;
   pathname: string;
+  search: string;
+  onNavigate?: () => void;
 };
 
-function TreeNode({ item, depth, expanded, onToggle, pathname }: TreeNodeProps) {
+function TreeNode({ item, depth, expanded, onToggle, pathname, search, onNavigate }: TreeNodeProps) {
   const isExpanded = expanded.has(item.id);
   const hasChildren = !!item.children && item.children.length > 0;
-  const isItemActive = item.to ? isActive(pathname, item.to) : false;
-  const hasActiveDescendant = hasChildren ? hasActiveChild(pathname, item) : false;
+  const isItemActive = item.to ? isActive(pathname, search, item.to, item.exact) : false;
+  const hasActiveDescendant = hasChildren ? hasActiveChild(pathname, search, item) : false;
 
   const linkClass =
     `tree-link` +
@@ -103,17 +150,22 @@ function TreeNode({ item, depth, expanded, onToggle, pathname }: TreeNodeProps) 
               className={`tree-toggle${isExpanded ? " expanded" : ""}`}
               onClick={() => onToggle(item.id)}
               aria-expanded={isExpanded}
-              aria-label={isExpanded ? "Collapse" : "Expand"}
+              aria-label={isExpanded ? `Collapse ${item.label}` : `Expand ${item.label}`}
             />
           )}
         </span>
         {item.to ? (
-          <Link to={item.to} className={linkClass}>
+          <Link to={item.to} className={linkClass} onClick={onNavigate}>
             {Icon && <Icon className="tree-link-icon" aria-hidden="true" size={14} />}
             {item.label}
           </Link>
         ) : hasChildren ? (
-          <button type="button" className={linkClass} onClick={() => onToggle(item.id)}>
+          <button
+            type="button"
+            className={linkClass}
+            onClick={() => onToggle(item.id)}
+            aria-expanded={isExpanded}
+          >
             {Icon && <Icon className="tree-link-icon" aria-hidden="true" size={14} />}
             {item.label}
           </button>
@@ -134,6 +186,8 @@ function TreeNode({ item, depth, expanded, onToggle, pathname }: TreeNodeProps) 
               expanded={expanded}
               onToggle={onToggle}
               pathname={pathname}
+              search={search}
+              onNavigate={onNavigate}
             />
           ))}
         </div>

@@ -141,7 +141,7 @@ export function TraceExplorer({
   serviceName,
 }: TraceExplorerProps) {
   const { format } = useTimeDisplay();
-  const { fromMs, toMs, preset, setPreset, setCustomRange } = useGlobalDateRange();
+  const { fromMs, toMs, preset, setPreset, setCustomRange, clearCustomRange } = useGlobalDateRange();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
 
@@ -416,6 +416,8 @@ export function TraceExplorer({
             categoryColors={{ Traces: "fill-[var(--brand)]" }}
             format={(ms) => formatBucketLabel(ms, format)}
             onRangeSelect={setCustomRange}
+            onResetZoom={clearCustomRange}
+            selectedRange={preset === null ? { fromMs, toMs } : undefined}
             onBucketCountChange={setBucketCount}
             ariaLabel="Trace volume histogram"
             title="Traces over time"

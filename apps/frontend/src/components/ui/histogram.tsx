@@ -13,11 +13,11 @@ export interface HistogramProps<T extends string> {
   categoryColors: Record<T, string>;
   format: (ms: number) => string;
   onRangeSelect?: (fromMs: number, toMs: number) => void;
+  onResetZoom?: () => void;
   onBucketCountChange?: (count: number) => void;
   ariaLabel?: string;
   title?: string;
   subtitle?: string;
-  /** When provided, indicates a zoom is active; shows a Reset zoom control. Display-only — callers manage zoom state. */
   selectedRange?: { fromMs: number; toMs: number };
 }
 
@@ -31,21 +31,24 @@ export function Histogram<T extends string>({
   categoryColors,
   format,
   onRangeSelect,
+  onResetZoom,
   onBucketCountChange,
   ariaLabel = "Data volume histogram",
   title,
   subtitle,
   selectedRange,
 }: HistogramProps<T>) {
-  const max = Math.max(1, ...buckets.map((bucket) => bucket.total));
+  const [hiddenCats, setHiddenCats] = useState<Set<T>>(() => new Set());
+  const visibleCategories = categoryOrder.filter((cat) => !hiddenCats.has(cat));
+  const bucketVisibleTotal = (bucket: HistogramBucket<T>) =>
+    visibleCategories.reduce((sum, cat) => sum + (bucket.categories[cat] ?? 0), 0);
+  const max = Math.max(1, ...buckets.map(bucketVisibleTotal));
 
-  // Compute x-axis tick positions: first, last, and 1-3 evenly-spaced middle buckets
   const xTicks: { index: number; ms: number }[] = (() => {
     if (buckets.length === 0) return [];
     if (buckets.length === 1) return [{ index: 0, ms: buckets[0].startMs }];
     const last = buckets.length - 1;
     const result: { index: number; ms: number }[] = [{ index: 0, ms: buckets[0].startMs }];
-    // Add 1-3 middle ticks (targeting ~3-5 total ticks)
     const numMiddle = Math.min(3, buckets.length - 2);
     for (let m = 1; m <= numMiddle; m++) {
       const idx = Math.round((m * last) / (numMiddle + 1));
@@ -69,7 +72,8 @@ export function Histogram<T extends string>({
     if (!el) return;
     const ro = new ResizeObserver(([entry]) => {
       const w = entry.contentRect.width;
-      setWidth(Math.round(w));
+      const rounded = Math.round(w);
+      if (rounded > 0) setWidth(rounded);
       const count = Math.round(Math.floor(w / 10) / 5) * 5;
       onBucketCountChangeRef.current?.(Math.max(12, Math.min(100, count)));
     });
@@ -81,7 +85,17 @@ export function Histogram<T extends string>({
   const [dragDisplay, setDragDisplay] = useState<{ startX: number; endX: number } | null>(null);
   const [hoverTooltip, setHoverTooltip] = useState<{ bucketIdx: number } | null>(null);
 
-  const barWidth = buckets.length > 0 ? width / buckets.length : 0;
+  const safeWidth = Math.max(1, width);
+  const barWidth = buckets.length > 0 ? safeWidth / buckets.length : 0;
+
+  function toggleCategory(cat: T) {
+    setHiddenCats((prev) => {
+      const next = new Set(prev);
+      if (next.has(cat)) next.delete(cat);
+      else next.add(cat);
+      return next;
+    });
+  }
 
   function xToMs(x: number, rectWidth: number): number {
     const bw = buckets.length > 0 ? rectWidth / buckets.length : 0;
@@ -127,6 +141,7 @@ export function Histogram<T extends string>({
 
   const selStartX = dragDisplay ? Math.min(dragDisplay.startX, dragDisplay.endX) : -1;
   const selEndX = dragDisplay ? Math.max(dragDisplay.startX, dragDisplay.endX) : -1;
+  const hoveredBucket = hoverTooltip !== null ? buckets[hoverTooltip.bucketIdx] : undefined;
 
   return (
     <section
@@ -141,18 +156,43 @@ export function Histogram<T extends string>({
             {title && <h2 className="m-0 text-sm font-bold text-[var(--text-strong)]">{title}</h2>}
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
-            {categoryOrder.map((cat) => (
-              <span key={cat} className="inline-flex items-center gap-1">
-                <span className={`h-2 w-2 ${categoryColors[cat]}`} />
-                {cat}
-              </span>
-            ))}
+            {categoryOrder.map((cat) => {
+              const hidden = hiddenCats.has(cat);
+              if (categoryOrder.length > 1) {
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={!hidden}
+                    onClick={() => toggleCategory(cat)}
+                    className={`inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-xs ${
+                      hidden ? "text-[var(--muted)] line-through opacity-50" : "text-[var(--text)]"
+                    }`}
+                  >
+                    <span className={`h-2 w-2 ${categoryColors[cat]}`} />
+                    {cat}
+                  </button>
+                );
+              }
+              return (
+                <span key={cat} className="inline-flex items-center gap-1">
+                  <span className={`h-2 w-2 ${categoryColors[cat]}`} />
+                  {cat}
+                </span>
+              );
+            })}
             {onRangeSelect && <span className="text-xs text-[var(--muted)]">Drag to zoom</span>}
-            {onRangeSelect && selectedRange && buckets.length > 0 && (
+            {(onResetZoom || onRangeSelect) && selectedRange && buckets.length > 0 && (
               <button
                 type="button"
                 className="cursor-pointer text-xs text-[var(--muted)] underline hover:text-[var(--text)]"
-                onClick={() => onRangeSelect(buckets[0].startMs, buckets[buckets.length - 1].endMs)}
+                onClick={() => {
+                  if (onResetZoom) {
+                    onResetZoom();
+                  } else {
+                    onRangeSelect?.(buckets[0].startMs, buckets[buckets.length - 1].endMs);
+                  }
+                }}
               >
                 Reset zoom
               </button>
@@ -164,7 +204,7 @@ export function Histogram<T extends string>({
       <svg
         width="100%"
         height={PLOT_HEIGHT + X_AXIS_HEIGHT}
-        viewBox={`0 0 ${width} ${PLOT_HEIGHT + X_AXIS_HEIGHT}`}
+        viewBox={`0 0 ${safeWidth} ${PLOT_HEIGHT + X_AXIS_HEIGHT}`}
         aria-hidden={onRangeSelect ? undefined : true}
         className="select-none"
         style={{ cursor: onRangeSelect ? "crosshair" : "default" }}
@@ -182,7 +222,7 @@ export function Histogram<T extends string>({
             key={r}
             x1={0}
             y1={PLOT_HEIGHT * r}
-            x2={width}
+            x2={safeWidth}
             y2={PLOT_HEIGHT * r}
             stroke="var(--border)"
             strokeWidth={0.5}
@@ -193,7 +233,15 @@ export function Histogram<T extends string>({
           const x = i * barWidth;
           const isSelected =
             dragDisplay !== null && x + barWidth / 2 >= selStartX && x + barWidth / 2 <= selEndX;
+          const nonZeroCats = visibleCategories.filter((cat) => (bucket.categories[cat] ?? 0) > 0);
+          const rawSegments = nonZeroCats.map((cat) => {
+            const count = bucket.categories[cat] ?? 0;
+            return { cat, count, segHeight: Math.max(2, (count / max) * PLOT_HEIGHT) };
+          });
+          const totalSegHeight = rawSegments.reduce((sum, seg) => sum + seg.segHeight, 0);
+          const clampScale = totalSegHeight > PLOT_HEIGHT ? PLOT_HEIGHT / totalSegHeight : 1;
           let stackedHeight = 0;
+
           return (
             // biome-ignore lint/a11y/noStaticElementInteractions: role, tabIndex and the handlers are gated on the same onRangeSelect condition, so the handlers are never present without the button role; Biome cannot evaluate that statically
             <g
@@ -201,7 +249,9 @@ export function Histogram<T extends string>({
               tabIndex={onRangeSelect ? 0 : undefined}
               role={onRangeSelect ? "button" : undefined}
               aria-label={
-                onRangeSelect ? `Zoom to ${format(bucket.startMs)}, ${bucket.total} total` : undefined
+                onRangeSelect
+                  ? `Zoom to ${format(bucket.startMs)}, ${bucketVisibleTotal(bucket)} total`
+                  : undefined
               }
               onMouseEnter={() => setHoverTooltip({ bucketIdx: i })}
               onMouseLeave={() => setHoverTooltip(null)}
@@ -220,17 +270,15 @@ export function Histogram<T extends string>({
                 height={PLOT_HEIGHT}
                 fill={isSelected ? "var(--surface-subtle)" : "var(--surface-inset)"}
               />
-              {categoryOrder.map((cat) => {
-                const count = bucket.categories[cat];
-                if (count === 0) return null;
-                const segHeight = Math.max(2, (count / max) * PLOT_HEIGHT);
-                const y = PLOT_HEIGHT - stackedHeight - segHeight;
-                stackedHeight += segHeight;
+              {rawSegments.map(({ cat, count, segHeight }) => {
+                const scaledHeight = Math.min(PLOT_HEIGHT - stackedHeight, segHeight * clampScale);
+                const y = Math.max(0, PLOT_HEIGHT - stackedHeight - scaledHeight);
+                stackedHeight += scaledHeight;
                 const segmentProps = {
                   x,
                   y,
                   width: Math.max(0, barWidth - GAP_PX),
-                  height: segHeight,
+                  height: scaledHeight,
                   className: categoryColors[cat],
                   title: `${format(bucket.startMs)} ${cat}: ${count}`,
                 } satisfies React.SVGProps<SVGRectElement> & { title: string };
@@ -239,19 +287,24 @@ export function Histogram<T extends string>({
             </g>
           );
         })}
-        {/* Y-axis max label */}
         {buckets.length > 0 && max > 1 && (
-          <text x={4} y={10} fontSize={10} fill="var(--muted)" textAnchor="start">
-            {max}
-          </text>
+          <>
+            <text x={4} y={10} fontSize={10} fill="var(--muted)" textAnchor="start">
+              {max}
+            </text>
+            {max >= 4 && (
+              <text x={4} y={PLOT_HEIGHT / 2 + 3} fontSize={9} fill="var(--muted)" textAnchor="start">
+                {Math.round(max / 2)}
+              </text>
+            )}
+          </>
         )}
 
-        {/* X-axis time tick labels */}
         {xTicks.map(({ index, ms }, tickIdx) => {
           const isFirst = tickIdx === 0;
           const isLast = tickIdx === xTicks.length - 1;
           const anchor = isFirst ? "start" : isLast ? "end" : "middle";
-          const x = isFirst ? 0 : isLast ? width : (index + 0.5) * barWidth;
+          const x = isFirst ? 0 : isLast ? safeWidth : (index + 0.5) * barWidth;
           return (
             <text key={ms} x={x} y={PLOT_HEIGHT + 13} fontSize={10} fill="var(--muted)" textAnchor={anchor}>
               {format(ms)}
@@ -259,17 +312,26 @@ export function Histogram<T extends string>({
           );
         })}
       </svg>
-      {hoverTooltip !== null && buckets[hoverTooltip.bucketIdx] && (
+      {hoverTooltip !== null && hoveredBucket && (
         <div
           data-testid="histogram-tooltip"
-          className="pointer-events-none absolute z-10 -translate-x-1/2 rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)]"
+          className="pointer-events-none absolute z-10 min-w-[120px] -translate-x-1/2 rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs text-[var(--text)] shadow-md"
           style={{
-            left: `${((hoverTooltip.bucketIdx + 0.5) / buckets.length) * 100}%`,
+            left: `${Math.min(88, Math.max(12, ((hoverTooltip.bucketIdx + 0.5) / buckets.length) * 100))}%`,
             bottom: `calc(${X_AXIS_HEIGHT}px + 1.5rem)`,
           }}
         >
-          <div>{format(buckets[hoverTooltip.bucketIdx].startMs)}</div>
-          <div>{buckets[hoverTooltip.bucketIdx].total}</div>
+          <div className="font-mono text-[var(--muted)]">{format(hoveredBucket.startMs)}</div>
+          <div className="font-mono font-bold text-[var(--text-strong)]">
+            Total: {bucketVisibleTotal(hoveredBucket)}
+          </div>
+          {visibleCategories
+            .filter((cat) => (hoveredBucket.categories[cat] ?? 0) > 0)
+            .map((cat) => (
+              <div key={cat} className="font-mono text-[11px]">
+                {cat}: {hoveredBucket.categories[cat]}
+              </div>
+            ))}
         </div>
       )}
       <table
