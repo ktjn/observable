@@ -100,7 +100,7 @@ test("renders MetricCard summary row with correct counts", async () => {
   expect(resolvedLabels.length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText("MTTR")).toBeInTheDocument();
   // 3 total, 1 triggered, 1 acknowledged, 1 resolved
-  expect(screen.getByRole("group", { name: "Incident summary" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Incident summary" })).toBeInTheDocument();
   // Verify numeric values are rendered (Total=3, each status=1, MTTR=30m)
   expect(screen.getByText("3")).toBeInTheDocument();
   expect(screen.getAllByText("1").length).toBeGreaterThanOrEqual(3);

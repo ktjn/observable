@@ -43,11 +43,15 @@ export function NotebookEditor({ value, mode, onChange, disabled = false }: Prop
   );
 
   return (
-    <div className="space-y-2" data-testid="workbench-editor" role="group" aria-labelledby={labelId}>
+    <fieldset
+      className="m-0 min-w-0 border-0 p-0 space-y-2"
+      data-testid="workbench-editor"
+      aria-labelledby={labelId}
+    >
       <div className="text-xs font-medium text-[var(--text-muted)]" id={labelId}>
         {mode === "raw" ? "Raw IR" : "Natural-language query"}
       </div>
       {mode === "nlq" ? <ShorthandHint className="relative group">{editor}</ShorthandHint> : editor}
-    </div>
+    </fieldset>
   );
 }

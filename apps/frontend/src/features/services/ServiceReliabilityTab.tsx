@@ -99,7 +99,7 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
     <div className="space-y-6 p-4">
       {header}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4" role="group" aria-label="Reliability summary">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-4" aria-label="Reliability summary">
         <MetricCard label="Incidents" value={data.incident_summary.total} tone="info" />
         <MetricCard
           label="Open Incidents"
@@ -116,7 +116,7 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
           value={data.deployment_summary.total}
           tone={data.deployment_summary.total > 0 ? "info" : "good"}
         />
-      </div>
+      </section>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title="Recent incidents" eyebrow="Incident load">

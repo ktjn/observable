@@ -247,8 +247,7 @@ export default function HomePage() {
       </div>
 
       {/* Business-critical expectations banner */}
-      <div
-        role="region"
+      <section
         aria-label="Business-critical expectations"
         style={{
           background: status.background,
@@ -282,14 +281,13 @@ export default function HomePage() {
         >
           Service review →
         </Link>
-      </div>
+      </section>
 
       {/* Critical issues for accountable services — never hidden by personal filters (OBS-13-01) */}
       {(criticalAccountableServices.length > 0 ||
         criticalIncidents.length > 0 ||
         criticalAlerts.length > 0) && (
-        <div
-          role="region"
+        <section
           aria-label="Critical issues for accountable services"
           data-testid="accountable-critical-issues"
           className="rounded border border-[var(--bad)] bg-[var(--bad-bg)] p-3 text-sm"
@@ -333,7 +331,7 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
       {/* Critical services overview (OBS-13-01, OBS-21-01, OBS-21-08) */}

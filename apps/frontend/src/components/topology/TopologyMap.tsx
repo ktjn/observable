@@ -69,6 +69,7 @@ function DraggableNode({ svc, pos, isActive, isFocused, onClick, onDrag }: Dragg
   }
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: <button> is not valid SVG content, so role+tabIndex is the only way to make an SVG group operable
     <g
       role="button"
       tabIndex={0}
@@ -267,6 +268,7 @@ export function TopologyMap({
             const midY = (start.y + end.y) / 2;
 
             return (
+              // biome-ignore lint/a11y/useSemanticElements: <button> is not valid SVG content, so role+tabIndex is the only way to make an SVG group operable
               <g
                 key={`${edge.caller}→${edge.callee}`}
                 role="button"

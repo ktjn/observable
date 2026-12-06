@@ -284,7 +284,7 @@ export default function InfrastructureInventoryPage() {
         />
       </div>
 
-      <div
+      <section
         className="grid gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
         style={{ gridTemplateColumns: "repeat(4, minmax(140px, 1fr))" }}
         aria-label="Infrastructure summary"
@@ -293,7 +293,7 @@ export default function InfrastructureInventoryPage() {
         <MetricCard label="Healthy" value={String(summary.healthy)} tone="good" />
         <MetricCard label="Watch" value={String(summary.watch)} tone="warn" />
         <MetricCard label="Breach" value={String(summary.breach)} tone="bad" />
-      </div>
+      </section>
 
       <TablePanel>
         {isLoading ? (

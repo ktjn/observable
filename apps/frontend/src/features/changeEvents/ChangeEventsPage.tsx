@@ -87,7 +87,7 @@ export default function ChangeEventsPage() {
         </Select>
       </div>
 
-      <div
+      <section
         className="grid gap-3"
         style={{ gridTemplateColumns: "repeat(3, minmax(100px, 1fr))" }}
         aria-label="Change events summary"
@@ -103,7 +103,7 @@ export default function ChangeEventsPage() {
           value={String(items.filter((e: ChangeEvent) => e.event_type === "incident").length)}
           tone={items.some((e: ChangeEvent) => e.event_type === "incident") ? "bad" : "good"}
         />
-      </div>
+      </section>
 
       {items.length === 0 ? (
         <EmptyState

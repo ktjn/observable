@@ -260,7 +260,7 @@ export default function ServicesPage() {
             .
           </p>
 
-          <div
+          <section
             className="grid gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
             style={{ gridTemplateColumns: "repeat(4, minmax(140px, 1fr))" }}
             aria-label="Service summary"
@@ -273,7 +273,7 @@ export default function ServicesPage() {
               value={`${(stats.avgError * 100).toFixed(2)}%`}
               tone={stats.avgError > 0.01 ? "warn" : "good"}
             />
-          </div>
+          </section>
 
           <TablePanel>
             {isLoading ? (

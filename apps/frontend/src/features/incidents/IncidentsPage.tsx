@@ -87,7 +87,7 @@ export function IncidentsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-5" aria-label="Incident summary" role="group">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-5" aria-label="Incident summary">
         <MetricCard label="Total" value={items.length} tone="info" />
         <MetricCard label="Triggered" value={triggeredCount} tone={triggeredCount > 0 ? "bad" : "good"} />
         <MetricCard
@@ -97,9 +97,9 @@ export function IncidentsPage() {
         />
         <MetricCard label="Resolved" value={resolvedCount} tone="good" />
         <MetricCard label="MTTR" value={mttrMin !== null ? `${mttrMin}m` : "—"} tone="info" />
-      </div>
+      </section>
 
-      <div className="flex items-center gap-1" role="group" aria-label="Filter incidents">
+      <fieldset className="m-0 min-w-0 border-0 p-0 flex items-center gap-1" aria-label="Filter incidents">
         {pillDefs.map(({ label, value, count, activeColor }) => {
           const isActive = statusFilter === value;
           return (
@@ -120,7 +120,7 @@ export function IncidentsPage() {
             </button>
           );
         })}
-      </div>
+      </fieldset>
 
       <Panel eyebrow="Active and historical">
         {isLoading ? (

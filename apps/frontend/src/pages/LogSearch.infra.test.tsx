@@ -19,7 +19,7 @@ function LogRowBadges({ attrs }: { attrs: Record<string, unknown> }) {
   const links = infraLinks(attrs);
   if (!links.length) return null;
   return (
-    <span aria-label="infra-badges">
+    <span role="img" aria-label="infra-badges">
       {links.map((l) => (
         <a key={l.href} href={l.href} style={{ marginLeft: 4, fontSize: 11 }}>
           {l.label}

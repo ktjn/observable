@@ -476,7 +476,7 @@ export function TraceExplorer({
             />
           )}
 
-          <div
+          <section
             className="grid gap-3"
             style={{ gridTemplateColumns: "repeat(4, minmax(100px, 1fr))" }}
             aria-label="Trace summary"
@@ -511,7 +511,7 @@ export function TraceExplorer({
                     : "good"
               }
             />
-          </div>
+          </section>
           {isCapped && (
             <p className="text-xs text-[var(--muted)]">
               OK, Errors, and Error Rate are computed over only the {traces.length} matching traces within

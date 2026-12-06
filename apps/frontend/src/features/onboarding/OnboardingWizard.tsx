@@ -404,7 +404,7 @@ export function OnboardingWizard() {
       )}
 
       {/* Progress bar */}
-      <div className="mb-6 flex gap-2" aria-label="Wizard progress">
+      <section className="mb-6 flex gap-2" aria-label="Wizard progress">
         {STEP_ORDER.map((s, i) => (
           <div key={s} className="flex items-center gap-2">
             <div
@@ -427,7 +427,7 @@ export function OnboardingWizard() {
             )}
           </div>
         ))}
-      </div>
+      </section>
 
       <Panel eyebrow={`Step ${currentIndex + 1} of ${STEP_ORDER.length}`} title={STEP_LABELS[step]}>
         {step === "language" && <StepLanguage onSelect={handleLanguageSelected} />}

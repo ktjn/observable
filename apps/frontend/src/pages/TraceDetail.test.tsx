@@ -241,7 +241,7 @@ test("renders service color legend with unique service names", () => {
     service_name: "payment",
   };
   render(<TraceDetail traceId="abc" spans={[baseSpan, paymentSpan]} />, { wrapper });
-  const legend = screen.getByRole("generic", { name: "Service color legend" });
+  const legend = screen.getByRole("region", { name: "Service color legend" });
   expect(legend).toBeInTheDocument();
   expect(legend).toHaveTextContent("checkout");
   expect(legend).toHaveTextContent("payment");
@@ -250,7 +250,7 @@ test("renders service color legend with unique service names", () => {
 test("service color legend deduplicates services", () => {
   const span2 = { ...baseSpan, span_id: "222" };
   render(<TraceDetail traceId="abc" spans={[baseSpan, span2]} />, { wrapper });
-  const legend = screen.getByRole("generic", { name: "Service color legend" });
+  const legend = screen.getByRole("region", { name: "Service color legend" });
   expect(legend.querySelectorAll("span[aria-hidden]")).toHaveLength(1);
 });
 

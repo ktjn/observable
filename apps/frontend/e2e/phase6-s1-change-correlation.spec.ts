@@ -133,7 +133,7 @@ test.describe("Phase 6 S1: Change and release correlation (OBS-11-01)", () => {
 
     // Markers render on both performance graphs; assert against the response
     // time one rather than matching each marker twice.
-    const responseTimeGraph = page.getByRole("group", { name: "Service response time graph" });
+    const responseTimeGraph = page.getByRole("region", { name: "Service response time graph" });
 
     // Recent release deployment marker is visible on the performance graph
     await expect(responseTimeGraph.locator('[aria-label="Deployment v1.4.2 — deployed"]')).toBeVisible();

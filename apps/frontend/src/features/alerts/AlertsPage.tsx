@@ -251,12 +251,12 @@ export function AlertsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4" aria-label="Alert summary">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-4" aria-label="Alert summary">
         <MetricCard label="Total Rules" value={rules.length} tone="info" />
         <MetricCard label="Firing" value={firingCount} tone={firingCount > 0 ? "bad" : "good"} />
         <MetricCard label="Silenced" value={silencedCount} tone={silencedCount > 0 ? "warn" : "info"} />
         <MetricCard label="SLOs" value={slos.length} tone={sloBreachCount > 0 ? "bad" : "info"} />
-      </div>
+      </section>
 
       <Tabs.Root defaultValue="rules">
         <Tabs.List>
@@ -267,7 +267,10 @@ export function AlertsPage() {
 
         <Tabs.Panel value="rules" className="space-y-4 pt-4">
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1" role="group" aria-label="Filter alert rules">
+            <fieldset
+              className="m-0 min-w-0 border-0 p-0 flex items-center gap-1"
+              aria-label="Filter alert rules"
+            >
               {(["all", "firing", "silenced", "suppressed"] as const).map((f) => {
                 const count =
                   f === "all"
@@ -304,7 +307,7 @@ export function AlertsPage() {
                   </button>
                 );
               })}
-            </div>
+            </fieldset>
             <Toolbar aria-label="Alert actions" className="ml-auto">
               <Button onClick={() => setIsCreating((v) => !v)}>{isCreating ? "Cancel" : "New Rule"}</Button>
             </Toolbar>
@@ -506,7 +509,10 @@ export function AlertsPage() {
                   </>
                 )}
 
-                <div className="space-y-1" role="group" aria-labelledby="notification-channels-label">
+                <fieldset
+                  className="m-0 min-w-0 border-0 p-0 space-y-1"
+                  aria-labelledby="notification-channels-label"
+                >
                   <span
                     id="notification-channels-label"
                     className="text-xs font-bold uppercase text-[var(--muted)]"
@@ -534,7 +540,7 @@ export function AlertsPage() {
                       <div className="text-xs italic text-[var(--muted)]">No channels configured.</div>
                     )}
                   </div>
-                </div>
+                </fieldset>
 
                 <label className="flex items-center gap-2 text-xs">
                   <input
@@ -632,11 +638,11 @@ export function AlertsPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="slos" className="space-y-4 pt-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="SLO summary">
+          <section className="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-label="SLO summary">
             <MetricCard label="Availability SLOs" value={slos.length} tone="info" />
             <MetricCard label="Burning" value={sloBreachCount} tone={sloBreachCount > 0 ? "bad" : "good"} />
             <MetricCard label="Within Budget" value={slos.length - sloBreachCount} tone="good" />
-          </div>
+          </section>
 
           <Toolbar aria-label="SLO actions" className="justify-end">
             <Button variant="secondary" onClick={() => setIsCreatingSlo((v) => !v)}>

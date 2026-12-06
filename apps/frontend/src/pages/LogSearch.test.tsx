@@ -246,7 +246,7 @@ test("queries logs via NLQ execute on load", async () => {
 test("renders histogram and primary canonical log columns", async () => {
   renderLogSearch();
 
-  expect(await screen.findByRole("group", { name: "Log volume histogram" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "Log volume histogram" })).toBeInTheDocument();
 
   const table = screen.getByRole("table", { name: "Log results" });
   expect(within(table).getByRole("columnheader", { name: "time" })).toBeInTheDocument();
@@ -362,9 +362,9 @@ test("histogram drag selection calls setCustomRange with selected bucket range",
   });
 
   renderLogSearch();
-  await screen.findByRole("group", { name: "Log volume histogram" });
+  await screen.findByRole("region", { name: "Log volume histogram" });
 
-  const histogram = screen.getByRole("group", { name: "Log volume histogram" });
+  const histogram = screen.getByRole("region", { name: "Log volume histogram" });
   const grid = histogram.querySelector("svg") as SVGSVGElement;
 
   // Drag across the first 6 buckets (left half)
@@ -382,7 +382,7 @@ test("histogram drag selection calls setCustomRange with selected bucket range",
 test("date range controls are managed globally, not per-page", async () => {
   renderLogSearch();
 
-  await screen.findByRole("group", { name: "Log volume histogram" });
+  await screen.findByRole("region", { name: "Log volume histogram" });
 
   // The per-page time range dropdown and reset button no longer exist;
   // date range is managed by the global AppShell picker.
@@ -487,9 +487,9 @@ test("histogram resets to a zero-filled range when the API returns no buckets", 
   vi.mocked(fetchLogHistogram).mockResolvedValueOnce({ buckets: [] });
 
   renderLogSearch();
-  await screen.findByRole("group", { name: "Log volume histogram" });
+  await screen.findByRole("region", { name: "Log volume histogram" });
 
-  const histogram = screen.getByRole("group", { name: "Log volume histogram" });
+  const histogram = screen.getByRole("region", { name: "Log volume histogram" });
   // Each of the 30 zero-filled fallback buckets renders a background bar rect,
   // even with zero counts — an empty `buckets: []` response must not leave the
   // histogram with no bars at all (i.e. it must reset, not go blank/broken).
@@ -506,9 +506,9 @@ test("histogram renders visible bars when API returns non-zero severity counts",
   });
 
   renderLogSearch();
-  await screen.findByRole("group", { name: "Log volume histogram" });
+  await screen.findByRole("region", { name: "Log volume histogram" });
 
-  const histogram = screen.getByRole("group", { name: "Log volume histogram" });
+  const histogram = screen.getByRole("region", { name: "Log volume histogram" });
   // bars have title="<timestamp> <LEVEL>: <count>" — only rendered for count > 0
   const infoBar = histogram.querySelector("[title*='INFO: 5']");
   const errorBar = histogram.querySelector("[title*='ERROR: 2']");

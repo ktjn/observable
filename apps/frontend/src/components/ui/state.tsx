@@ -110,7 +110,7 @@ export function FreshnessNote({
     updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString()}` : "Not updated yet",
   ];
   return (
-    <p aria-label="View freshness" className="m-0 text-xs text-[var(--muted)]">
+    <p role="note" aria-label="View freshness" className="m-0 text-xs text-[var(--muted)]">
       {parts.join(" · ")}
       {" · "}
       {hasStream ? (

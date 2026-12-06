@@ -253,7 +253,6 @@ export function TimeSeriesGraph({
   return (
     <section
       ref={wrapperRef}
-      role="group"
       aria-label={ariaLabel}
       className="border border-[var(--border)] bg-[var(--surface)] p-3"
     >

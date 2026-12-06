@@ -159,7 +159,7 @@ test("renders the trace explorer shell and named results table", async () => {
 test("renders a visible trace histogram from search results when histogram buckets are empty", async () => {
   renderTraceSearch();
 
-  const histogram = await screen.findByRole("group", { name: "Trace volume histogram" });
+  const histogram = await screen.findByRole("region", { name: "Trace volume histogram" });
   const traceBar = histogram.querySelector("[title*='Traces: 1']");
 
   expect(traceBar).toBeInTheDocument();
@@ -301,7 +301,7 @@ test("keeps a visible trace histogram when the histogram query fails", async () 
 
   renderTraceSearch();
 
-  const histogram = await screen.findByRole("group", { name: "Trace volume histogram" });
+  const histogram = await screen.findByRole("region", { name: "Trace volume histogram" });
   const traceBar = histogram.querySelector("[title*='Traces: 1']");
 
   expect(traceBar).toBeInTheDocument();

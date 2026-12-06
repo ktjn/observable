@@ -259,8 +259,7 @@ export function ServiceOverview() {
           />
           <ConfidenceNotice confidence={data.confidence} />
           {hiddenCriticalAccountable.length > 0 && (
-            <div
-              role="region"
+            <section
               aria-label="Critical issues for accountable services"
               data-testid="overview-accountable-critical-issues"
               className="rounded border border-[var(--bad)] bg-[var(--bad-bg)] p-3 text-sm"
@@ -278,7 +277,7 @@ export function ServiceOverview() {
                   </li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
           {visible.length === 0 ? (
             <EmptyState

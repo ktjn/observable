@@ -212,9 +212,8 @@ export function BillingReportPage() {
           </Panel>
 
           <Panel title="Usage summary" eyebrow={`Tenant: ${tenantName}`}>
-            <div
+            <section
               className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
-              role="group"
               aria-label="Usage summary"
             >
               <MetricCard
@@ -237,16 +236,12 @@ export function BillingReportPage() {
                 value={telemetry.metric_series_created}
                 tone={countTone(telemetry.metric_series_created)}
               />
-            </div>
+            </section>
           </Panel>
 
           <div className="grid gap-4 xl:grid-cols-2">
             <Panel title="Telemetry volume" eyebrow="Hot-path data" className="h-full">
-              <div
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-                role="group"
-                aria-label="Telemetry volume"
-              >
+              <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Telemetry volume">
                 <MetricCard label="Spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
                 <MetricCard label="Logs" value={telemetry.logs} tone={countTone(telemetry.logs)} />
                 <MetricCard
@@ -259,15 +254,11 @@ export function BillingReportPage() {
                   value={telemetry.metric_series_created}
                   tone={countTone(telemetry.metric_series_created)}
                 />
-              </div>
+              </section>
             </Panel>
 
             <Panel title="Control-plane activity" eyebrow="Tenant work" className="h-full">
-              <div
-                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-                role="group"
-                aria-label="Control-plane activity"
-              >
+              <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Control-plane activity">
                 <MetricCard
                   label="Query reads"
                   value={control.query_reads}
@@ -293,7 +284,7 @@ export function BillingReportPage() {
                   value={control.credential_denies}
                   tone={control.credential_denies > 0 ? "warn" : "good"}
                 />
-              </div>
+              </section>
             </Panel>
           </div>
 

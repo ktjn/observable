@@ -224,8 +224,7 @@ export function ScopeBar() {
   const previousStep = trail.length > 1 ? trail[trail.length - 2] : null;
 
   return (
-    <div
-      role="region"
+    <section
       aria-label="Active scope"
       data-testid="global-scope-bar"
       className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-1)] px-4 py-1.5 text-xs text-[var(--muted)]"
@@ -285,6 +284,6 @@ export function ScopeBar() {
           </ol>
         </nav>
       )}
-    </div>
+    </section>
   );
 }

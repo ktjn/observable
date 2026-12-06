@@ -201,9 +201,7 @@ export function AppShell() {
     <div className="app-shell">
       <aside className="sidebar" aria-label="Application sidebar">
         <div className="brand-lockup">
-          <div className="brand-mark" aria-label="Observable">
-            OBSERVABLE
-          </div>
+          <div className="brand-mark">OBSERVABLE</div>
         </div>
 
         <TreeNav items={navTree} />
@@ -254,7 +252,7 @@ export function AppShell() {
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-title">Platform — {tenantName}</div>
-          <div className="topbar-controls" aria-label="Global context">
+          <fieldset className="m-0 min-w-0 border-0 p-0 topbar-controls" aria-label="Global context">
             <GlobalDateRangePicker />
             <select
               aria-label="Time display format"
@@ -310,7 +308,7 @@ export function AppShell() {
               </Button>
             )}
             <UserMenu />
-          </div>
+          </fieldset>
         </header>
 
         <ConfirmDialog

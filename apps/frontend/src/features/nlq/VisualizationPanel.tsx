@@ -112,7 +112,7 @@ function HistogramTable({ frame }: Props) {
                 <div
                   className="h-3 rounded-sm bg-[var(--brand)]"
                   style={{ width: `${barWidth}%`, minWidth: count > 0 ? "2px" : "0" }}
-                  aria-label={`${barWidth}% of max`}
+                  aria-hidden="true"
                 />
               </td>
             </tr>

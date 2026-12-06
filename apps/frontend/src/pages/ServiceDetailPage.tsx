@@ -383,7 +383,7 @@ function ServiceDetailView({
         </div>
       </Panel>
 
-      <div
+      <section
         className="grid grid-cols-[repeat(4,minmax(140px,1fr))] gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
         aria-label="Service performance summary"
       >
@@ -413,7 +413,7 @@ function ServiceDetailView({
           value={String(service.active_alert_count)}
           tone={service.active_alert_count > 0 ? "warn" : "good"}
         />
-      </div>
+      </section>
 
       <ResponseTimeGraphSection serviceName={service.service_name} fromMs={fromMs} toMs={toMs} />
 

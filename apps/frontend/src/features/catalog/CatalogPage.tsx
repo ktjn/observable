@@ -120,33 +120,35 @@ function ServiceList() {
 
   return (
     <div className="grid gap-3">
-      <form role="search" onSubmit={search} className="grid max-w-2xl gap-2">
-        <label htmlFor="catalog-search" className="font-semibold">
-          Search services
-        </label>
-        <div className="flex gap-2">
-          <Input
-            id="catalog-search"
-            type="search"
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder="Business name, operational name, domain, or owner"
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? "catalog-search-hint" : undefined}
-          />
-          <Button type="submit">Search</Button>
-          {q && (
-            <Button variant="secondary" onClick={() => void navigate({ to: "/catalog", search: {} })}>
-              Clear
-            </Button>
+      <search>
+        <form onSubmit={search} className="grid max-w-2xl gap-2">
+          <label htmlFor="catalog-search" className="font-semibold">
+            Search services
+          </label>
+          <div className="flex gap-2">
+            <Input
+              id="catalog-search"
+              type="search"
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              placeholder="Business name, operational name, domain, or owner"
+              aria-invalid={invalid || undefined}
+              aria-describedby={invalid ? "catalog-search-hint" : undefined}
+            />
+            <Button type="submit">Search</Button>
+            {q && (
+              <Button variant="secondary" onClick={() => void navigate({ to: "/catalog", search: {} })}>
+                Clear
+              </Button>
+            )}
+          </div>
+          {invalid && (
+            <p id="catalog-search-hint" role="alert" className="text-sm text-[var(--bad)]">
+              Use at least two characters and keep the search term short.
+            </p>
           )}
-        </div>
-        {invalid && (
-          <p id="catalog-search-hint" role="alert" className="text-sm text-[var(--bad)]">
-            Use at least two characters and keep the search term short.
-          </p>
-        )}
-      </form>
+        </form>
+      </search>
       <CatalogResult query={services} label="services">
         {({ items, total }) => (
           <>

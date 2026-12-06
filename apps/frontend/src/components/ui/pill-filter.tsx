@@ -29,7 +29,7 @@ export function PillFilter({
   ariaLabel,
 }: PillFilterProps) {
   return (
-    <div className={cn("flex items-center gap-1 flex-wrap", className)} aria-label={ariaLabel}>
+    <fieldset className={cn("flex items-center gap-1 flex-wrap", className)} aria-label={ariaLabel}>
       {pills.map((pill) => {
         const isActive = activeKey === pill.key;
         const activeColor = pill.activeColor ?? "var(--brand)";
@@ -48,12 +48,12 @@ export function PillFilter({
                 : "border-[var(--border)] text-[var(--muted)] hover:border-[var(--brand)] hover:text-[var(--text)]",
             )}
           >
-            {pill.icon && <span className="opacity-70">{pill.icon}</span>}
+            {pill.icon && <span className="m-0 min-w-0 border-0 p-0 opacity-70">{pill.icon}</span>}
             <span className={cn(pill.icon && "capitalize")}>{pill.label}</span>
             <span aria-hidden="true">({pill.count})</span>
           </button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

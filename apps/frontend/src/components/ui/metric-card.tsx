@@ -71,7 +71,7 @@ function DeltaBadge({
   const color = delta > 0 ? positiveColor : negativeColor;
 
   return (
-    <span className="mt-1 flex items-baseline gap-1" aria-label={label}>
+    <span className="mt-1 flex items-baseline gap-1" role="img" aria-label={label}>
       <span className="text-xs font-semibold" style={{ color }}>
         {sign}
         {pct}%

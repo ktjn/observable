@@ -94,7 +94,10 @@ export function ExplorerControlsBar({
   return (
     <div className="space-y-2" data-testid="explorer-controls-bar">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <div className="flex items-center gap-1" role="group" aria-label="Visual exploration modes">
+        <fieldset
+          className="m-0 min-w-0 border-0 p-0 flex items-center gap-1"
+          aria-label="Visual exploration modes"
+        >
           {VISUAL_MODES.map((m) => (
             <Button
               key={m.id}
@@ -105,7 +108,7 @@ export function ExplorerControlsBar({
               {m.label}
             </Button>
           ))}
-        </div>
+        </fieldset>
 
         <select
           aria-label="Group results by"

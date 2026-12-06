@@ -131,7 +131,6 @@ export function Histogram<T extends string>({
   return (
     <section
       ref={sectionRef}
-      role="group"
       aria-label={ariaLabel}
       className="relative border border-[var(--border)] bg-[var(--surface)] p-3"
     >

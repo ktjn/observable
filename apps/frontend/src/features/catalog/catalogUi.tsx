@@ -200,7 +200,7 @@ export function EnvironmentClassPicker({
   onChange: (value: EnvironmentClass) => void;
 }) {
   return (
-    <div role="group" aria-label="Environment class" className="flex flex-wrap gap-2">
+    <fieldset aria-label="Environment class" className="m-0 min-w-0 border-0 p-0 flex flex-wrap gap-2">
       {environmentClasses.map((environmentClass) => (
         <Button
           key={environmentClass}
@@ -211,6 +211,6 @@ export function EnvironmentClassPicker({
           {classLabels[environmentClass]}
         </Button>
       ))}
-    </div>
+    </fieldset>
   );
 }

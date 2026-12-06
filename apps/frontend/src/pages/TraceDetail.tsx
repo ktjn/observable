@@ -320,7 +320,7 @@ export function TraceDetail({ traceId, spans, events }: Props) {
         <MetricCard label="Errors" value={errorCount} tone={errorCount > 0 ? "bad" : "good"} />
       </div>
 
-      <div className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Service color legend">
+      <section className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Service color legend">
         {uniqueServices.map((name) => (
           <span key={name} className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
             <span
@@ -331,10 +331,10 @@ export function TraceDetail({ traceId, spans, events }: Props) {
             {name}
           </span>
         ))}
-      </div>
+      </section>
 
       {infraPills.length > 0 && (
-        <div aria-label="Infrastructure" className="flex flex-wrap gap-2">
+        <section aria-label="Infrastructure" className="flex flex-wrap gap-2">
           {infraPills.map((link) => (
             <a
               key={link.href}
@@ -344,7 +344,7 @@ export function TraceDetail({ traceId, spans, events }: Props) {
               {link.label}
             </a>
           ))}
-        </div>
+        </section>
       )}
 
       <Panel eyebrow="Waterfall" title="Spans">
@@ -360,6 +360,7 @@ export function TraceDetail({ traceId, spans, events }: Props) {
                 span.status_code === "ERROR" ? "var(--bad)" : serviceColor(span.service_name, uniqueServices);
               const isErrorSpan = span.status_code === "ERROR";
               return (
+                // biome-ignore lint/a11y/useSemanticElements: the waterfall row contains flow content (nested divs for the span bars) and a <button> may only contain phrasing content
                 <div
                   key={span.span_id}
                   role="button"

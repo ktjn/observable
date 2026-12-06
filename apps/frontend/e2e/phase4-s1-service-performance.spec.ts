@@ -165,7 +165,7 @@ test.describe("Phase 4 S1: Service performance, demand gaps, and degraded vs una
     });
 
     await page.goto("/services/checkout?compare=prev");
-    const graph = page.getByRole("group", { name: "Service throughput graph" });
+    const graph = page.getByRole("region", { name: "Service throughput graph" });
     await expect(graph).toBeVisible();
     await expect(graph).toContainText("Req/s Baseline");
     await expect(page.getByTestId("service-histogram-disclosure")).toContainText(

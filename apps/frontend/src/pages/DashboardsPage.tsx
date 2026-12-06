@@ -168,7 +168,10 @@ export default function DashboardsPage() {
           description="Create your first dashboard by promoting a query from Logs, Traces, or Metrics."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Dashboard cards">
+        <section
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+          aria-label="Dashboard cards"
+        >
           {data?.items.map((dashboard) => (
             <DashboardCard
               key={dashboard.dashboard_id}
@@ -178,7 +181,7 @@ export default function DashboardsPage() {
               deletePending={deleteMutation.isPending}
             />
           ))}
-        </div>
+        </section>
       )}
 
       <ConfirmDialog

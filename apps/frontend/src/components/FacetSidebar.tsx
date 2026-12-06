@@ -94,23 +94,16 @@ export function FacetSidebar({
             <h2 className="facet-title">{field.replace("_", " ")}</h2>
             <div className="facet-list">
               {values.map((v) => (
-                <div
+                <button
                   key={v.value}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
                   aria-label={`${v.value} ${v.count}`}
                   onClick={() => onFacetClick(field, v.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onFacetClick(field, v.value);
-                    }
-                  }}
-                  className="facet-item"
+                  className="facet-item w-full border-0 text-left"
                 >
                   <span className="facet-value">{v.value}</span>
                   <span className="facet-count">{v.count}</span>
-                </div>
+                </button>
               ))}
             </div>
           </div>

@@ -382,7 +382,7 @@ export function LogExplorer({
       }
       renderTable={(selectedId, onSelect) => (
         <div className="flex flex-col flex-1 min-h-0 gap-2 overflow-y-auto">
-          <div
+          <section
             className="grid gap-3"
             style={{ gridTemplateColumns: "repeat(4, minmax(100px, 1fr))" }}
             aria-label="Log summary"
@@ -399,7 +399,7 @@ export function LogExplorer({
               tone={severityCounts.warn > 0 ? "warn" : "good"}
             />
             <MetricCard label="Info" value={String(severityCounts.info)} tone="info" />
-          </div>
+          </section>
 
           {/* Severity pills */}
           <div className="flex flex-wrap items-center gap-2">

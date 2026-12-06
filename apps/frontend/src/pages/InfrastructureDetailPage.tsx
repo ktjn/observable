@@ -66,7 +66,7 @@ export default function InfrastructureDetailPage() {
         </Link>
       </div>
 
-      <div
+      <section
         className="grid grid-cols-4 gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
         aria-label="Infrastructure summary"
       >
@@ -82,7 +82,7 @@ export default function InfrastructureDetailPage() {
           value={entity.related_services.length > 0 ? String(entity.related_services.length) : "Unavailable"}
           tone="info"
         />
-      </div>
+      </section>
 
       <div className="detail-grid">
         <Panel eyebrow="Relationship" title="Hierarchy">
@@ -106,7 +106,7 @@ export default function InfrastructureDetailPage() {
 
         <Panel eyebrow="Related" title="Services">
           {entity.related_services.length > 0 ? (
-            <div className="grid grid-cols-2 gap-2.5" aria-label="Related services">
+            <section className="grid grid-cols-2 gap-2.5" aria-label="Related services">
               {entity.related_services.map((service) => (
                 <Link
                   key={service}
@@ -117,7 +117,7 @@ export default function InfrastructureDetailPage() {
                   {service}
                 </Link>
               ))}
-            </div>
+            </section>
           ) : (
             <EmptyState title="Unavailable" />
           )}
@@ -165,7 +165,7 @@ export default function InfrastructureDetailPage() {
         </Panel>
 
         <Panel eyebrow="Actions" title="Entry points">
-          <div className="grid grid-cols-2 gap-2.5" aria-label="Infrastructure action links">
+          <section className="grid grid-cols-2 gap-2.5" aria-label="Infrastructure action links">
             <a
               href={links.logs}
               className="min-h-[54px] border border-[var(--border)] grid place-items-center text-[var(--text)] no-underline font-bold hover:border-[var(--brand)] hover:text-[var(--brand-strong)]"
@@ -184,7 +184,7 @@ export default function InfrastructureDetailPage() {
             >
               Metrics
             </a>
-          </div>
+          </section>
         </Panel>
       </div>
     </section>

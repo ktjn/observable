@@ -224,7 +224,7 @@ export function ServiceMetricsWorkspace({
         </div>
       )}
       {metrics.length > 0 && (
-        <div
+        <section
           className="shrink-0 grid grid-cols-[repeat(4,minmax(140px,1fr))] gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
           aria-label="Service metrics summary"
         >
@@ -248,7 +248,7 @@ export function ServiceMetricsWorkspace({
             value={`${environments.length} ${plural(environments.length, "env")}`}
             tone="info"
           />
-        </div>
+        </section>
       )}
 
       <div className="flex-1 min-h-0">
