@@ -9,10 +9,12 @@
     "build:playground": "tsc && vite build --mode playground",
     "preview:playground": "vite preview --mode playground",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src",
+    "lint": "biome check .",
     "test": "vitest",
     "test:a11y": "playwright test",
-    "test:visual": "playwright test e2e/visual.spec.ts e2e/navigation.spec.ts --reporter=list"
+    "test:visual": "playwright test e2e/visual.spec.ts e2e/navigation.spec.ts --reporter=list",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write ."
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
@@ -36,7 +38,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.11.2",
-    "@eslint/js": "^10.0.1",
+    "@biomejs/biome": "^2.6.10",
     "@playwright/test": "^1.59.1",
     "@tailwindcss/vite": "^4.1.14",
     "@testing-library/jest-dom": "^8.0.0",
@@ -44,11 +46,8 @@
     "@types/d3": "^7.4.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@typescript-eslint/eslint-plugin": "^8.0.0",
-    "@typescript-eslint/parser": "^8.0.0",
     "@vitejs/plugin-react": "^6.0.1",
     "@vitest/ui": "^5.0.0",
-    "eslint": "^10.2.1",
     "jsdom": "^31.0.1",
     "tailwindcss": "^4.1.14",
     "typescript": "^7.0.0",
