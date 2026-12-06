@@ -132,7 +132,9 @@
     --radius-md: var(--ds-radius-surface);
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
+}
 
+@layer ds.tokens.brand {
   [data-color-scheme="light"] {
     color-scheme: light;
   }
@@ -155,6 +157,27 @@
     --ds-color-action-primary-hover: #3730a3;
     --ds-color-action-primary-active: #312e81;
     --ds-color-action-primary-foreground: #ffffff;
+    --ds-color-status-info-background: #eef2ff;
+    --ds-color-status-info-foreground: #3730a3;
+    --ds-color-status-info-border: #a5b4fc;
+    --ds-color-status-success-background: #ecfdf5;
+    --ds-color-status-success-foreground: #065f46;
+    --ds-color-status-success-border: #6ee7b7;
+    --ds-color-status-warning-background: #fffbeb;
+    --ds-color-status-warning-foreground: #92400e;
+    --ds-color-status-warning-border: #fcd34d;
+    --ds-color-status-danger-background: #fef2f2;
+    --ds-color-status-danger-foreground: #991b1b;
+    --ds-color-status-danger-border: #fca5a5;
+    --ds-color-data-series-1: #4f46e5;
+    --ds-color-data-series-2: #ea580c;
+    --ds-color-data-series-3: #0891b2;
+    --ds-color-data-series-4: #ca8a04;
+    --ds-color-data-series-5: #db2777;
+    --ds-color-data-series-6: #16a34a;
+    --ds-color-data-series-7: #7c3aed;
+    --ds-color-data-series-8: #dc2626;
+    --ds-color-data-series-other: #64748b;
   }
 
   [data-palette="slate-indigo"][data-color-scheme="dark"] {
@@ -171,6 +194,27 @@
     --ds-color-action-primary-hover: #a5b4fc;
     --ds-color-action-primary-active: #6366f1;
     --ds-color-action-primary-foreground: #0b0e14;
+    --ds-color-status-info-background: #1e1b4b;
+    --ds-color-status-info-foreground: #c7d2fe;
+    --ds-color-status-info-border: #4338ca;
+    --ds-color-status-success-background: #064e3b;
+    --ds-color-status-success-foreground: #a7f3d0;
+    --ds-color-status-success-border: #059669;
+    --ds-color-status-warning-background: #451a03;
+    --ds-color-status-warning-foreground: #fde68a;
+    --ds-color-status-warning-border: #b45309;
+    --ds-color-status-danger-background: #450a0a;
+    --ds-color-status-danger-foreground: #fecaca;
+    --ds-color-status-danger-border: #b91c1c;
+    --ds-color-data-series-1: #818cf8;
+    --ds-color-data-series-2: #fb923c;
+    --ds-color-data-series-3: #22d3ee;
+    --ds-color-data-series-4: #facc15;
+    --ds-color-data-series-5: #f472b6;
+    --ds-color-data-series-6: #34d399;
+    --ds-color-data-series-7: #a78bfa;
+    --ds-color-data-series-8: #f87171;
+    --ds-color-data-series-other: #94a3b8;
   }
 
   [data-palette="obsidian-blue"][data-color-scheme="light"] {
@@ -187,6 +231,27 @@
     --ds-color-action-primary-hover: #184ea3;
     --ds-color-action-primary-active: #143f85;
     --ds-color-action-primary-foreground: #ffffff;
+    --ds-color-status-info-background: #eff6ff;
+    --ds-color-status-info-foreground: #1e40af;
+    --ds-color-status-info-border: #93c5fd;
+    --ds-color-status-success-background: #f0fdf4;
+    --ds-color-status-success-foreground: #166534;
+    --ds-color-status-success-border: #86efac;
+    --ds-color-status-warning-background: #fff7ed;
+    --ds-color-status-warning-foreground: #9a3412;
+    --ds-color-status-warning-border: #fdba74;
+    --ds-color-status-danger-background: #fef2f2;
+    --ds-color-status-danger-foreground: #991b1b;
+    --ds-color-status-danger-border: #fca5a5;
+    --ds-color-data-series-1: #1f60c4;
+    --ds-color-data-series-2: #d97706;
+    --ds-color-data-series-3: #15803d;
+    --ds-color-data-series-4: #0e7490;
+    --ds-color-data-series-5: #9333ea;
+    --ds-color-data-series-6: #c2410c;
+    --ds-color-data-series-7: #be185d;
+    --ds-color-data-series-8: #b91c1c;
+    --ds-color-data-series-other: #6b7280;
   }
 
   [data-palette="obsidian-blue"][data-color-scheme="dark"] {
@@ -203,6 +268,27 @@
     --ds-color-action-primary-hover: #8eb5ff;
     --ds-color-action-primary-active: #5794f2;
     --ds-color-action-primary-foreground: #111217;
+    --ds-color-status-info-background: #132238;
+    --ds-color-status-info-foreground: #bfdbfe;
+    --ds-color-status-info-border: #1d4ed8;
+    --ds-color-status-success-background: #132a1c;
+    --ds-color-status-success-foreground: #bbf7d0;
+    --ds-color-status-success-border: #15803d;
+    --ds-color-status-warning-background: #331d0a;
+    --ds-color-status-warning-foreground: #fed7aa;
+    --ds-color-status-warning-border: #c2410c;
+    --ds-color-status-danger-background: #351418;
+    --ds-color-status-danger-foreground: #fecdd3;
+    --ds-color-status-danger-border: #be123c;
+    --ds-color-data-series-1: #5794f2;
+    --ds-color-data-series-2: #ff9830;
+    --ds-color-data-series-3: #73bf69;
+    --ds-color-data-series-4: #56c3d0;
+    --ds-color-data-series-5: #b877d9;
+    --ds-color-data-series-6: #fade2a;
+    --ds-color-data-series-7: #ff6b9e;
+    --ds-color-data-series-8: #f2495c;
+    --ds-color-data-series-other: #9ca3af;
   }
 
   [data-palette="charcoal-primer"][data-color-scheme="light"] {
@@ -219,6 +305,27 @@
     --ds-color-action-primary-hover: #0757b8;
     --ds-color-action-primary-active: #054899;
     --ds-color-action-primary-foreground: #ffffff;
+    --ds-color-status-info-background: #ddf4ff;
+    --ds-color-status-info-foreground: #0550ae;
+    --ds-color-status-info-border: #54aeff;
+    --ds-color-status-success-background: #dafbe1;
+    --ds-color-status-success-foreground: #116329;
+    --ds-color-status-success-border: #4ac26b;
+    --ds-color-status-warning-background: #fff8c5;
+    --ds-color-status-warning-foreground: #6e4900;
+    --ds-color-status-warning-border: #d4a72c;
+    --ds-color-status-danger-background: #ffebe9;
+    --ds-color-status-danger-foreground: #a40e26;
+    --ds-color-status-danger-border: #ff8182;
+    --ds-color-data-series-1: #0969da;
+    --ds-color-data-series-2: #bc4c00;
+    --ds-color-data-series-3: #1a7f37;
+    --ds-color-data-series-4: #8250df;
+    --ds-color-data-series-5: #bf3989;
+    --ds-color-data-series-6: #0e7c86;
+    --ds-color-data-series-7: #9a6700;
+    --ds-color-data-series-8: #cf222e;
+    --ds-color-data-series-other: #6e7781;
   }
 
   [data-palette="charcoal-primer"][data-color-scheme="dark"] {
@@ -235,6 +342,27 @@
     --ds-color-action-primary-hover: #79b8ff;
     --ds-color-action-primary-active: #388bfd;
     --ds-color-action-primary-foreground: #0d1117;
+    --ds-color-status-info-background: #0d263d;
+    --ds-color-status-info-foreground: #a5d6ff;
+    --ds-color-status-info-border: #1f6feb;
+    --ds-color-status-success-background: #0f291a;
+    --ds-color-status-success-foreground: #7ee787;
+    --ds-color-status-success-border: #238636;
+    --ds-color-status-warning-background: #2e2107;
+    --ds-color-status-warning-foreground: #f2cc60;
+    --ds-color-status-warning-border: #9e6a03;
+    --ds-color-status-danger-background: #381416;
+    --ds-color-status-danger-foreground: #ffa198;
+    --ds-color-status-danger-border: #da3633;
+    --ds-color-data-series-1: #58a6ff;
+    --ds-color-data-series-2: #ffa657;
+    --ds-color-data-series-3: #3fb950;
+    --ds-color-data-series-4: #bc8cff;
+    --ds-color-data-series-5: #f778ba;
+    --ds-color-data-series-6: #39c5cf;
+    --ds-color-data-series-7: #d29922;
+    --ds-color-data-series-8: #ff7b72;
+    --ds-color-data-series-other: #8b949e;
   }
 }
 
