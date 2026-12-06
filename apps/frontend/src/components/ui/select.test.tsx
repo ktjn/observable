@@ -6,7 +6,7 @@ test("renders options and updates value", () => {
     <Select aria-label="Environment" defaultValue="dev">
       <SelectOption value="dev">dev</SelectOption>
       <SelectOption value="prod">prod</SelectOption>
-    </Select>
+    </Select>,
   );
 
   const select = screen.getByRole("combobox", { name: "Environment" });

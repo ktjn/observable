@@ -1,6 +1,11 @@
 import {
-  catalogPageSize, type CatalogRuntime, type CatalogServiceRecord, type CatalogProviderRecord,
-  type EnvironmentClass, type PlatformConfidence, type ServiceReview,
+  catalogPageSize,
+  type CatalogRuntime,
+  type CatalogServiceRecord,
+  type CatalogProviderRecord,
+  type EnvironmentClass,
+  type PlatformConfidence,
+  type ServiceReview,
 } from "./catalogContract";
 
 const SERVICES: CatalogServiceRecord[] = [
@@ -15,10 +20,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#storefront-on-call",
     aliases: [{ alias: "storefront", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "storefront", team_name: "Storefront", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "web-platform", team_name: "Web Platform", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "storefront",
+        team_name: "Storefront",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "web-platform",
+        team_name: "Web Platform",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "storefront-browse", statement: "Shoppers can browse and load pages quickly.", expectation: "P95 page render stays under 300ms.", approved: true }],
+    outcomes: [
+      {
+        id: "storefront-browse",
+        statement: "Shoppers can browse and load pages quickly.",
+        expectation: "P95 page render stays under 300ms.",
+        approved: true,
+      },
+    ],
     exceptions: [],
   },
   {
@@ -32,10 +56,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#edge-on-call",
     aliases: [{ alias: "edge-gateway", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "platform-edge", team_name: "Platform Edge", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "edge-ops", team_name: "Edge Operations", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "platform-edge",
+        team_name: "Platform Edge",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "edge-ops",
+        team_name: "Edge Operations",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "edge-routing", statement: "API traffic is authenticated and routed reliably.", expectation: "99.95% availability across edge routes.", approved: true }],
+    outcomes: [
+      {
+        id: "edge-routing",
+        statement: "API traffic is authenticated and routed reliably.",
+        expectation: "99.95% availability across edge routes.",
+        approved: true,
+      },
+    ],
     exceptions: [],
   },
   {
@@ -49,10 +92,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#checkout-on-call",
     aliases: [{ alias: "orders", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "commerce", team_name: "Commerce", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "checkout", team_name: "Checkout Operations", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "commerce",
+        team_name: "Commerce",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "checkout",
+        team_name: "Checkout Operations",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "orders", statement: "Customers can place orders.", expectation: "Orders are confirmed after payment.", approved: true }],
+    outcomes: [
+      {
+        id: "orders",
+        statement: "Customers can place orders.",
+        expectation: "Orders are confirmed after payment.",
+        approved: true,
+      },
+    ],
     exceptions: [],
   },
   {
@@ -66,10 +128,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#payments-on-call",
     aliases: [{ alias: "billing-payments", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "payments", team_name: "Payments", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "payments-sre", team_name: "Payments SRE", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "payments",
+        team_name: "Payments",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "payments-sre",
+        team_name: "Payments SRE",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "payment-auth", statement: "Valid payment methods authorize without false declines.", expectation: "Authorization success >= 99.5%.", approved: true }],
+    outcomes: [
+      {
+        id: "payment-auth",
+        statement: "Valid payment methods authorize without false declines.",
+        expectation: "Authorization success >= 99.5%.",
+        approved: true,
+      },
+    ],
     exceptions: [],
   },
   {
@@ -83,10 +164,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#fulfillment-on-call",
     aliases: [{ alias: "stock-service", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "fulfillment", team_name: "Fulfillment", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "inventory-ops", team_name: "Inventory Ops", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "fulfillment",
+        team_name: "Fulfillment",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "inventory-ops",
+        team_name: "Inventory Ops",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "stock-reservation", statement: "Available stock is reserved atomically.", expectation: "Reservation latency P95 < 150ms.", approved: false }],
+    outcomes: [
+      {
+        id: "stock-reservation",
+        statement: "Available stock is reserved atomically.",
+        expectation: "Reservation latency P95 < 150ms.",
+        approved: false,
+      },
+    ],
     exceptions: [],
   },
   {
@@ -100,10 +200,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#catalog-on-call",
     aliases: [{ alias: "products", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "commerce", team_name: "Commerce", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "catalog-eng", team_name: "Catalog Engineering", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "commerce",
+        team_name: "Commerce",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "catalog-eng",
+        team_name: "Catalog Engineering",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "catalog-reads", statement: "Product pages display accurate pricing and stock.", expectation: "99.9% read availability.", approved: true }],
+    outcomes: [
+      {
+        id: "catalog-reads",
+        statement: "Product pages display accurate pricing and stock.",
+        expectation: "99.9% read availability.",
+        approved: true,
+      },
+    ],
     exceptions: [],
   },
   {
@@ -117,10 +236,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#search-on-call",
     aliases: [{ alias: "discovery-search", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "storefront", team_name: "Storefront", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "search-relevance", team_name: "Search Relevance", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "storefront",
+        team_name: "Storefront",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "search-relevance",
+        team_name: "Search Relevance",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "search-results", statement: "Queries return ranked product matches.", expectation: "P95 search latency < 120ms.", approved: true }],
+    outcomes: [
+      {
+        id: "search-results",
+        statement: "Queries return ranked product matches.",
+        expectation: "P95 search latency < 120ms.",
+        approved: true,
+      },
+    ],
     exceptions: [],
   },
   {
@@ -134,10 +272,29 @@ const SERVICES: CatalogServiceRecord[] = [
     support_route: "#data-platform-on-call",
     aliases: [{ alias: "orders-pg", state: "active" }],
     owners: [
-      { role: "business_owner", principal_kind: "team", principal_id: "data-platform", team_name: "Data Platform", state: "active" },
-      { role: "operational_owner", principal_kind: "team", principal_id: "dba-oncall", team_name: "Database Reliability", state: "active" },
+      {
+        role: "business_owner",
+        principal_kind: "team",
+        principal_id: "data-platform",
+        team_name: "Data Platform",
+        state: "active",
+      },
+      {
+        role: "operational_owner",
+        principal_kind: "team",
+        principal_id: "dba-oncall",
+        team_name: "Database Reliability",
+        state: "active",
+      },
     ],
-    outcomes: [{ id: "db-durability", statement: "Order writes are durable and low-latency.", expectation: "99.99% primary availability.", approved: true }],
+    outcomes: [
+      {
+        id: "db-durability",
+        statement: "Order writes are durable and low-latency.",
+        expectation: "99.99% primary availability.",
+        approved: true,
+      },
+    ],
     exceptions: [],
   },
 ];
@@ -153,7 +310,11 @@ const PROVIDERS: CatalogProviderRecord[] = [
     contract_ref: "MSA-2026-STRIPE-01",
     contract_owner: byOp("payment").owners[0],
     dependents: [
-      { dependency_id: "stripe-auth", function: "Authorize and capture card payments", service: byOp("payment") },
+      {
+        dependency_id: "stripe-auth",
+        function: "Authorize and capture card payments",
+        service: byOp("payment"),
+      },
       { dependency_id: "stripe-checkout", function: "Validate payment intents", service: byOp("checkout") },
     ],
     dependents_withheld: false,
@@ -181,7 +342,11 @@ const PROVIDERS: CatalogProviderRecord[] = [
     contract_ref: "INFRA-SEARCH-PROD-02",
     contract_owner: byOp("search").owners[0],
     dependents: [
-      { dependency_id: "opensearch-query", function: "Execute product catalog queries", service: byOp("search") },
+      {
+        dependency_id: "opensearch-query",
+        function: "Execute product catalog queries",
+        service: byOp("search"),
+      },
     ],
     dependents_withheld: false,
     exceptions: [],
@@ -196,7 +361,12 @@ function reviewOf(service: CatalogServiceRecord, environmentClass: EnvironmentCl
 
   if (!production) {
     return {
-      service: { id: service.id, business_name: service.business_name, criticality: service.criticality, lifecycle: service.lifecycle },
+      service: {
+        id: service.id,
+        business_name: service.business_name,
+        criticality: service.criticality,
+        lifecycle: service.lifecycle,
+      },
       environment_class: environmentClass,
       live: true,
       health: { state: "unknown", evidence_status: "missing", evaluated_at: now, last_evidence_at: null },
@@ -206,7 +376,12 @@ function reviewOf(service: CatalogServiceRecord, environmentClass: EnvironmentCl
 
   if (isInventory) {
     return {
-      service: { id: service.id, business_name: service.business_name, criticality: service.criticality, lifecycle: service.lifecycle },
+      service: {
+        id: service.id,
+        business_name: service.business_name,
+        criticality: service.criticality,
+        lifecycle: service.lifecycle,
+      },
       environment_class: environmentClass,
       live: true,
       health: { state: "normal", evidence_status: "current", evaluated_at: now, last_evidence_at: now },
@@ -215,7 +390,12 @@ function reviewOf(service: CatalogServiceRecord, environmentClass: EnvironmentCl
   }
 
   return {
-    service: { id: service.id, business_name: service.business_name, criticality: service.criticality, lifecycle: service.lifecycle },
+    service: {
+      id: service.id,
+      business_name: service.business_name,
+      criticality: service.criticality,
+      lifecycle: service.lifecycle,
+    },
     environment_class: environmentClass,
     live: true,
     health: {
@@ -227,19 +407,21 @@ function reviewOf(service: CatalogServiceRecord, environmentClass: EnvironmentCl
     expectation: {
       status: isPayment ? "breached" : "compliant",
       reason: "current",
-      objectives: [{
-        objective_id: `${service.operational_name}-availability`,
-        sli_type: "availability",
-        target: 0.995,
-        window_days: 30,
-        description: service.outcomes[0]?.expectation ?? "Service meets availability target.",
-        approved: true,
-        status: isPayment ? "breached" : "compliant",
-        evidence_status: "current",
-        attainment: isPayment ? 0.986 : 0.998,
-        error_budget_consumed: isPayment ? 1.42 : 0.35,
-        last_evidence_at: now,
-      }],
+      objectives: [
+        {
+          objective_id: `${service.operational_name}-availability`,
+          sli_type: "availability",
+          target: 0.995,
+          window_days: 30,
+          description: service.outcomes[0]?.expectation ?? "Service meets availability target.",
+          approved: true,
+          status: isPayment ? "breached" : "compliant",
+          evidence_status: "current",
+          attainment: isPayment ? 0.986 : 0.998,
+          error_budget_consumed: isPayment ? 1.42 : 0.35,
+          last_evidence_at: now,
+        },
+      ],
     },
   };
 }
@@ -250,7 +432,11 @@ function confidence(): PlatformConfidence {
   return {
     confidence: "full",
     affected: [],
-    functions: (["assess", "detect", "ingest"] as const).map((name) => ({ function: name, state: "current", last_success_at: at })),
+    functions: (["assess", "detect", "ingest"] as const).map((name) => ({
+      function: name,
+      state: "current",
+      last_success_at: at,
+    })),
     checked_at: at,
   };
 }
@@ -265,7 +451,8 @@ function judged(service: CatalogServiceRecord, environmentClass: EnvironmentClas
       status: review.health.evidence_status,
       last_evidence_at: review.health.last_evidence_at,
       age_seconds: review.health.last_evidence_at
-        ? Math.max(0, Math.round((Date.now() - Date.parse(review.health.last_evidence_at)) / 1000)) : null,
+        ? Math.max(0, Math.round((Date.now() - Date.parse(review.health.last_evidence_at)) / 1000))
+        : null,
       bound_seconds: 300,
     },
     issues: { status: "current", open: openIssues },
@@ -285,13 +472,17 @@ function page<T>(items: T[], offset = 0) {
 export const playgroundCatalog: CatalogRuntime = {
   async services(_tenant, offset, query) {
     const term = query.trim().toLowerCase();
-    const matched = term.length === 0
-      ? SERVICES
-      : SERVICES.filter((svc) =>
-          [svc.business_name, svc.operational_name, ...svc.aliases.map((a) => a.alias)].some((name) =>
-            name.toLowerCase().includes(term))
-          || svc.domain.toLowerCase().includes(term)
-          || svc.owners.some((owner) => owner.team_name?.toLowerCase().includes(term)));
+    const matched =
+      term.length === 0
+        ? SERVICES
+        : SERVICES.filter(
+            (svc) =>
+              [svc.business_name, svc.operational_name, ...svc.aliases.map((a) => a.alias)].some((name) =>
+                name.toLowerCase().includes(term),
+              ) ||
+              svc.domain.toLowerCase().includes(term) ||
+              svc.owners.some((owner) => owner.team_name?.toLowerCase().includes(term)),
+          );
     return page(matched, offset);
   },
   async service(_tenant, id) {
@@ -318,24 +509,36 @@ export const playgroundCatalog: CatalogRuntime = {
       assessed_at: now,
       bindings: [{ service_name: svc.operational_name, environment: "production" }],
       items: [
-        { item: "traces", demonstrated: true, evidence_ref: "live telemetry", detail: "Recent spans and logs observed" },
-        { item: "objective", demonstrated: hasObjective, evidence_ref: hasObjective ? `${svc.operational_name}-availability` : null, detail: hasObjective ? "Approved availability objective active" : "No active objective" },
+        {
+          item: "traces",
+          demonstrated: true,
+          evidence_ref: "live telemetry",
+          detail: "Recent spans and logs observed",
+        },
+        {
+          item: "objective",
+          demonstrated: hasObjective,
+          evidence_ref: hasObjective ? `${svc.operational_name}-availability` : null,
+          detail: hasObjective ? "Approved availability objective active" : "No active objective",
+        },
       ],
     };
   },
   async gaps() {
     const inventory = byOp("inventory");
-    return page([{
-      id: "6f2a9c18-3b7d-4e51-9a42-1c8e5d7f3b90",
-      service_id: inventory.id,
-      journey_id: null,
-      item: "objective",
-      state: "open",
-      remediation_owner_id: null,
-      due_date: null,
-      review_date: null,
-      acceptance_rationale: null,
-    }]);
+    return page([
+      {
+        id: "6f2a9c18-3b7d-4e51-9a42-1c8e5d7f3b90",
+        service_id: inventory.id,
+        journey_id: null,
+        item: "objective",
+        state: "open",
+        remediation_owner_id: null,
+        due_date: null,
+        review_date: null,
+        acceptance_rationale: null,
+      },
+    ]);
   },
   async providers(_tenant, offset) {
     return page(PROVIDERS, offset);
@@ -355,10 +558,25 @@ export const playgroundCatalog: CatalogRuntime = {
   },
   async reviews(_tenant, environmentClass, _scope, offset, _signal, options) {
     const basePeriod = period();
-    const p = options?.from && options?.to
-      ? { ...basePeriod, from: options.from, to: options.to, historical: true, definitions_as_of: options.to, as_of: options.to }
-      : basePeriod;
-    return { ...page(SERVICES.map((s) => judged(s, environmentClass)), offset), confidence: confidence(), period: p };
+    const p =
+      options?.from && options?.to
+        ? {
+            ...basePeriod,
+            from: options.from,
+            to: options.to,
+            historical: true,
+            definitions_as_of: options.to,
+            as_of: options.to,
+          }
+        : basePeriod;
+    return {
+      ...page(
+        SERVICES.map((s) => judged(s, environmentClass)),
+        offset,
+      ),
+      confidence: confidence(),
+      period: p,
+    };
   },
   async overview(_tenant, environmentClass, offset) {
     const overviewItems = SERVICES.map((s) => {

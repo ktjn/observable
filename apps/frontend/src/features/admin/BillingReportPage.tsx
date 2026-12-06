@@ -58,7 +58,8 @@ export function BillingReportPage() {
 
   const issuer =
     typeof window !== "undefined"
-      ? (window as Window & { __OBSERVABLE_ZITADEL_ISSUER__?: string }).__OBSERVABLE_ZITADEL_ISSUER__ ?? "http://localhost:8082"
+      ? ((window as Window & { __OBSERVABLE_ZITADEL_ISSUER__?: string }).__OBSERVABLE_ZITADEL_ISSUER__ ??
+        "http://localhost:8082")
       : "http://localhost:8082";
 
   return (
@@ -68,8 +69,9 @@ export function BillingReportPage() {
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Administration</div>
           <h1>Admin Console</h1>
           <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">
-            Read-only tenant context, RBAC scope, and usage summary for the selected workspace.
-            Selected environment: {environment ?? "All envs"}. Billing interval: {formatInterval(fromMs, toMs, format)}.
+            Read-only tenant context, RBAC scope, and usage summary for the selected workspace. Selected
+            environment: {environment ?? "All envs"}. Billing interval: {formatInterval(fromMs, toMs, format)}
+            .
           </p>
         </div>
       </div>
@@ -80,7 +82,11 @@ export function BillingReportPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Tenant" value={tenantName} tone="info" />
           <MetricCard label="Environment" value={environment ?? "All envs"} tone="info" />
-          <MetricCard label="Accessible tenants" value={memberships.length} tone={countTone(memberships.length)} />
+          <MetricCard
+            label="Accessible tenants"
+            value={memberships.length}
+            tone={countTone(memberships.length)}
+          />
           <MetricCard
             label="Current role"
             value={roleLabel(currentMembership?.role)}
@@ -89,17 +95,20 @@ export function BillingReportPage() {
         </div>
       </Panel>
 
-      <Panel
-        title="Tenant access"
-        eyebrow="RBAC"
-      >
+      <Panel title="Tenant access" eyebrow="RBAC">
         <TablePanel>
           <table className="min-w-full border-collapse text-left text-sm">
             <thead className="bg-[var(--surface-muted)] text-[var(--muted)]">
               <tr>
-                <th scope="col" className="px-3 py-2 font-semibold">Tenant</th>
-                <th scope="col" className="px-3 py-2 font-semibold">Role</th>
-                <th scope="col" className="px-3 py-2 font-semibold">Scope</th>
+                <th scope="col" className="px-3 py-2 font-semibold">
+                  Tenant
+                </th>
+                <th scope="col" className="px-3 py-2 font-semibold">
+                  Role
+                </th>
+                <th scope="col" className="px-3 py-2 font-semibold">
+                  Scope
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -133,7 +142,8 @@ export function BillingReportPage() {
           </table>
         </TablePanel>
         <div className="mt-3 text-xs text-[var(--muted)]">
-          {environments.length} environment{environments.length === 1 ? "" : "s"} available in the selected tenant.
+          {environments.length} environment{environments.length === 1 ? "" : "s"} available in the selected
+          tenant.
         </div>
       </Panel>
 
@@ -145,7 +155,9 @@ export function BillingReportPage() {
             </Badge>
           ))}
           {environments.length === 0 && (
-            <span className="text-sm text-[var(--muted)]">No environments returned for the selected tenant.</span>
+            <span className="text-sm text-[var(--muted)]">
+              No environments returned for the selected tenant.
+            </span>
           )}
         </div>
       </Panel>
@@ -165,7 +177,11 @@ export function BillingReportPage() {
           <Panel title="Quota posture" eyebrow="Usage">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard label="Retention window" value={`${data.retention_days ?? 30} days`} tone="info" />
-              <MetricCard label="Ingest quota" value={`${data.ingest_quota_per_sec ?? 100} req/s`} tone="info" />
+              <MetricCard
+                label="Ingest quota"
+                value={`${data.ingest_quota_per_sec ?? 100} req/s`}
+                tone="info"
+              />
               <MetricCard
                 label="Active metric series"
                 value={telemetry.active_metric_series ?? telemetry.metric_series_created}
@@ -176,8 +192,16 @@ export function BillingReportPage() {
                 value={control.token_operations ?? 0}
                 tone={countTone(control.token_operations ?? 0)}
               />
-              <MetricCard label="Cost index" value={data.estimated_cost_index} tone={countTone(data.estimated_cost_index)} />
-              <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
+              <MetricCard
+                label="Cost index"
+                value={data.estimated_cost_index}
+                tone={countTone(data.estimated_cost_index)}
+              />
+              <MetricCard
+                label="Query reads"
+                value={control.query_reads}
+                tone={countTone(control.query_reads)}
+              />
               <MetricCard label="Telemetry spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
               <MetricCard
                 label="Credential denials"
@@ -188,11 +212,31 @@ export function BillingReportPage() {
           </Panel>
 
           <Panel title="Usage summary" eyebrow={`Tenant: ${tenantName}`}>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Usage summary">
-              <MetricCard label="Cost index" value={data.estimated_cost_index} tone={countTone(data.estimated_cost_index)} />
-              <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
-              <MetricCard label="Credential checks" value={control.credential_checks} tone={countTone(control.credential_checks)} />
-              <MetricCard label="Metric series" value={telemetry.metric_series_created} tone={countTone(telemetry.metric_series_created)} />
+            <div
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+              role="group"
+              aria-label="Usage summary"
+            >
+              <MetricCard
+                label="Cost index"
+                value={data.estimated_cost_index}
+                tone={countTone(data.estimated_cost_index)}
+              />
+              <MetricCard
+                label="Query reads"
+                value={control.query_reads}
+                tone={countTone(control.query_reads)}
+              />
+              <MetricCard
+                label="Credential checks"
+                value={control.credential_checks}
+                tone={countTone(control.credential_checks)}
+              />
+              <MetricCard
+                label="Metric series"
+                value={telemetry.metric_series_created}
+                tone={countTone(telemetry.metric_series_created)}
+              />
             </div>
           </Panel>
 
@@ -205,7 +249,11 @@ export function BillingReportPage() {
               >
                 <MetricCard label="Spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
                 <MetricCard label="Logs" value={telemetry.logs} tone={countTone(telemetry.logs)} />
-                <MetricCard label="Metric points" value={telemetry.metric_points} tone={countTone(telemetry.metric_points)} />
+                <MetricCard
+                  label="Metric points"
+                  value={telemetry.metric_points}
+                  tone={countTone(telemetry.metric_points)}
+                />
                 <MetricCard
                   label="Metric series created"
                   value={telemetry.metric_series_created}
@@ -220,8 +268,16 @@ export function BillingReportPage() {
                 role="group"
                 aria-label="Control-plane activity"
               >
-                <MetricCard label="Query reads" value={control.query_reads} tone={countTone(control.query_reads)} />
-                <MetricCard label="Query rows" value={control.query_rows} tone={countTone(control.query_rows)} />
+                <MetricCard
+                  label="Query reads"
+                  value={control.query_reads}
+                  tone={countTone(control.query_reads)}
+                />
+                <MetricCard
+                  label="Query rows"
+                  value={control.query_rows}
+                  tone={countTone(control.query_rows)}
+                />
                 <MetricCard
                   label="Credential checks"
                   value={control.credential_checks}
@@ -247,15 +303,23 @@ export function BillingReportPage() {
                 <table className="min-w-full border-collapse text-left text-sm">
                   <thead className="bg-[var(--surface-muted)] text-[var(--muted)]">
                     <tr>
-                      <th scope="col" className="px-3 py-2 font-semibold">Metric name</th>
-                      <th scope="col" className="px-3 py-2 font-semibold text-right">Active series</th>
+                      <th scope="col" className="px-3 py-2 font-semibold">
+                        Metric name
+                      </th>
+                      <th scope="col" className="px-3 py-2 font-semibold text-right">
+                        Active series
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
                     {telemetry.top_cardinality_metrics.map((item) => (
                       <tr key={item.metric_name}>
-                        <td className="px-3 py-2 font-mono text-xs text-[var(--text-strong)]">{item.metric_name}</td>
-                        <td className="px-3 py-2 text-right font-medium text-[var(--text)]">{item.series_count}</td>
+                        <td className="px-3 py-2 font-mono text-xs text-[var(--text-strong)]">
+                          {item.metric_name}
+                        </td>
+                        <td className="px-3 py-2 text-right font-medium text-[var(--text)]">
+                          {item.series_count}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -271,11 +335,15 @@ export function BillingReportPage() {
           <table className="min-w-full border-collapse text-left text-sm">
             <tbody>
               <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">Provider</td>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Provider
+                </td>
                 <td className="py-1.5 text-[var(--text)]">Zitadel 2.71.x</td>
               </tr>
               <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">Issuer URL</td>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Issuer URL
+                </td>
                 <td className="py-1.5">
                   <span className="group inline-flex items-center gap-1.5">
                     <code className="font-mono text-xs text-[var(--text)]">{issuer}</code>
@@ -284,7 +352,9 @@ export function BillingReportPage() {
                 </td>
               </tr>
               <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">OIDC Discovery</td>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  OIDC Discovery
+                </td>
                 <td className="py-1.5">
                   <a
                     href={`${issuer}/.well-known/openid-configuration`}
@@ -297,7 +367,9 @@ export function BillingReportPage() {
                 </td>
               </tr>
               <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">Redirect URI</td>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Redirect URI
+                </td>
                 <td className="py-1.5">
                   <span className="group inline-flex items-center gap-1.5">
                     <code className="font-mono text-xs text-[var(--text)]">
@@ -311,13 +383,19 @@ export function BillingReportPage() {
                 </td>
               </tr>
               <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">SCIM 2.0 (planned)</td>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  SCIM 2.0 (planned)
+                </td>
                 <td className="py-1.5">
                   <span className="group inline-flex items-center gap-1.5">
-                    <code className="font-mono text-xs text-[var(--text)]">{issuer}/scim/v2/&lt;org-id&gt;/</code>
+                    <code className="font-mono text-xs text-[var(--text)]">
+                      {issuer}/scim/v2/&lt;org-id&gt;/
+                    </code>
                     <CopyButton value={`${issuer}/scim/v2/<org-id>/`} label="Copy SCIM URL" />
                   </span>
-                  <span className="ml-2 text-xs text-[var(--muted)]">— enable per-org in Zitadel Admin Console</span>
+                  <span className="ml-2 text-xs text-[var(--muted)]">
+                    — enable per-org in Zitadel Admin Console
+                  </span>
                 </td>
               </tr>
             </tbody>

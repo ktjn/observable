@@ -61,12 +61,10 @@ describe("ServiceInfraPanel", () => {
 
     render(<ServiceInfraPanel serviceName="checkout" />, { wrapper });
 
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: /checkout-pod-1/ })).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByRole("link", { name: /checkout-pod-1/ })).toBeInTheDocument());
     expect(screen.getByRole("link", { name: /checkout-pod-1/ })).toHaveAttribute(
       "href",
-      "/infrastructure/pod/checkout-pod-1"
+      "/infrastructure/pod/checkout-pod-1",
     );
     expect(screen.getByText("pod")).toBeInTheDocument();
   });
@@ -98,12 +96,10 @@ describe("ServiceInfraPanel", () => {
 
     render(<ServiceInfraPanel serviceName="checkout" />, { wrapper });
 
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: /checkout-pod-1/ })).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByRole("link", { name: /checkout-pod-1/ })).toBeInTheDocument());
     expect(screen.getByRole("link", { name: /checkout-pod-1/ })).toHaveAttribute(
       "href",
-      "/infrastructure/pod/checkout%2Fpod%3A1"
+      "/infrastructure/pod/checkout%2Fpod%3A1",
     );
   });
 
@@ -114,9 +110,7 @@ describe("ServiceInfraPanel", () => {
     render(<ServiceInfraPanel serviceName="checkout" />, { wrapper });
 
     await waitFor(() =>
-      expect(
-        screen.getByText("No infrastructure entities observed for this service.")
-      ).toBeInTheDocument()
+      expect(screen.getByText("No infrastructure entities observed for this service.")).toBeInTheDocument(),
     );
   });
 
@@ -126,9 +120,7 @@ describe("ServiceInfraPanel", () => {
 
     render(<ServiceInfraPanel serviceName="checkout" />, { wrapper });
 
-    await waitFor(() =>
-      expect(screen.getByText("Could not load infrastructure")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByText("Could not load infrastructure")).toBeInTheDocument());
   });
 
   it("shows cpu and memory when available", async () => {

@@ -66,27 +66,37 @@ const rootRoute = createRootRoute({
   component: AppShell,
   validateSearch: (search: Record<string, unknown>): RootSearch => {
     const raw = search.preset;
-    const preset = typeof raw === "string" && VALID_PRESETS.has(raw)
-      ? (raw as Preset)
-      : undefined;
-    const from = typeof search.from === "number" ? search.from
-      : typeof search.from === "string" ? Number(search.from) || undefined
-      : undefined;
-    const to = typeof search.to === "number" ? search.to
-      : typeof search.to === "string" ? Number(search.to) || undefined
-      : undefined;
-    const service = typeof search.service === "string" && search.service.trim()
-      ? search.service.trim()
-      : undefined;
-    const compare = typeof search.compare === "string" && VALID_COMPARE.has(search.compare)
-      ? (search.compare as CompareMode)
-      : undefined;
-    const compareFrom = typeof search.compareFrom === "number" ? search.compareFrom
-      : typeof search.compareFrom === "string" ? Number(search.compareFrom) || undefined
-      : undefined;
-    const compareTo = typeof search.compareTo === "number" ? search.compareTo
-      : typeof search.compareTo === "string" ? Number(search.compareTo) || undefined
-      : undefined;
+    const preset = typeof raw === "string" && VALID_PRESETS.has(raw) ? (raw as Preset) : undefined;
+    const from =
+      typeof search.from === "number"
+        ? search.from
+        : typeof search.from === "string"
+          ? Number(search.from) || undefined
+          : undefined;
+    const to =
+      typeof search.to === "number"
+        ? search.to
+        : typeof search.to === "string"
+          ? Number(search.to) || undefined
+          : undefined;
+    const service =
+      typeof search.service === "string" && search.service.trim() ? search.service.trim() : undefined;
+    const compare =
+      typeof search.compare === "string" && VALID_COMPARE.has(search.compare)
+        ? (search.compare as CompareMode)
+        : undefined;
+    const compareFrom =
+      typeof search.compareFrom === "number"
+        ? search.compareFrom
+        : typeof search.compareFrom === "string"
+          ? Number(search.compareFrom) || undefined
+          : undefined;
+    const compareTo =
+      typeof search.compareTo === "number"
+        ? search.compareTo
+        : typeof search.compareTo === "string"
+          ? Number(search.compareTo) || undefined
+          : undefined;
     return { preset, from, to, service, compare, compareFrom, compareTo };
   },
 });
@@ -351,9 +361,9 @@ export const router = createRouter({
     adminFleetRoute,
     adminMembersRoute,
     workbenchRoute,
-  traceSearchRoute,
-  traceCompareRoute,
-  traceDetailRoute,
+    traceSearchRoute,
+    traceCompareRoute,
+    traceDetailRoute,
     logSearchRoute,
     metricsSearchRoute,
     changeEventsRoute,

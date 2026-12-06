@@ -11,11 +11,11 @@ export type TimeFormat =
 
 export const TIME_FORMAT_OPTIONS: { value: TimeFormat; label: string }[] = [
   { value: "iso-local-ms", label: "Local time (ms)" },
-  { value: "iso-utc-ms",   label: "UTC (ms)" },
+  { value: "iso-utc-ms", label: "UTC (ms)" },
   { value: "iso-local-ns", label: "Local time (ns)" },
-  { value: "iso-utc-ns",   label: "UTC (ns)" },
-  { value: "unix-ms",      label: "Unix timestamp (ms)" },
-  { value: "unix-ns",      label: "Unix timestamp (ns)" },
+  { value: "iso-utc-ns", label: "UTC (ns)" },
+  { value: "unix-ms", label: "Unix timestamp (ms)" },
+  { value: "unix-ns", label: "Unix timestamp (ns)" },
 ];
 
 export const TIME_FORMAT_STORAGE_KEY = "observable.time-format";

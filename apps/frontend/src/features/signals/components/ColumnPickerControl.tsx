@@ -79,7 +79,11 @@ export function ColumnPickerControl<T extends string>({
                 aria-hidden="true"
               />
               <label className="flex flex-1 items-center gap-2">
-                <input type="checkbox" checked={visibleColumns.includes(key)} onChange={() => onToggle(key)} />
+                <input
+                  type="checkbox"
+                  checked={visibleColumns.includes(key)}
+                  onChange={() => onToggle(key)}
+                />
                 {label}
               </label>
               <button

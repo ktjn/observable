@@ -32,9 +32,7 @@ export function useAccessContext() {
     return () => window.clearTimeout(timer);
   }, [rawElevation?.active, hasExpiry, expiresAtMs]);
 
-  const isElevated = Boolean(
-    rawElevation?.active && (!hasExpiry || expiresAtMs > nowMs),
-  );
+  const isElevated = Boolean(rawElevation?.active && (!hasExpiry || expiresAtMs > nowMs));
 
   return {
     user: user ?? null,

@@ -96,7 +96,9 @@ function LogResultsRow({
           return (
             <td key={key} className="whitespace-normal break-all">
               {key === "severity_number" ? (
-                <span className={`text-[9px] font-bold uppercase tracking-wide ${severityTextClass(Number(value))}`}>
+                <span
+                  className={`text-[9px] font-bold uppercase tracking-wide ${severityTextClass(Number(value))}`}
+                >
                   {otelSeverity(Number(value)).label}
                 </span>
               ) : key === "message" ? (

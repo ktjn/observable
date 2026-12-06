@@ -47,12 +47,8 @@ export function ServiceAlertsTab() {
     queryFn: () => runtime.incidents.list(tenantId),
   });
 
-  const firingRules = (rulesData?.items ?? []).filter(
-    (r: AlertRuleItem) => r.firing || r.state === "active",
-  );
-  const openIncidents = (incidentsData?.items ?? []).filter(
-    (i: IncidentItem) => i.status !== "resolved",
-  );
+  const firingRules = (rulesData?.items ?? []).filter((r: AlertRuleItem) => r.firing || r.state === "active");
+  const openIncidents = (incidentsData?.items ?? []).filter((i: IncidentItem) => i.status !== "resolved");
 
   return (
     <div className="space-y-6 p-4">
@@ -74,18 +70,13 @@ export function ServiceAlertsTab() {
               {firingRules.map((rule) => (
                 <tr key={rule.rule_id} className="modern-table-row border-l-2 border-l-[var(--bad)]">
                   <td className="py-2 pr-4 font-medium">{rule.name}</td>
-                  <td className="py-2 pr-4 font-mono text-xs text-[var(--muted)]">
-                    {rule.metric_name}
-                  </td>
+                  <td className="py-2 pr-4 font-mono text-xs text-[var(--muted)]">{rule.metric_name}</td>
                   <td className="py-2 pr-4">
                     <Badge tone={severityTone(rule.severity)}>{rule.severity}</Badge>
                   </td>
                   <td className="py-2 pr-4 text-[var(--muted)]">
                     {rule.last_fired_at
-                      ? formatTimestamp(
-                          new Date(rule.last_fired_at).getTime() * 1_000_000,
-                          format,
-                        )
+                      ? formatTimestamp(new Date(rule.last_fired_at).getTime() * 1_000_000, format)
                       : "—"}
                   </td>
                 </tr>
@@ -111,10 +102,7 @@ export function ServiceAlertsTab() {
             </thead>
             <tbody>
               {openIncidents.map((incident) => (
-                <tr
-                  key={incident.incident_id}
-                  className="modern-table-row border-l-2 border-l-[var(--bad)]"
-                >
+                <tr key={incident.incident_id} className="modern-table-row border-l-2 border-l-[var(--bad)]">
                   <td className="py-2 pr-4">
                     <Link
                       to="/incidents/$incidentId"
@@ -131,10 +119,7 @@ export function ServiceAlertsTab() {
                     <Badge tone={statusTone(incident.status)}>{incident.status}</Badge>
                   </td>
                   <td className="py-2 pr-4 text-[var(--muted)]">
-                    {formatTimestamp(
-                      new Date(incident.triggered_at).getTime() * 1_000_000,
-                      format,
-                    )}
+                    {formatTimestamp(new Date(incident.triggered_at).getTime() * 1_000_000, format)}
                   </td>
                 </tr>
               ))}

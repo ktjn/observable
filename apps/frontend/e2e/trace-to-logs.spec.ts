@@ -10,10 +10,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -61,12 +63,8 @@ const FIXTURE_TRACE = {
 test.describe("trace detail and correlated logs", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
-    await page.route(`**/v1/traces/${TRACE_ID}`, (route) =>
-      route.fulfill({ json: FIXTURE_TRACE })
-    );
-    await page.route("**/v1/logs**", (route) =>
-      route.fulfill({ json: { logs: [], total: 0, facets: {} } })
-    );
+    await page.route(`**/v1/traces/${TRACE_ID}`, (route) => route.fulfill({ json: FIXTURE_TRACE }));
+    await page.route("**/v1/logs**", (route) => route.fulfill({ json: { logs: [], total: 0, facets: {} } }));
   });
 
   test("renders waterfall with service names", async ({ page }) => {

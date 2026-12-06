@@ -27,11 +27,14 @@ export interface ServiceDetailResponse {
   service: ServiceSummary;
 }
 
-export async function listServiceSummaries(_tenantId: string, params: {
-  environment?: string;
-  from?: number;
-  to?: number;
-} = {}): Promise<ServiceSummaryResponse> {
+export async function listServiceSummaries(
+  _tenantId: string,
+  params: {
+    environment?: string;
+    from?: number;
+    to?: number;
+  } = {},
+): Promise<ServiceSummaryResponse> {
   return dispatch<ServiceSummaryResponse>({
     method: "GET",
     path: "/v1/services/summary",
@@ -72,12 +75,15 @@ export interface TopologyResponse {
   edges: TopologyEdge[];
 }
 
-export async function getTopology(_tenantId: string, params: {
-  environment?: string;
-  from?: number;
-  to?: number;
-  service?: string;
-} = {}): Promise<TopologyResponse> {
+export async function getTopology(
+  _tenantId: string,
+  params: {
+    environment?: string;
+    from?: number;
+    to?: number;
+    service?: string;
+  } = {},
+): Promise<TopologyResponse> {
   return dispatch<TopologyResponse>({
     method: "GET",
     path: "/v1/topology",

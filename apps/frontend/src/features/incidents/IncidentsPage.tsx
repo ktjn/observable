@@ -18,18 +18,25 @@ type StatusFilter = "" | "triggered" | "acknowledged" | "resolved";
 
 function severityColor(severity: string): "bad" | "warn" | "neutral" {
   switch (severity) {
-    case "critical": return "bad";
-    case "warning":  return "warn";
-    default:         return "neutral";
+    case "critical":
+      return "bad";
+    case "warning":
+      return "warn";
+    default:
+      return "neutral";
   }
 }
 
 function statusColor(status: string): "bad" | "warn" | "good" | "neutral" {
   switch (status) {
-    case "triggered":    return "bad";
-    case "acknowledged": return "warn";
-    case "resolved":     return "good";
-    default:             return "neutral";
+    case "triggered":
+      return "bad";
+    case "acknowledged":
+      return "warn";
+    case "resolved":
+      return "good";
+    default:
+      return "neutral";
   }
 }
 
@@ -46,16 +53,15 @@ export function IncidentsPage() {
   });
 
   const items = data?.items ?? [];
-  const triggeredCount    = items.filter((i) => i.status === "triggered").length;
+  const triggeredCount = items.filter((i) => i.status === "triggered").length;
   const acknowledgedCount = items.filter((i) => i.status === "acknowledged").length;
-  const resolvedCount     = items.filter((i) => i.status === "resolved").length;
+  const resolvedCount = items.filter((i) => i.status === "resolved").length;
 
   const resolvedItems = items.filter((i) => i.status === "resolved" && i.resolved_at != null);
   const mttrMin = resolvedItems.length
     ? Math.round(
         resolvedItems.reduce(
-          (sum, i) =>
-            sum + (new Date(i.resolved_at!).getTime() - new Date(i.triggered_at).getTime()),
+          (sum, i) => sum + (new Date(i.resolved_at!).getTime() - new Date(i.triggered_at).getTime()),
           0,
         ) /
           resolvedItems.length /
@@ -66,10 +72,10 @@ export function IncidentsPage() {
   const filteredItems = statusFilter ? items.filter((i) => i.status === statusFilter) : items;
 
   const pillDefs: { label: string; value: StatusFilter; count: number; activeColor: string }[] = [
-    { label: "All",            value: "",             count: items.length,     activeColor: "var(--brand)" },
-    { label: "Triggered",      value: "triggered",    count: triggeredCount,   activeColor: "var(--bad)"   },
-    { label: "Acknowledged",   value: "acknowledged", count: acknowledgedCount, activeColor: "var(--warn)" },
-    { label: "Resolved",       value: "resolved",     count: resolvedCount,    activeColor: "var(--good)"  },
+    { label: "All", value: "", count: items.length, activeColor: "var(--brand)" },
+    { label: "Triggered", value: "triggered", count: triggeredCount, activeColor: "var(--bad)" },
+    { label: "Acknowledged", value: "acknowledged", count: acknowledgedCount, activeColor: "var(--warn)" },
+    { label: "Resolved", value: "resolved", count: resolvedCount, activeColor: "var(--good)" },
   ];
 
   return (
@@ -81,16 +87,16 @@ export function IncidentsPage() {
         </div>
       </div>
 
-      <div
-        className="grid grid-cols-1 gap-4 sm:grid-cols-5"
-        aria-label="Incident summary"
-        role="group"
-      >
-        <MetricCard label="Total"        value={items.length}                          tone="info"                                     />
-        <MetricCard label="Triggered"    value={triggeredCount}                        tone={triggeredCount > 0 ? "bad" : "good"}      />
-        <MetricCard label="Acknowledged" value={acknowledgedCount}                     tone={acknowledgedCount > 0 ? "warn" : "info"}  />
-        <MetricCard label="Resolved"     value={resolvedCount}                         tone="good"                                     />
-        <MetricCard label="MTTR"         value={mttrMin !== null ? `${mttrMin}m` : "—"} tone="info"                                   />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-5" aria-label="Incident summary" role="group">
+        <MetricCard label="Total" value={items.length} tone="info" />
+        <MetricCard label="Triggered" value={triggeredCount} tone={triggeredCount > 0 ? "bad" : "good"} />
+        <MetricCard
+          label="Acknowledged"
+          value={acknowledgedCount}
+          tone={acknowledgedCount > 0 ? "warn" : "info"}
+        />
+        <MetricCard label="Resolved" value={resolvedCount} tone="good" />
+        <MetricCard label="MTTR" value={mttrMin !== null ? `${mttrMin}m` : "—"} tone="info" />
       </div>
 
       <div className="flex items-center gap-1" role="group" aria-label="Filter incidents">
@@ -177,9 +183,7 @@ export function IncidentsPage() {
                         {formatTimestamp(isoToNs(incident.triggered_at), format)}
                       </td>
                       <td className="py-2 pr-4 text-[var(--muted)]">
-                        {incident.resolved_at
-                          ? formatTimestamp(isoToNs(incident.resolved_at), format)
-                          : "—"}
+                        {incident.resolved_at ? formatTimestamp(isoToNs(incident.resolved_at), format) : "—"}
                       </td>
                     </tr>
                   );

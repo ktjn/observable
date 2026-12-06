@@ -54,9 +54,11 @@ describe("SqliteDashboardRepository", () => {
 
     expect(repository.list(OTHER_TENANT_ID).items).toEqual([]);
     expect(() => repository.get(OTHER_TENANT_ID, created.dashboard_id)).toThrow("Dashboard not found");
-    expect(() => repository.update(OTHER_TENANT_ID, created.dashboard_id, {
-      name: "Wrong tenant",
-      panels: [],
-    })).toThrow("Dashboard not found");
+    expect(() =>
+      repository.update(OTHER_TENANT_ID, created.dashboard_id, {
+        name: "Wrong tenant",
+        panels: [],
+      }),
+    ).toThrow("Dashboard not found");
   });
 });

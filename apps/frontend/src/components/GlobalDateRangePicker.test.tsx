@@ -19,11 +19,11 @@ vi.mock("../hooks/useGlobalDateRange", () => ({
     setCompare: mockSetCompare,
   })),
   PRESET_OPTIONS: [
-    { value: "5m",  label: "Last 5 min" },
+    { value: "5m", label: "Last 5 min" },
     { value: "15m", label: "Last 15 min" },
     { value: "30m", label: "Last 30 min" },
-    { value: "1h",  label: "Last 1 hour" },
-    { value: "3h",  label: "Last 3 hours" },
+    { value: "1h", label: "Last 1 hour" },
+    { value: "3h", label: "Last 3 hours" },
     { value: "12h", label: "Last 12 hours" },
   ],
 }));
@@ -52,7 +52,9 @@ test("selecting a different preset calls setPreset", () => {
 
 test("selecting a baseline comparison calls setCompare", () => {
   render(<GlobalDateRangePicker />);
-  fireEvent.change(screen.getByRole("combobox", { name: /baseline comparison/i }), { target: { value: "prev" } });
+  fireEvent.change(screen.getByRole("combobox", { name: /baseline comparison/i }), {
+    target: { value: "prev" },
+  });
   expect(mockSetCompare).toHaveBeenCalledWith("prev");
 });
 

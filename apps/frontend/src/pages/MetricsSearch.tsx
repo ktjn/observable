@@ -3,10 +3,5 @@ import { ServiceMetricsWorkspace } from "../features/metrics/ServiceMetricsWorks
 
 export default function MetricsSearch() {
   const { service } = useGlobalServiceFilter();
-  return (
-    <ServiceMetricsWorkspace
-      initialService={service ?? ""}
-      lockedService={false}
-    />
-  );
+  return <ServiceMetricsWorkspace initialService={service ?? ""} lockedService={false} />;
 }

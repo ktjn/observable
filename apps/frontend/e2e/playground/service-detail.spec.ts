@@ -9,7 +9,9 @@ import { test, expect } from "@playwright/test";
 // /v1/tenants. See
 // docs/superpowers/plans/2026-08-21-github-pages-wasm-playground.md
 // Phase 5.
-test("service detail page renders from the real DuckDB-WASM engine with no backend calls", async ({ page }) => {
+test("service detail page renders from the real DuckDB-WASM engine with no backend calls", async ({
+  page,
+}) => {
   const requests: string[] = [];
   page.on("request", (req) => requests.push(new URL(req.url()).pathname));
 
@@ -37,12 +39,20 @@ test("locked-service Logs and Traces tabs render real, service-scoped data", asy
 
   await expect(page.getByRole("table", { name: "Service logs" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Failed to load logs")).not.toBeVisible();
-  const logsTotal = await page.locator("article", { hasText: "Total Logs" }).locator("div").nth(1).innerText();
+  const logsTotal = await page
+    .locator("article", { hasText: "Total Logs" })
+    .locator("div")
+    .nth(1)
+    .innerText();
   expect(Number(logsTotal)).toBeGreaterThan(0);
   await expect(page.getByRole("cell", { name: /web request/ }).first()).toBeVisible();
 
   await page.goto("#/services/web/traces");
   await expect(page.getByRole("table", { name: "Service traces" })).toBeVisible({ timeout: 15_000 });
-  const tracesTotal = await page.locator("article", { hasText: "Total Traces" }).locator("div").nth(1).innerText();
+  const tracesTotal = await page
+    .locator("article", { hasText: "Total Traces" })
+    .locator("div")
+    .nth(1)
+    .innerText();
   expect(Number(tracesTotal)).toBe(Number(logsTotal));
 });

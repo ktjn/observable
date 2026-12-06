@@ -14,7 +14,12 @@ function rowFor(labelText: string): HTMLElement {
 test("toggling an unchecked column calls onToggle with its key", () => {
   const onToggle = vi.fn();
   render(
-    <ColumnPickerControl columns={LOG_COLUMNS} visibleColumns={["service"]} onToggle={onToggle} onReorder={vi.fn()} />
+    <ColumnPickerControl
+      columns={LOG_COLUMNS}
+      visibleColumns={["service"]}
+      onToggle={onToggle}
+      onReorder={vi.fn()}
+    />,
   );
 
   fireEvent.click(screen.getByRole("button", { name: /columns/i }));
@@ -31,7 +36,7 @@ test("toggling a checked column calls onToggle with its key", () => {
       visibleColumns={["level", "service"]}
       onToggle={onToggle}
       onReorder={vi.fn()}
-    />
+    />,
   );
 
   fireEvent.click(screen.getByRole("button", { name: /columns/i }));
@@ -48,7 +53,7 @@ test("renders arbitrary promoted columns alongside fixed ones", () => {
       visibleColumns={["level", "service", "log.error.type"]}
       onToggle={onToggle}
       onReorder={vi.fn()}
-    />
+    />,
   );
 
   fireEvent.click(screen.getByRole("button", { name: /columns/i }));
@@ -66,7 +71,7 @@ test("dragging a row onto another calls onReorder with the new key order", () =>
       visibleColumns={["level", "service"]}
       onToggle={vi.fn()}
       onReorder={onReorder}
-    />
+    />,
   );
 
   fireEvent.click(screen.getByRole("button", { name: /columns/i }));
@@ -85,7 +90,7 @@ test("dropping a row onto itself does not call onReorder", () => {
       visibleColumns={["level", "service"]}
       onToggle={vi.fn()}
       onReorder={onReorder}
-    />
+    />,
   );
 
   fireEvent.click(screen.getByRole("button", { name: /columns/i }));

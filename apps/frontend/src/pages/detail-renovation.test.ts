@@ -23,9 +23,7 @@ const legacyPatterns = [
 describe("UI-R1 detail renovation", () => {
   it("keeps service and infrastructure detail surfaces on modern primitives", () => {
     const offenders = uiR1Targets.flatMap(([target, source]) =>
-      legacyPatterns
-        .filter((pattern) => source.includes(pattern))
-        .map((pattern) => `${target}: ${pattern}`)
+      legacyPatterns.filter((pattern) => source.includes(pattern)).map((pattern) => `${target}: ${pattern}`),
     );
 
     expect(offenders).toEqual([]);

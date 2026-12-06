@@ -16,9 +16,7 @@ export function buildAlertScopedTarget(rule: {
     rule.service_name ||
     (typeof cond.service_name === "string" ? cond.service_name : undefined) ||
     (typeof cond.service === "string" ? cond.service : undefined);
-  const env =
-    rule.environment ||
-    (typeof cond.environment === "string" ? cond.environment : undefined);
+  const env = rule.environment || (typeof cond.environment === "string" ? cond.environment : undefined);
   const windowSecs = typeof cond.window_secs === "number" ? cond.window_secs : 900;
   const firstFiring = rule.firing_items?.[0] as { fired_at?: string; last_evaluated_at?: string } | undefined;
   const firedAtIso = firstFiring?.fired_at ?? firstFiring?.last_evaluated_at ?? rule.created_at;
@@ -34,8 +32,7 @@ export function buildAlertScopedTarget(rule: {
   const qs = params.toString();
 
   const incidentId =
-    rule.incident_id ||
-    (typeof cond.incident_id === "string" ? cond.incident_id : undefined);
+    rule.incident_id || (typeof cond.incident_id === "string" ? cond.incident_id : undefined);
 
   if (incidentId) {
     return {
@@ -83,18 +80,25 @@ import { formatTimestamp, isoToNs } from "../../utils/formatTimestamp";
 
 function severityColor(severity: string): "bad" | "warn" | "neutral" {
   switch (severity) {
-    case "critical": return "bad";
-    case "warning":  return "warn";
-    default:         return "neutral";
+    case "critical":
+      return "bad";
+    case "warning":
+      return "warn";
+    default:
+      return "neutral";
   }
 }
 
 function stateColor(state: string): "bad" | "warn" | "good" | "neutral" {
   switch (state) {
-    case "active":   return "bad";
-    case "pending":  return "warn";
-    case "resolved": return "good";
-    default:         return "neutral";
+    case "active":
+      return "bad";
+    case "pending":
+      return "warn";
+    case "resolved":
+      return "good";
+    default:
+      return "neutral";
   }
 }
 
@@ -109,7 +113,11 @@ function ConditionSummary({ condition }: { condition: Record<string, unknown> })
   }
   if (metric_name && operator && threshold !== undefined) {
     const opSymbol: Record<string, string> = {
-      gt: ">", gte: "≥", lt: "<", lte: "≤", eq: "=",
+      gt: ">",
+      gte: "≥",
+      lt: "<",
+      lte: "≤",
+      eq: "=",
     };
     return <>{`${metric_name} ${opSymbol[operator as string] ?? operator} ${threshold}`}</>;
   }
@@ -309,9 +317,7 @@ export function AlertRuleDetailPage() {
                       {formatTimestamp(isoToNs(firing.occurred_at), format)}
                     </td>
                     <td className="py-2 pr-4 text-[var(--muted)]">
-                      {firing.resolved_at
-                        ? formatTimestamp(isoToNs(firing.resolved_at), format)
-                        : "—"}
+                      {firing.resolved_at ? formatTimestamp(isoToNs(firing.resolved_at), format) : "—"}
                     </td>
                   </tr>
                 ))}

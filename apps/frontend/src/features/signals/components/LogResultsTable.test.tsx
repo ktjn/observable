@@ -40,12 +40,7 @@ test("renders canonical values with severity presentation and message copy", () 
   const onSelect = vi.fn();
 
   render(
-    <LogResultsTable
-      logs={logs}
-      selectedLogId={undefined}
-      onSelectLog={onSelect}
-      timeFormat="iso-utc-ms"
-    />,
+    <LogResultsTable logs={logs} selectedLogId={undefined} onSelectLog={onSelect} timeFormat="iso-utc-ms" />,
   );
 
   const table = screen.getByRole("table", { name: "Log results" });
@@ -96,12 +91,7 @@ test("renders only the ordered selected field keys", () => {
 
 test("shows all columns when visibleColumns is omitted", () => {
   render(
-    <LogResultsTable
-      logs={logs}
-      selectedLogId={undefined}
-      onSelectLog={vi.fn()}
-      timeFormat="iso-utc-ms"
-    />,
+    <LogResultsTable logs={logs} selectedLogId={undefined} onSelectLog={vi.fn()} timeFormat="iso-utc-ms" />,
   );
   expect(screen.getByRole("columnheader", { name: "severity_number" })).toBeInTheDocument();
   expect(screen.getByRole("columnheader", { name: "service.name" })).toBeInTheDocument();

@@ -112,12 +112,11 @@ test("renders runbook URL as a link when present", async () => {
     runbook_url: "https://runbooks.example.com/high-cpu",
   });
   renderPage();
-  await waitFor(() =>
-    screen.getByRole("link", { name: "https://runbooks.example.com/high-cpu" }),
+  await waitFor(() => screen.getByRole("link", { name: "https://runbooks.example.com/high-cpu" }));
+  expect(screen.getByRole("link", { name: "https://runbooks.example.com/high-cpu" })).toHaveAttribute(
+    "href",
+    "https://runbooks.example.com/high-cpu",
   );
-  expect(
-    screen.getByRole("link", { name: "https://runbooks.example.com/high-cpu" }),
-  ).toHaveAttribute("href", "https://runbooks.example.com/high-cpu");
 });
 
 test("shows a Silence action for an active rule and calls silence on click", async () => {
@@ -146,8 +145,6 @@ test("renders dash when runbook URL is null", async () => {
     runbook_url: null,
   });
   renderPage();
-  await waitFor(() =>
-    screen.getByRole("heading", { level: 1, name: "High CPU Alert" }),
-  );
+  await waitFor(() => screen.getByRole("heading", { level: 1, name: "High CPU Alert" }));
   expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
 });

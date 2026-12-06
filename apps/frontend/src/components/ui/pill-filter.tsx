@@ -45,7 +45,7 @@ export function PillFilter({
               rounded && "rounded",
               isActive
                 ? ""
-                : "border-[var(--border)] text-[var(--muted)] hover:border-[var(--brand)] hover:text-[var(--text)]"
+                : "border-[var(--border)] text-[var(--muted)] hover:border-[var(--brand)] hover:text-[var(--text)]",
             )}
           >
             {pill.icon && <span className="opacity-70">{pill.icon}</span>}

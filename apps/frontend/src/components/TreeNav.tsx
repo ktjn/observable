@@ -24,16 +24,11 @@ function isActive(pathname: string, to: string): boolean {
 function hasActiveChild(pathname: string, item: NavTreeItem): boolean {
   if (!item.children) return false;
   return item.children.some(
-    (child) =>
-      (child.to && isActive(pathname, child.to)) ||
-      hasActiveChild(pathname, child),
+    (child) => (child.to && isActive(pathname, child.to)) || hasActiveChild(pathname, child),
   );
 }
 
-function getInitiallyExpanded(
-  items: NavTreeItem[],
-  pathname: string,
-): Set<string> {
+function getInitiallyExpanded(items: NavTreeItem[], pathname: string): Set<string> {
   const expanded = new Set<string>();
   for (const item of items) {
     if (item.children && hasActiveChild(pathname, item)) {
@@ -46,9 +41,7 @@ function getInitiallyExpanded(
 export function TreeNav({ items, pathname: pathnameProp }: TreeNavProps) {
   const location = useLocation();
   const pathname = pathnameProp ?? location.pathname;
-  const [expanded, setExpanded] = useState<Set<string>>(() =>
-    getInitiallyExpanded(items, pathname),
-  );
+  const [expanded, setExpanded] = useState<Set<string>>(() => getInitiallyExpanded(items, pathname));
 
   const toggle = useCallback((id: string) => {
     setExpanded((prev) => {
@@ -86,19 +79,11 @@ type TreeNodeProps = {
   pathname: string;
 };
 
-function TreeNode({
-  item,
-  depth,
-  expanded,
-  onToggle,
-  pathname,
-}: TreeNodeProps) {
+function TreeNode({ item, depth, expanded, onToggle, pathname }: TreeNodeProps) {
   const isExpanded = expanded.has(item.id);
   const hasChildren = !!item.children && item.children.length > 0;
   const isItemActive = item.to ? isActive(pathname, item.to) : false;
-  const hasActiveDescendant = hasChildren
-    ? hasActiveChild(pathname, item)
-    : false;
+  const hasActiveDescendant = hasChildren ? hasActiveChild(pathname, item) : false;
 
   const linkClass =
     `tree-link` +
@@ -128,11 +113,7 @@ function TreeNode({
             {item.label}
           </Link>
         ) : hasChildren ? (
-          <button
-            type="button"
-            className={linkClass}
-            onClick={() => onToggle(item.id)}
-          >
+          <button type="button" className={linkClass} onClick={() => onToggle(item.id)}>
             {Icon && <Icon className="tree-link-icon" aria-hidden="true" size={14} />}
             {item.label}
           </button>

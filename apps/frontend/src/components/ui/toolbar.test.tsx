@@ -5,7 +5,7 @@ test("renders as an accessible toolbar", () => {
   render(
     <Toolbar aria-label="Service filters">
       <button type="button">Refresh</button>
-    </Toolbar>
+    </Toolbar>,
   );
 
   expect(screen.getByRole("toolbar", { name: "Service filters" })).toBeInTheDocument();

@@ -10,10 +10,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -73,15 +75,9 @@ async function mockAlertsApi(page: import("@playwright/test").Page) {
     }
     return route.fulfill({ json: { items: [FIXTURE_RULE_FIRING, FIXTURE_RULE_OK] } });
   });
-  await page.route("**/v1/alerts/rules/rule-1", (route) =>
-    route.fulfill({ json: FIXTURE_RULE_DETAIL })
-  );
-  await page.route("**/v1/slos**", (route) =>
-    route.fulfill({ json: { items: [] } })
-  );
-  await page.route("**/v1/notification-channels**", (route) =>
-    route.fulfill({ json: FIXTURE_CHANNELS })
-  );
+  await page.route("**/v1/alerts/rules/rule-1", (route) => route.fulfill({ json: FIXTURE_RULE_DETAIL }));
+  await page.route("**/v1/slos**", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/v1/notification-channels**", (route) => route.fulfill({ json: FIXTURE_CHANNELS }));
 }
 
 test.describe("alert rule detail", () => {

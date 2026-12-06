@@ -23,7 +23,7 @@ export function Badge({ tone = "neutral", className, children, ...props }: Badge
       className={cn(
         "inline-flex min-h-5 items-center text-[9px] font-bold uppercase tracking-wide",
         toneClasses[tone],
-        className
+        className,
       )}
       {...props}
     >

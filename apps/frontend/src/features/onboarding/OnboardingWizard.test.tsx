@@ -4,9 +4,7 @@ const TENANT_ID = "00000000-0000-0000-0000-000000000002";
 
 let App: typeof import("../../App").default;
 
-function stubFetch(
-  overrides: Record<string, (init?: RequestInit) => Response> = {},
-) {
+function stubFetch(overrides: Record<string, (init?: RequestInit) => Response> = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -28,16 +26,14 @@ function stubFetch(
         return new Response(JSON.stringify({ environments: [] }), { status: 200 });
       }
       if (url.includes("/v1/tenants")) {
-        return new Response(
-          JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
       }
       if (url.includes("/v1/setup/status")) {
-        return new Response(
-          JSON.stringify({ state: "waiting", traces: 0, logs: 0, metrics: 0 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ state: "waiting", traces: 0, logs: 0, metrics: 0 }), {
+          status: 200,
+        });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     }),
@@ -71,7 +67,15 @@ test("shows an already-set-up nudge on a fresh wizard visit when the tenant alre
       new Response(
         JSON.stringify({
           items: [
-            { service_name: "checkout", request_rate: 10, error_rate: 0, p95_latency_ms: 50, slo_breaching: false, active_alert_count: 0, latest_deployment: null },
+            {
+              service_name: "checkout",
+              request_rate: 10,
+              error_rate: 0,
+              p95_latency_ms: 50,
+              slo_breaching: false,
+              active_alert_count: 0,
+              latest_deployment: null,
+            },
           ],
         }),
         { status: 200 },
@@ -82,9 +86,7 @@ test("shows an already-set-up nudge on a fresh wizard visit when the tenant alre
 
   render(<App />);
   await screen.findByRole("heading", { name: "Getting Started" });
-  expect(
-    await screen.findByText(/already (sending|flowing)|telemetry is already/i),
-  ).toBeInTheDocument();
+  expect(await screen.findByText(/already (sending|flowing)|telemetry is already/i)).toBeInTheDocument();
 });
 
 test("does not crash when /v1/services/summary returns a body without an items field", async () => {
@@ -139,9 +141,7 @@ test("does not show the already-set-up nudge when the tenant has no services yet
   await summaryFetched;
   await act(async () => {});
 
-  expect(
-    screen.queryByText(/already (sending|flowing)|telemetry is already/i),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/already (sending|flowing)|telemetry is already/i)).not.toBeInTheDocument();
 });
 
 test("Next button disabled until language selected", async () => {
@@ -190,12 +190,8 @@ test("creates token and shows waiting step", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Next →" }));
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
 
-  await waitFor(() =>
-    expect(screen.getByText("secret-token-abc")).toBeInTheDocument(),
-  );
-  await waitFor(() =>
-    expect(screen.getByRole("status")).toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.getByText("secret-token-abc")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
   expect(screen.getByRole("status").className).toContain("motion-safe:animate-pulse");
 });
 
@@ -218,10 +214,7 @@ test("shows success state when signals detected", async () => {
       return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
     },
     "/v1/setup/status": () =>
-      new Response(
-        JSON.stringify({ state: "detected", traces: 1, logs: 0, metrics: 0 }),
-        { status: 200 },
-      ),
+      new Response(JSON.stringify({ state: "detected", traces: 1, logs: 0, metrics: 0 }), { status: 200 }),
   });
   vi.resetModules();
   ({ default: App } = await import("../../App"));
@@ -232,10 +225,9 @@ test("shows success state when signals detected", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Next →" }));
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
 
-  await waitFor(
-    () => expect(screen.getByText(/first signal arrived/i)).toBeInTheDocument(),
-    { timeout: 10000 },
-  );
+  await waitFor(() => expect(screen.getByText(/first signal arrived/i)).toBeInTheDocument(), {
+    timeout: 10000,
+  });
 });
 
 test("skip wizard sets complete flag", async () => {

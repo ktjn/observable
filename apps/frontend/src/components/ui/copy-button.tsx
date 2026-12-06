@@ -96,17 +96,13 @@ export function CopyButton({
         visibility === "hover" &&
           cn(
             "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
-            copied && "opacity-100"
+            copied && "opacity-100",
           ),
-        className
+        className,
       )}
       {...props}
     >
-      {copied ? (
-        <Check className={sizeClasses[size]} />
-      ) : (
-        <Copy className={sizeClasses[size]} />
-      )}
+      {copied ? <Check className={sizeClasses[size]} /> : <Copy className={sizeClasses[size]} />}
     </button>
   );
 }
@@ -129,10 +125,7 @@ export function CopyableText({
   ...props
 }: CopyableTextProps) {
   return (
-    <span
-      className={cn("group inline-flex min-w-0 max-w-full items-center gap-1", className)}
-      {...props}
-    >
+    <span className={cn("group inline-flex min-w-0 max-w-full items-center gap-1", className)} {...props}>
       <span className={cn("truncate", mono && "font-mono")}>{children ?? value}</span>
       <CopyButton value={value} label={label} size={size} />
     </span>

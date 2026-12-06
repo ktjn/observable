@@ -29,8 +29,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
-    Link: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { children?: React.ReactNode }) =>
-      <a {...props}>{children}</a>,
+    Link: ({
+      children,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { children?: React.ReactNode }) => (
+      <a {...props}>{children}</a>
+    ),
   };
 });
 
@@ -77,14 +81,12 @@ beforeEach(() => {
 });
 
 test("renders page header with Reliability eyebrow", async () => {
-  
   renderPage();
   await waitFor(() => screen.getByRole("heading", { level: 1, name: "Incidents" }));
   expect(screen.getByText("Reliability")).toBeInTheDocument();
 });
 
 test("renders MetricCard summary row with correct counts", async () => {
-  
   renderPage();
   // Wait for the data to load by checking for a metric value or the table content
   await waitFor(() => expect(screen.getByText("Database CPU spike")).toBeInTheDocument());
@@ -106,7 +108,6 @@ test("renders MetricCard summary row with correct counts", async () => {
 });
 
 test("renders filter pills and filters table on click", async () => {
-  
   renderPage();
   await waitFor(() => screen.getByText("Database CPU spike"));
 

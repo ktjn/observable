@@ -9,15 +9,34 @@ const INCIDENT_ID = "11111111-1111-1111-1111-111111111111";
 const WCAG_22_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const TIMELINE = [
-  { event_time: "2026-11-14T23:30:00Z", event_type: "triggered", actor: "alert-evaluator", message: "Error rate > 5%" },
-  { event_time: "2026-11-14T23:41:07Z", event_type: "comment", actor: "payments@example.com", message: "Card retries paused" },
-  { event_time: "2026-11-15T00:05:59Z", event_type: "comment", actor: "platform@example.com", message: "Failover complete" },
+  {
+    event_time: "2026-11-14T23:30:00Z",
+    event_type: "triggered",
+    actor: "alert-evaluator",
+    message: "Error rate > 5%",
+  },
+  {
+    event_time: "2026-11-14T23:41:07Z",
+    event_type: "comment",
+    actor: "payments@example.com",
+    message: "Card retries paused",
+  },
+  {
+    event_time: "2026-11-15T00:05:59Z",
+    event_type: "comment",
+    actor: "platform@example.com",
+    message: "Failover complete",
+  },
 ];
 
 async function mockShell(page: Page) {
   await page.route("**/v1/auth/me", (route) =>
     route.fulfill({
-      json: { user_id: TENANT_ID, email: "responder@example.com", tenants: [{ tenant_id: TENANT_ID, role: "admin" }] },
+      json: {
+        user_id: TENANT_ID,
+        email: "responder@example.com",
+        tenants: [{ tenant_id: TENANT_ID, role: "admin" }],
+      },
     }),
   );
   await page.route("**/v1/tenants", (route) =>
@@ -157,7 +176,12 @@ async function mockAlertFeed(page: Page) {
   });
   await page.route("**/v1/alerts/rules**", (route) =>
     route.fulfill({
-      json: { items: [rule("rule-1", "Checkout 5xx", "critical", true), rule("rule-2", "Ledger lag", "warning", false)] },
+      json: {
+        items: [
+          rule("rule-1", "Checkout 5xx", "critical", true),
+          rule("rule-2", "Ledger lag", "warning", false),
+        ],
+      },
     }),
   );
   await page.route("**/v1/slos**", (route) => route.fulfill({ json: { items: [] } }));
@@ -236,7 +260,10 @@ test.describe("OBS-19-04: critical workflows meet WCAG 2.2 AA", () => {
 });
 
 test.describe("OBS-19-05: one timeline across time zones", () => {
-  test("responders in Tokyo and New York read the same instants in the same order", async ({ browser, baseURL }) => {
+  test("responders in Tokyo and New York read the same instants in the same order", async ({
+    browser,
+    baseURL,
+  }) => {
     const read = async (timezoneId: string) => {
       const context = await browser.newContext({ baseURL, timezoneId, locale: "en-US" });
       const page = await context.newPage();

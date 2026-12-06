@@ -130,9 +130,7 @@ export default function DashboardsPage() {
               <Button variant="secondary" onClick={handleCancelCreate}>
                 Cancel
               </Button>
-              {createError && (
-                <span className="text-sm text-[var(--bad)]">{createError}</span>
-              )}
+              {createError && <span className="text-sm text-[var(--bad)]">{createError}</span>}
             </>
           ) : (
             <>
@@ -169,10 +167,7 @@ export default function DashboardsPage() {
           description="Create your first dashboard by promoting a query from Logs, Traces, or Metrics."
         />
       ) : (
-        <div
-          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
-          aria-label="Dashboard cards"
-        >
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3" aria-label="Dashboard cards">
           {data?.items.map((dashboard) => (
             <DashboardCard
               key={dashboard.dashboard_id}

@@ -25,16 +25,14 @@ test("click copies the value and shows a Copied state that reverts", async () =>
   expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
 
   vi.advanceTimersByTime(1500);
-  expect(
-    await screen.findByRole("button", { name: "Copy trace id" })
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Copy trace id" })).toBeInTheDocument();
 });
 
 test("blurs itself after a click so it doesn't stay visible via :focus-within forever", async () => {
   render(
     <div className="group">
       <CopyButton value="trace-123" label="Copy trace id" />
-    </div>
+    </div>,
   );
   const button = screen.getByRole("button", { name: "Copy trace id" });
   button.focus();
@@ -73,9 +71,7 @@ test("logs and recovers when both copy paths fail", async () => {
 
   await vi.waitFor(() => expect(consoleError).toHaveBeenCalled());
   vi.advanceTimersByTime(1500);
-  expect(
-    await screen.findByRole("button", { name: "Copy" })
-  ).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Copy" })).toBeInTheDocument();
 });
 
 test("clicking does not bubble to an ancestor click handler", () => {
@@ -83,7 +79,7 @@ test("clicking does not bubble to an ancestor click handler", () => {
   render(
     <div onClick={onAncestorClick}>
       <CopyButton value="row-value" />
-    </div>
+    </div>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Copy" }));
   expect(onAncestorClick).not.toHaveBeenCalled();
@@ -93,7 +89,7 @@ test("CopyableText renders display children and copies the underlying value", as
   render(
     <CopyableText value="full-id-value" mono>
       full-id…
-    </CopyableText>
+    </CopyableText>,
   );
   expect(screen.getByText("full-id…")).toBeInTheDocument();
 

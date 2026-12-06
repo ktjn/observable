@@ -47,9 +47,7 @@ export function useReadonlyViewSubscription(
         queryClient,
         transport: runtime.viewSubscriptions?.transport ?? noopTransport,
         confirmTenant: () =>
-          runtime.viewSubscriptions
-            ? runtime.viewSubscriptions.confirmTenant()
-            : Promise.resolve(null),
+          runtime.viewSubscriptions ? runtime.viewSubscriptions.confirmTenant() : Promise.resolve(null),
       }),
     [queryClient, runtime],
   );

@@ -175,21 +175,23 @@ describe("QueryWorkbench", () => {
 
     expect(await within(metricsBlock).findByTestId("workbench-results-loading")).toBeInTheDocument();
     resolveQuery(FRAME_RESPONSE);
-    await waitFor(() => expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument(),
+    );
 
     expect(mockSubmit).toHaveBeenCalledWith(
       "test-tenant",
       expect.objectContaining({
         mode: "execute",
         question: "p95 latency",
-          base_ir: expect.objectContaining({
-            operation: "catalog",
-            signals: ["metrics"],
-            time_range: {
-              from: "1700000000000000000",
-              to: "1700003600000000000",
-            },
-          }),
+        base_ir: expect.objectContaining({
+          operation: "catalog",
+          signals: ["metrics"],
+          time_range: {
+            from: "1700000000000000000",
+            to: "1700003600000000000",
+          },
+        }),
       }),
     );
     expect(within(metricsBlock).getByTestId("workbench-question")).toHaveTextContent("p95 latency");
@@ -211,16 +213,22 @@ describe("QueryWorkbench", () => {
       target: { value: "p95 latency" },
     });
     fireEvent.click(within(metricsBlock).getByTestId("workbench-run-metrics"));
-    await waitFor(() => expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument(),
+    );
 
     fireEvent.change(within(logsBlock).getByRole("textbox"), {
       target: { value: "error logs" },
     });
     fireEvent.click(within(logsBlock).getByTestId("workbench-run-logs"));
-    await waitFor(() => expect(within(logsBlock).getByTestId("workbench-results-decline")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(logsBlock).getByTestId("workbench-results-decline")).toBeInTheDocument(),
+    );
 
     expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument();
-    expect(within(logsBlock).getByTestId("workbench-results-decline")).toHaveTextContent("outside the NLQ scope");
+    expect(within(logsBlock).getByTestId("workbench-results-decline")).toHaveTextContent(
+      "outside the NLQ scope",
+    );
   });
 
   test("switching a block to raw mode preserves the draft and submits raw JSON directly", async () => {
@@ -237,7 +245,9 @@ describe("QueryWorkbench", () => {
     expect(within(metricsBlock).getByLabelText("Raw IR editor")).toHaveValue('{"metric":"latency_ms"}');
 
     fireEvent.click(within(metricsBlock).getByTestId("workbench-run-metrics"));
-    await waitFor(() => expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument(),
+    );
 
     expect(mockSubmit).toHaveBeenCalledWith(
       "test-tenant",

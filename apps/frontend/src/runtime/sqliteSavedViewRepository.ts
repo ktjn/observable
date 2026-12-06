@@ -72,7 +72,10 @@ function mapGrant(row: Record<string, SqliteValue>): GrantItem {
 }
 
 function newViewId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `3a7f9c12-4b8d-4e51-9c23-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `3a7f9c12-4b8d-4e51-9c23-${Date.now().toString(16).padStart(12, "0").slice(-12)}`
+  );
 }
 
 /** SQLite-backed control-plane repository for browser-local saved views. */

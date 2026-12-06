@@ -1,9 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import type {
-  InfrastructureEntitySummary,
-  InfrastructureEntityType,
-} from "../api/infrastructure";
+import type { InfrastructureEntitySummary, InfrastructureEntityType } from "../api/infrastructure";
 import { formatTimestamp } from "../utils/formatTimestamp";
 import { useTimeDisplay } from "../lib/timeDisplay";
 import { Badge } from "../components/ui/badge";
@@ -25,7 +22,8 @@ export default function InfrastructureDetailPage() {
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["infrastructure-detail", tenantId, entityType, canonicalEntityId],
-    queryFn: () => runtime.infrastructure.get(tenantId, entityType as InfrastructureEntityType, canonicalEntityId),
+    queryFn: () =>
+      runtime.infrastructure.get(tenantId, entityType as InfrastructureEntityType, canonicalEntityId),
     enabled: !!entityType && !!entityId,
   });
 

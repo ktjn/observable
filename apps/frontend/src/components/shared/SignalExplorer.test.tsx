@@ -122,7 +122,12 @@ test("panel container has w-1/4 class when open", () => {
 
 test("query input calls onQuerySubmit with the raw text", async () => {
   const onQuerySubmit = vi.fn();
-  const baseIr = { operation: "table", signals: ["logs"], filters: [], time_range: { from: "now-1h", to: "now" } };
+  const baseIr = {
+    operation: "table",
+    signals: ["logs"],
+    filters: [],
+    time_range: { from: "now-1h", to: "now" },
+  };
   mockSubmit.mockResolvedValue({
     type: "ir",
     ir: {

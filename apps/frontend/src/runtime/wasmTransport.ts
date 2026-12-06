@@ -184,9 +184,12 @@ registerWasmRoute("GET", "/v1/logs/histogram", async (_params, route) => {
 registerWasmRoute("GET", "/v1/logs", async (_params, route) => {
   const { executeLogsSearch } = await import("../playground/engineClient");
   const query = route.query ?? {};
-  const facets =
-    typeof query.facets === "string" ? query.facets.split(",").filter(Boolean) : undefined;
-  const { logs, total, facets: resultFacets } = await executeLogsSearch({
+  const facets = typeof query.facets === "string" ? query.facets.split(",").filter(Boolean) : undefined;
+  const {
+    logs,
+    total,
+    facets: resultFacets,
+  } = await executeLogsSearch({
     traceId: query.trace_id as string | undefined,
     spanId: query.span_id as string | undefined,
     service: query.service as string | undefined,
@@ -504,9 +507,7 @@ let notificationChannelRepositoryPromise:
 
 async function notificationChannelRepository() {
   notificationChannelRepositoryPromise ??= (async () => {
-    const { SqliteNotificationChannelRepository } = await import(
-      "./sqliteNotificationChannelRepository"
-    );
+    const { SqliteNotificationChannelRepository } = await import("./sqliteNotificationChannelRepository");
     return SqliteNotificationChannelRepository.open();
   })();
   return notificationChannelRepositoryPromise;

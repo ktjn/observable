@@ -1,9 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  otelSeverity,
-  formatLogMessage,
-  formatContextValue,
-} from "./logFormatting";
+import { otelSeverity, formatLogMessage, formatContextValue } from "./logFormatting";
 
 describe("otelSeverity", () => {
   it("returns TRACE with muted tone for severity < 5", () => {
@@ -45,9 +41,7 @@ describe("formatLogMessage", () => {
   });
 
   it("extracts the message field from an object", () => {
-    expect(formatLogMessage({ message: "extracted message", level: "info" })).toBe(
-      "extracted message"
-    );
+    expect(formatLogMessage({ message: "extracted message", level: "info" })).toBe("extracted message");
   });
 
   it("extracts the msg field when message is absent", () => {
@@ -86,7 +80,9 @@ describe("formatLogMessage", () => {
   });
 
   it("formats JSON-encoded body with no message field as key=value pairs", () => {
-    expect(formatLogMessage('{"event":"cache_miss","cache":"catalog"}')).toBe("event=cache_miss cache=catalog");
+    expect(formatLogMessage('{"event":"cache_miss","cache":"catalog"}')).toBe(
+      "event=cache_miss cache=catalog",
+    );
   });
 
   it("returns plain (non-JSON) string body unchanged", () => {

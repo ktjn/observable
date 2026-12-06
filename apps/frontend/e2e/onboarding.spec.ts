@@ -10,10 +10,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -21,7 +23,7 @@ test.describe("onboarding wizard", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
     await page.route("**/v1/setup/status", (route) =>
-      route.fulfill({ json: { state: "waiting", traces: 0, logs: 0, metrics: 0 } })
+      route.fulfill({ json: { state: "waiting", traces: 0, logs: 0, metrics: 0 } }),
     );
     await page.route("**/v1/services/summary**", (route) => route.fulfill({ json: { items: [] } }));
   });
@@ -121,7 +123,7 @@ test.describe("onboarding wizard", () => {
     await page.route("**/v1/setup/status", (route) =>
       route.fulfill({
         json: { state: "detected", traces: 5, logs: 3, metrics: 1 },
-      })
+      }),
     );
     await page.goto("/getting-started");
     await page.waitForSelector("text=Choose language");

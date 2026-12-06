@@ -14,16 +14,12 @@ const sampleFacets = {
 };
 
 test("renders nothing when facets are undefined", () => {
-  const { container } = render(
-    <FacetSidebar facets={undefined} onFacetClick={vi.fn()} />
-  );
+  const { container } = render(<FacetSidebar facets={undefined} onFacetClick={vi.fn()} />);
   expect(container.firstChild).toBeNull();
 });
 
 test("renders nothing when facets object is empty", () => {
-  const { container } = render(
-    <FacetSidebar facets={{}} onFacetClick={vi.fn()} />
-  );
+  const { container } = render(<FacetSidebar facets={{}} onFacetClick={vi.fn()} />);
   expect(container.firstChild).toBeNull();
 });
 

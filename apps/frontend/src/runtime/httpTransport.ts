@@ -7,7 +7,11 @@ import type { RequestTransport, RouteRequest } from "./requestTransport";
  * reads `.message`.
  */
 export class HttpTransportError extends Error {
-  constructor(message: string, readonly status: number, readonly body?: unknown) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body?: unknown,
+  ) {
     super(message);
     this.name = "HttpTransportError";
   }

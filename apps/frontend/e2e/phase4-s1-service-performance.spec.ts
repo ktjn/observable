@@ -73,14 +73,38 @@ async function mockServicePerfApi(page: Page, opts: MockOptions) {
         buckets: isBaseline
           ? [
               { start_ms: fromMs, end_ms: fromMs + step, p50_ms: 40, p95_ms: 140, request_rate: 10 },
-              { start_ms: fromMs + step, end_ms: fromMs + 2 * step, p50_ms: 45, p95_ms: 150, request_rate: 11 },
-              { start_ms: fromMs + 2 * step, end_ms: fromMs + 3 * step, p50_ms: 42, p95_ms: 145, request_rate: 12 },
+              {
+                start_ms: fromMs + step,
+                end_ms: fromMs + 2 * step,
+                p50_ms: 45,
+                p95_ms: 150,
+                request_rate: 11,
+              },
+              {
+                start_ms: fromMs + 2 * step,
+                end_ms: fromMs + 3 * step,
+                p50_ms: 42,
+                p95_ms: 145,
+                request_rate: 12,
+              },
               { start_ms: fromMs + 3 * step, end_ms: toMs, p50_ms: 38, p95_ms: 135, request_rate: 9 },
             ]
           : [
               { start_ms: fromMs, end_ms: fromMs + step, p50_ms: 50, p95_ms: 210, request_rate: 14 },
-              { start_ms: fromMs + step, end_ms: fromMs + 2 * step, p50_ms: 55, p95_ms: 220, request_rate: 15 },
-              { start_ms: fromMs + 2 * step, end_ms: fromMs + 3 * step, p50_ms: 0, p95_ms: 0, request_rate: 0 },
+              {
+                start_ms: fromMs + step,
+                end_ms: fromMs + 2 * step,
+                p50_ms: 55,
+                p95_ms: 220,
+                request_rate: 15,
+              },
+              {
+                start_ms: fromMs + 2 * step,
+                end_ms: fromMs + 3 * step,
+                p50_ms: 0,
+                p95_ms: 0,
+                request_rate: 0,
+              },
               { start_ms: fromMs + 3 * step, end_ms: toMs, p50_ms: 60, p95_ms: 240, request_rate: 16 },
             ],
       },
@@ -94,7 +118,9 @@ async function mockServicePerfApi(page: Page, opts: MockOptions) {
 }
 
 test.describe("Phase 4 S1: Service performance, demand gaps, and degraded vs unavailable", () => {
-  test("OBS-04-01: unassessed without approved latency target, slow when breaching approved target", async ({ page }) => {
+  test("OBS-04-01: unassessed without approved latency target, slow when breaching approved target", async ({
+    page,
+  }) => {
     await mockServicePerfApi(page, {
       errorRate: 0.01,
       p95LatencyMs: 180,
@@ -128,7 +154,9 @@ test.describe("Phase 4 S1: Service performance, demand gaps, and degraded vs una
     await expect(page.getByTestId("responsiveness-assessment")).toContainText("Slow — breaching target");
   });
 
-  test("OBS-04-02: compare=prev overlays baseline demand and missing demand is shown as gaps", async ({ page }) => {
+  test("OBS-04-02: compare=prev overlays baseline demand and missing demand is shown as gaps", async ({
+    page,
+  }) => {
     await mockServicePerfApi(page, {
       errorRate: 0.01,
       p95LatencyMs: 220,
@@ -140,13 +168,17 @@ test.describe("Phase 4 S1: Service performance, demand gaps, and degraded vs una
     const graph = page.getByRole("group", { name: "Service throughput graph" });
     await expect(graph).toBeVisible();
     await expect(graph).toContainText("Req/s Baseline");
-    await expect(page.getByTestId("service-histogram-disclosure")).toContainText("missing demand shown as gaps");
+    await expect(page.getByTestId("service-histogram-disclosure")).toContainText(
+      "missing demand shown as gaps",
+    );
 
     const reqRatePolylines = graph.locator('polyline[data-series-key="request_rate"]');
     await expect(reqRatePolylines).toHaveCount(2);
   });
 
-  test("OBS-04-03: functioning slow service is degraded (never unavailable), total failure is unavailable", async ({ page }) => {
+  test("OBS-04-03: functioning slow service is degraded (never unavailable), total failure is unavailable", async ({
+    page,
+  }) => {
     await mockServicePerfApi(page, {
       errorRate: 0.01,
       p95LatencyMs: 650,

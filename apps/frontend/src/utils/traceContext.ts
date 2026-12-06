@@ -48,7 +48,9 @@ export function traceContextEntries(trace: TraceResponse, format: TimeFormat): [
   ]);
   for (const [key, value] of Object.entries(root.attributes ?? {}).sort(([a], [b]) => a.localeCompare(b)))
     entries.push([`span.${key}`, formatContextValue(value)]);
-  for (const [key, value] of Object.entries(root.resource_attributes ?? {}).sort(([a], [b]) => a.localeCompare(b)))
+  for (const [key, value] of Object.entries(root.resource_attributes ?? {}).sort(([a], [b]) =>
+    a.localeCompare(b),
+  ))
     entries.push([`resource.${key}`, formatContextValue(value)]);
   return entries;
 }

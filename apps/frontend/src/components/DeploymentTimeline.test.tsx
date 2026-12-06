@@ -3,7 +3,7 @@ import { markerPosition, markerColor } from "./DeploymentTimeline";
 
 describe("markerPosition", () => {
   const rangeStart = new Date("2024-01-01T00:00:00Z").getTime();
-  const rangeEnd   = new Date("2024-01-01T01:00:00Z").getTime();
+  const rangeEnd = new Date("2024-01-01T01:00:00Z").getTime();
   const width = 400;
 
   it("places marker at left edge when at rangeStart", () => {

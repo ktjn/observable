@@ -1,6 +1,11 @@
 import { catalogPageSize, type CatalogRuntime } from "../runtime/catalogContract";
 
-async function get<T>(_tenant: string, path: string, signal?: AbortSignal, root = "/v1/catalog/"): Promise<T> {
+async function get<T>(
+  _tenant: string,
+  path: string,
+  signal?: AbortSignal,
+  root = "/v1/catalog/",
+): Promise<T> {
   const response = await fetch(`${root}${path}`, {
     credentials: "include",
     cache: "no-store",
@@ -18,7 +23,12 @@ class CatalogHttpError extends Error {
   }
 }
 
-async function record<T>(tenant: string, path: string, signal?: AbortSignal, root?: string): Promise<T | null> {
+async function record<T>(
+  tenant: string,
+  path: string,
+  signal?: AbortSignal,
+  root?: string,
+): Promise<T | null> {
   try {
     return await get<T>(tenant, path, signal, root);
   } catch (error) {
@@ -48,8 +58,13 @@ export const httpCatalog: CatalogRuntime = {
   providerGaps: (tenant, signal) => get(tenant, "providers/gaps", signal),
   ownerlessAssets: (tenant, signal) => get(tenant, "assets?ownerless=true", signal),
   // The service review is composed by observable-query from catalog, health and objectives.
-  review: (tenant, id, environmentClass, signal) => record(tenant,
-    `${encodeURIComponent(id)}?${new URLSearchParams({ environment_class: environmentClass })}`, signal, reviewRoot),
+  review: (tenant, id, environmentClass, signal) =>
+    record(
+      tenant,
+      `${encodeURIComponent(id)}?${new URLSearchParams({ environment_class: environmentClass })}`,
+      signal,
+      reviewRoot,
+    ),
   reviews: (tenant, environmentClass, scope, offset, signal, options) => {
     const params = new URLSearchParams({
       environment_class: environmentClass,
@@ -65,6 +80,11 @@ export const httpCatalog: CatalogRuntime = {
     }
     return get(tenant, `?${params}`, signal, reviewRoot.slice(0, -1));
   },
-  overview: (tenant, environmentClass, offset, signal) => get(tenant,
-    `?${new URLSearchParams({ environment_class: environmentClass, offset: String(offset) })}`, signal, "/v1/overview/services"),
+  overview: (tenant, environmentClass, offset, signal) =>
+    get(
+      tenant,
+      `?${new URLSearchParams({ environment_class: environmentClass, offset: String(offset) })}`,
+      signal,
+      "/v1/overview/services",
+    ),
 };

@@ -226,9 +226,7 @@ test("submitting with a name calls createDashboard", async () => {
       ],
     }),
   );
-  await waitFor(() =>
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/dashboards/dash-new" }),
-  );
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ to: "/dashboards/dash-new" }));
 });
 
 test("dashboard card shows created_at date", async () => {

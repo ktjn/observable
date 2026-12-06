@@ -82,9 +82,7 @@ export function ExplorerControlsBar({
   const [sharedCopied, setSharedCopied] = useState(false);
   const [compareTarget, setCompareTarget] = useState("");
 
-  const activeComparisons = comparisonSubjects.filter((s) =>
-    selectedCompareIds.includes(s.id),
-  );
+  const activeComparisons = comparisonSubjects.filter((s) => selectedCompareIds.includes(s.id));
 
   function handleShare() {
     if (shareUrl && typeof navigator !== "undefined" && navigator.clipboard) {
@@ -155,11 +153,7 @@ export function ExplorerControlsBar({
         </Button>
 
         {shareUrl && (
-          <Button
-            variant="secondary"
-            data-testid="share-scoped-view-button"
-            onClick={handleShare}
-          >
+          <Button variant="secondary" data-testid="share-scoped-view-button" onClick={handleShare}>
             {sharedCopied ? "Shared link copied" : "Share scoped view"}
           </Button>
         )}
@@ -205,11 +199,7 @@ export function ExplorerControlsBar({
               {r.field}={r.value}
             </Badge>
           ))}
-          <Button
-            variant="ghost"
-            data-testid="undo-refinement-button"
-            onClick={onUndoRefinement}
-          >
+          <Button variant="ghost" data-testid="undo-refinement-button" onClick={onUndoRefinement}>
             Undo last refinement
           </Button>
         </div>
@@ -228,7 +218,8 @@ export function ExplorerControlsBar({
               <span className="text-[var(--muted)]">({anomalyCandidate.comparisonPeriod})</span>
             </div>
             <span className="text-[var(--muted)]">
-              Uncertainty: {anomalyCandidate.uncertaintyLabel} · Statistical suggestion, not a confirmed incident
+              Uncertainty: {anomalyCandidate.uncertaintyLabel} · Statistical suggestion, not a confirmed
+              incident
             </span>
           </div>
         </Panel>

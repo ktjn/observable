@@ -315,14 +315,14 @@ interface EngineState {
     fromNs: string,
     toNs: string,
     bucketCount: number,
-    service: string | undefined
+    service: string | undefined,
   ) => string;
   renderLogSearchSql: (irJson: string) => string;
   renderLogHistogramSql: (
     fromNs: string,
     toNs: string,
     bucketCount: number,
-    service: string | undefined
+    service: string | undefined,
   ) => string;
   renderServiceSummarySql: (fromNs: string, toNs: string, environment: string | undefined) => string;
   computeServiceSummaries: (rowsJson: string, durationSecs: number, sloRowsJson: string) => string;
@@ -330,7 +330,7 @@ interface EngineState {
     fromNs: string,
     toNs: string,
     environment: string | undefined,
-    service: string | undefined
+    service: string | undefined,
   ) => string;
   computeTopologyEdges: (rowsJson: string) => string;
   generateMetricsJson: (seed: number, nowUnixNano: string) => string;
@@ -341,7 +341,7 @@ interface EngineState {
     service: string,
     environment: string,
     metricType: string,
-    unit: string
+    unit: string,
   ) => string;
   generateChangeEventsJson: (seed: number, nowUnixNano: string) => string;
   generateSloDefinitionsJson: (seed: number) => string;
@@ -351,13 +351,13 @@ interface EngineState {
     eventType: string | undefined,
     fromNs: string,
     toNs: string,
-    limit: number
+    limit: number,
   ) => string;
   renderResponseTimeHistogramSql: (
     fromNs: string,
     toNs: string,
     bucketCount: number,
-    serviceName: string
+    serviceName: string,
   ) => string;
   conn: { query: (sql: string) => Promise<{ toArray: () => Record<string, unknown>[] }> };
 }
@@ -380,7 +380,7 @@ async function emitSystemLog(
   conn: EngineState["conn"],
   severityNumber: number,
   severityText: string,
-  body: string
+  body: string,
 ): Promise<void> {
   const nowNs = BigInt(Date.now()) * 1_000_000n;
   const logId = `sys-${nowNs}-${systemLogCounter++}`;
@@ -394,7 +394,7 @@ function insertChangeEventsSql(events: GeneratedChangeEvent[]): string {
         `('${escapeSqlString(e.change_event_id)}', '${escapeSqlString(e.event_type)}', ` +
         `'${escapeSqlString(e.service_name)}', '${escapeSqlString(e.environment)}', ` +
         `'${escapeSqlString(e.title)}', '${escapeSqlString(e.description)}', ` +
-        `${e.occurred_at_unix_nano}, '${escapeSqlString(e.source)}')`
+        `${e.occurred_at_unix_nano}, '${escapeSqlString(e.source)}')`,
     )
     .join(", ");
   return `INSERT INTO change_events VALUES ${values}`;
@@ -406,7 +406,7 @@ function insertSloDefinitionsSql(defs: GeneratedSloDefinition[]): string {
       (d) =>
         `('${escapeSqlString(d.slo_id)}', '${escapeSqlString(d.service_name)}', ` +
         `'${escapeSqlString(d.environment)}', ${d.target}, ${d.window_days}, ` +
-        `${d.burn_rate_fast_threshold}, ${d.burn_rate_slow_threshold})`
+        `${d.burn_rate_fast_threshold}, ${d.burn_rate_slow_threshold})`,
     )
     .join(", ");
   return `INSERT INTO slo_definitions VALUES ${values}`;
@@ -414,7 +414,7 @@ function insertSloDefinitionsSql(defs: GeneratedSloDefinition[]): string {
 
 async function seedSloDefinitionsIfEmpty(state: EngineState, seed: number): Promise<void> {
   const existingCount = Number(
-    (await state.conn.query("SELECT count(*) AS n FROM slo_definitions")).toArray()[0]?.n ?? 0
+    (await state.conn.query("SELECT count(*) AS n FROM slo_definitions")).toArray()[0]?.n ?? 0,
   );
   if (existingCount > 0) return;
   const defs: GeneratedSloDefinition[] = JSON.parse(state.generateSloDefinitionsJson(seed));
@@ -424,9 +424,7 @@ async function seedSloDefinitionsIfEmpty(state: EngineState, seed: number): Prom
 }
 
 /** Restores `seededSeries` (needed by live-tick modulation) from an OPFS-persisted database. */
-async function loadExistingMetricSeries(
-  conn: EngineState["conn"]
-): Promise<ProcessedMetricSeries[]> {
+async function loadExistingMetricSeries(conn: EngineState["conn"]): Promise<ProcessedMetricSeries[]> {
   const rows = (await conn.query("SELECT * FROM metric_series")).toArray();
   return rows.map((row) => ({
     tenant_id: String(row.tenant_id),
@@ -481,25 +479,13 @@ async function appendLiveTick(state: EngineState): Promise<void> {
     const tickSeed = (currentSeed + liveTickSeq * 7919) >>> 0;
 
     const spans: ProcessedSpan[] = JSON.parse(
-      state.processGeneratedSpansJson(
-        state.generateSpansJson(tickSeed, nowUnixNano),
-        DEMO_TENANT_ID
-      )
+      state.processGeneratedSpansJson(state.generateSpansJson(tickSeed, nowUnixNano), DEMO_TENANT_ID),
     );
     const logs: ProcessedLog[] = JSON.parse(
-      state.processGeneratedLogsJson(
-        state.generateLogsJson(tickSeed, nowUnixNano),
-        DEMO_TENANT_ID
-      )
+      state.processGeneratedLogsJson(state.generateLogsJson(tickSeed, nowUnixNano), DEMO_TENANT_ID),
     );
-    const [generatedSeries, generatedPoints]: [
-      ProcessedMetricSeries[],
-      ProcessedMetricPoint[],
-    ] = JSON.parse(
-      state.processGeneratedMetricsJson(
-        state.generateMetricsJson(tickSeed, nowUnixNano),
-        DEMO_TENANT_ID
-      )
+    const [generatedSeries, generatedPoints]: [ProcessedMetricSeries[], ProcessedMetricPoint[]] = JSON.parse(
+      state.processGeneratedMetricsJson(state.generateMetricsJson(tickSeed, nowUnixNano), DEMO_TENANT_ID),
     );
 
     const batch = buildLiveTelemetryMicroBatch({
@@ -532,7 +518,7 @@ async function appendLiveTick(state: EngineState): Promise<void> {
       9,
       "INFO",
       `live tick ${liveTickSeq}: wrote ${batch.spans.length} spans, ${batch.logs.length} logs, ` +
-        `${batch.points.length} points in ${tickDurationMs.toFixed(1)}ms`
+        `${batch.points.length} points in ${tickDurationMs.toFixed(1)}ms`,
     );
   } finally {
     tickInFlight = false;
@@ -556,7 +542,7 @@ async function initEngine(): Promise<EngineState> {
   // against this worker's own location.
   const mainWorkerUrl = new URL(bundle.mainWorker!, self.location.href).href;
   const dbWorkerUrl = URL.createObjectURL(
-    new Blob([`importScripts("${mainWorkerUrl}");`], { type: "text/javascript" })
+    new Blob([`importScripts("${mainWorkerUrl}");`], { type: "text/javascript" }),
   );
   const dbWorker = new Worker(dbWorkerUrl);
   const logger = new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING);
@@ -584,29 +570,29 @@ async function initEngine(): Promise<EngineState> {
     "CREATE TABLE IF NOT EXISTS spans (" +
       "tenant_id VARCHAR, trace_id VARCHAR, span_id VARCHAR, parent_span_id VARCHAR, " +
       "service_name VARCHAR, operation_name VARCHAR, duration_ns BIGINT, " +
-      "status_code VARCHAR, environment VARCHAR, start_time_unix_nano BIGINT)"
+      "status_code VARCHAR, environment VARCHAR, start_time_unix_nano BIGINT)",
   );
   await conn.query(
     "CREATE TABLE IF NOT EXISTS logs (" +
       "tenant_id VARCHAR, log_id VARCHAR, timestamp_unix_nano BIGINT, observed_timestamp_unix_nano BIGINT, " +
       "severity_number INTEGER, severity_text VARCHAR, body VARCHAR, " +
       "trace_id VARCHAR, span_id VARCHAR, service_name VARCHAR, " +
-      "environment VARCHAR, host_id VARCHAR)"
+      "environment VARCHAR, host_id VARCHAR)",
   );
   await conn.query(
     "CREATE TABLE IF NOT EXISTS metric_series (" +
       "tenant_id VARCHAR, metric_series_id VARCHAR, metric_name VARCHAR, description VARCHAR, unit VARCHAR, " +
       "metric_type VARCHAR, is_monotonic BOOLEAN, aggregation_temporality VARCHAR, " +
-      "service_name VARCHAR, environment VARCHAR)"
+      "service_name VARCHAR, environment VARCHAR)",
   );
   await conn.query(
     "CREATE TABLE IF NOT EXISTS metric_points (" +
-      "tenant_id VARCHAR, metric_series_id VARCHAR, time_unix_nano BIGINT, start_time_unix_nano BIGINT, value_double DOUBLE)"
+      "tenant_id VARCHAR, metric_series_id VARCHAR, time_unix_nano BIGINT, start_time_unix_nano BIGINT, value_double DOUBLE)",
   );
   await conn.query(
     "CREATE TABLE IF NOT EXISTS change_events (" +
       "change_event_id VARCHAR, event_type VARCHAR, service_name VARCHAR, environment VARCHAR, " +
-      "title VARCHAR, description VARCHAR, occurred_at_unix_nano BIGINT, source VARCHAR)"
+      "title VARCHAR, description VARCHAR, occurred_at_unix_nano BIGINT, source VARCHAR)",
   );
   // Burn-rate alert thresholds live on the SLO row itself — see
   // GeneratedSloDefinition's doc comment for why there's no separate
@@ -614,7 +600,7 @@ async function initEngine(): Promise<EngineState> {
   await conn.query(
     "CREATE TABLE IF NOT EXISTS slo_definitions (" +
       "slo_id VARCHAR, service_name VARCHAR, environment VARCHAR, target DOUBLE, " +
-      "window_days INTEGER, burn_rate_fast_threshold DOUBLE, burn_rate_slow_threshold DOUBLE)"
+      "window_days INTEGER, burn_rate_fast_threshold DOUBLE, burn_rate_slow_threshold DOUBLE)",
   );
 
   const state: EngineState = {
@@ -641,7 +627,7 @@ async function initEngine(): Promise<EngineState> {
     conn,
   };
   const existingSpanCount = Number(
-    (await conn.query("SELECT count(*) AS n FROM spans")).toArray()[0]?.n ?? 0
+    (await conn.query("SELECT count(*) AS n FROM spans")).toArray()[0]?.n ?? 0,
   );
   if (existingSpanCount === 0) {
     await seedData(state, currentSeed);
@@ -661,7 +647,7 @@ async function initEngine(): Promise<EngineState> {
     conn,
     9,
     "INFO",
-    `engine initialized in ${initDurationMs.toFixed(1)}ms (opfs_available=${opfsAvailable}, reseeded=${existingSpanCount === 0})`
+    `engine initialized in ${initDurationMs.toFixed(1)}ms (opfs_available=${opfsAvailable}, reseeded=${existingSpanCount === 0})`,
   );
 
   return state;
@@ -732,7 +718,7 @@ async function executeTraceHistogram(
   fromNs: string,
   toNs: string,
   bucketCount: number,
-  service: string | undefined
+  service: string | undefined,
 ): Promise<TraceHistogramBucket[]> {
   const { renderTraceHistogramSql, conn } = await getEngine();
   const planJson = renderTraceHistogramSql(fromNs, toNs, bucketCount, service);
@@ -815,7 +801,7 @@ async function executeLogsSearch(params: {
 async function executeLogsContext(logId: string, window: number): Promise<NlqLogRow[]> {
   const { conn } = await getEngine();
   const pivotResult = await conn.query(
-    `SELECT timestamp_unix_nano FROM logs WHERE log_id = '${escapeSqlString(logId)}'`
+    `SELECT timestamp_unix_nano FROM logs WHERE log_id = '${escapeSqlString(logId)}'`,
   );
   const pivot = pivotResult.toArray();
   if (pivot.length === 0) return [];
@@ -824,10 +810,10 @@ async function executeLogsContext(logId: string, window: number): Promise<NlqLog
   // Nearest records around the pivot by timestamp ordering (the pivot's
   // own timestamp is inclusive on the "before" side).
   const before = await conn.query(
-    `SELECT ${LOG_COLUMNS} FROM logs WHERE timestamp_unix_nano <= ${pivotTs} ORDER BY timestamp_unix_nano DESC LIMIT ${half}`
+    `SELECT ${LOG_COLUMNS} FROM logs WHERE timestamp_unix_nano <= ${pivotTs} ORDER BY timestamp_unix_nano DESC LIMIT ${half}`,
   );
   const after = await conn.query(
-    `SELECT ${LOG_COLUMNS} FROM logs WHERE timestamp_unix_nano > ${pivotTs} ORDER BY timestamp_unix_nano ASC LIMIT ${half}`
+    `SELECT ${LOG_COLUMNS} FROM logs WHERE timestamp_unix_nano > ${pivotTs} ORDER BY timestamp_unix_nano ASC LIMIT ${half}`,
   );
   return mapLogRows([...before.toArray(), ...after.toArray()]);
 }
@@ -840,7 +826,7 @@ async function executeLogsTail(
   service: string | undefined,
   severity: number | undefined,
   sinceUnixNano: string | undefined,
-  limit: number
+  limit: number,
 ): Promise<NlqLogRow[]> {
   const { conn } = await getEngine();
   const conditions: string[] = [];
@@ -851,7 +837,7 @@ async function executeLogsTail(
   if (severity !== undefined) conditions.push(`severity_number >= ${Math.floor(severity)}`);
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
   const result = await conn.query(
-    `SELECT ${LOG_COLUMNS} FROM logs${where} ORDER BY timestamp_unix_nano ASC LIMIT ${Math.max(1, Math.floor(limit))}`
+    `SELECT ${LOG_COLUMNS} FROM logs${where} ORDER BY timestamp_unix_nano ASC LIMIT ${Math.max(1, Math.floor(limit))}`,
   );
   return mapLogRows(result.toArray());
 }
@@ -860,7 +846,7 @@ async function executeLogHistogram(
   fromNs: string,
   toNs: string,
   bucketCount: number,
-  service: string | undefined
+  service: string | undefined,
 ): Promise<LogHistogramBucket[]> {
   const { renderLogHistogramSql, conn } = await getEngine();
   const planJson = renderLogHistogramSql(fromNs, toNs, bucketCount, service);
@@ -907,12 +893,12 @@ interface SpanCounts {
 
 async function fetchSpanCountsByService(
   conn: EngineState["conn"],
-  cutoffNs: bigint
+  cutoffNs: bigint,
 ): Promise<Map<string, SpanCounts>> {
   const rows = (
     await conn.query(
       "SELECT service_name, count(*) FILTER (WHERE status_code = 'ERROR') AS bad_count, " +
-        `count(*) AS total_count FROM spans WHERE start_time_unix_nano >= ${cutoffNs} GROUP BY service_name`
+        `count(*) AS total_count FROM spans WHERE start_time_unix_nano >= ${cutoffNs} GROUP BY service_name`,
     )
   ).toArray();
   const result = new Map<string, SpanCounts>();
@@ -968,7 +954,7 @@ async function computeSloBurnRateRows(conn: EngineState["conn"], nowMs: number):
 async function executeServiceSummaries(
   fromNs: string,
   toNs: string,
-  environment: string | undefined
+  environment: string | undefined,
 ): Promise<ServiceSummary[]> {
   const { renderServiceSummarySql, computeServiceSummaries, conn } = await getEngine();
   const sql = renderServiceSummarySql(fromNs, toNs, environment);
@@ -983,11 +969,7 @@ async function executeServiceSummaries(
 
   const sloRows = await computeSloBurnRateRows(conn, Date.now());
   const durationSecs = Number(BigInt(toNs) - BigInt(fromNs)) / 1_000_000_000;
-  const summariesJson = computeServiceSummaries(
-    JSON.stringify(rows),
-    durationSecs,
-    JSON.stringify(sloRows)
-  );
+  const summariesJson = computeServiceSummaries(JSON.stringify(rows), durationSecs, JSON.stringify(sloRows));
   return JSON.parse(summariesJson);
 }
 
@@ -995,7 +977,7 @@ async function executeTopology(
   fromNs: string,
   toNs: string,
   environment: string | undefined,
-  service: string | undefined
+  service: string | undefined,
 ): Promise<TopologyEdge[]> {
   const { renderTopologySql, computeTopologyEdges, conn } = await getEngine();
   const sql = renderTopologySql(fromNs, toNs, environment, service);
@@ -1045,7 +1027,7 @@ async function executeMetricGroupPoints(metric: MetricCatalogEntry): Promise<Met
     metric.service_name,
     metric.environment || "default",
     metric.metric_type,
-    metric.unit || ""
+    metric.unit || "",
   );
   const queryApi = new DuckDbMetricsQueryApi(conn);
   const rows = await queryApi.executePlanned(sql);
@@ -1066,7 +1048,7 @@ async function executeChangeEvents(
   service: string | undefined,
   environment: string | undefined,
   eventType: string | undefined,
-  limit: number
+  limit: number,
 ): Promise<ChangeEvent[]> {
   const { renderChangeEventsSql, conn } = await getEngine();
   const sql = renderChangeEventsSql(service, environment, eventType, fromNs, toNs, limit);
@@ -1097,7 +1079,7 @@ async function executeResponseTimeHistogram(
   fromNs: string,
   toNs: string,
   bucketCount: number,
-  serviceName: string
+  serviceName: string,
 ): Promise<ResponseTimeHistoryBucket[]> {
   const { renderResponseTimeHistogramSql, conn } = await getEngine();
   const planJson = renderResponseTimeHistogramSql(fromNs, toNs, bucketCount, serviceName);
@@ -1166,7 +1148,11 @@ workerSelf.onmessage = async (event) => {
       workerSelf.postMessage({ type: "trace-detail-result", requestId, spans });
     } else if (event.data.type === "logs-search") {
       const { traceId, spanId, service, severity, from, to, limit, facets } = event.data;
-      const { logs, total, facets: resultFacets } = await executeLogsSearch({
+      const {
+        logs,
+        total,
+        facets: resultFacets,
+      } = await executeLogsSearch({
         traceId,
         spanId,
         service,
@@ -1237,7 +1223,7 @@ workerSelf.onmessage = async (event) => {
       conn,
       9,
       "INFO",
-      `query '${event.data.type}' completed in ${dispatchDurationMs.toFixed(1)}ms`
+      `query '${event.data.type}' completed in ${dispatchDurationMs.toFixed(1)}ms`,
     );
   } catch (err) {
     workerSelf.postMessage({

@@ -6,7 +6,9 @@ import { test, expect } from "@playwright/test";
 // HTTP calls to /v1/events/changes, /v1/nlq, or /v1/tenants. See
 // docs/superpowers/plans/2026-08-21-github-pages-wasm-playground.md
 // Phase 5.
-test("change events page renders from the real DuckDB-WASM engine with no backend calls", async ({ page }) => {
+test("change events page renders from the real DuckDB-WASM engine with no backend calls", async ({
+  page,
+}) => {
   const requests: string[] = [];
   page.on("request", (req) => requests.push(new URL(req.url()).pathname));
 

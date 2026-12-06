@@ -47,8 +47,7 @@ export function ShorthandHint({ children, className = "relative group flex-1" }:
           </table>
 
           <p className="mt-2 text-[10px] text-[var(--muted)]">
-            Examples:{" "}
-            <code className="font-mono">/error</code>
+            Examples: <code className="font-mono">/error</code>
             {" · "}
             <code className="font-mono">/service:checkout p99</code>
           </p>

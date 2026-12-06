@@ -63,28 +63,17 @@ export function ConfirmDialog({
               className="m-0 rounded border border-[var(--bad)] bg-[var(--bad-bg,transparent)] px-3 py-2 text-xs text-[var(--text)]"
             >
               <strong>Elevated access active:</strong> This action runs under elevated permissions
-              {elevatedContext.scope ? ` (${elevatedContext.scope})` : ""} and will be recorded with
-              actor, justification{elevatedContext.justification ? ` ("${elevatedContext.justification}")` : ""},
-              and elevation grant.
+              {elevatedContext.scope ? ` (${elevatedContext.scope})` : ""} and will be recorded with actor,
+              justification{elevatedContext.justification ? ` ("${elevatedContext.justification}")` : ""}, and
+              elevation grant.
             </p>
           )}
         </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            ref={cancelRef}
-            type="button"
-            variant="secondary"
-            disabled={isPending}
-            onClick={onCancel}
-          >
+          <Button ref={cancelRef} type="button" variant="secondary" disabled={isPending} onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button
-            type="button"
-            variant={variant}
-            disabled={isPending}
-            onClick={onConfirm}
-          >
+          <Button type="button" variant={variant} disabled={isPending} onClick={onConfirm}>
             {isPending ? "Working…" : confirmLabel}
           </Button>
         </div>

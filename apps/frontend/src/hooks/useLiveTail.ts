@@ -11,9 +11,7 @@ const MAX_LIVE_ROWS = 500;
  */
 export function appendAndTrim<T>(prev: T[], next: T[], maxRows: number): T[] {
   const combined = [...prev, ...next];
-  return combined.length > maxRows
-    ? combined.slice(combined.length - maxRows)
-    : combined;
+  return combined.length > maxRows ? combined.slice(combined.length - maxRows) : combined;
 }
 
 export interface UseLiveTailOptions {
@@ -80,11 +78,8 @@ export function useLiveTail(opts: UseLiveTailOptions): UseLiveTailResult {
         if (res.logs.length > 0) {
           setLogs((prev) => appendAndTrim(prev, res.logs, MAX_LIVE_ROWS));
           const newest = res.logs.reduce(
-            (max, l) =>
-              BigInt(l.timestamp_unix_nano) > BigInt(max)
-                ? String(l.timestamp_unix_nano)
-                : max,
-            cursorRef.current
+            (max, l) => (BigInt(l.timestamp_unix_nano) > BigInt(max) ? String(l.timestamp_unix_nano) : max),
+            cursorRef.current,
           );
           cursorRef.current = newest;
         }

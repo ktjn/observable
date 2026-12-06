@@ -62,7 +62,9 @@ test.describe("Phase 5 S2: Operational guidance & runbooks (OBS-33-01)", () => {
     await expect(page.getByTestId("runbook-guidance-flag")).toHaveCount(0);
   });
 
-  test("Negative: critical alert with missing or past-review guidance is flagged to owner", async ({ page }) => {
+  test("Negative: critical alert with missing or past-review guidance is flagged to owner", async ({
+    page,
+  }) => {
     await mockRuleDetailApi(page, {
       runbook_url: null,
       runbook_reviewed_at: null,
@@ -71,7 +73,9 @@ test.describe("Phase 5 S2: Operational guidance & runbooks (OBS-33-01)", () => {
     });
 
     await page.goto(`/alerts/${RULE_ID}`);
-    await expect(page.getByTestId("runbook-guidance-flag")).toContainText("Guidance missing — flagged to owner");
+    await expect(page.getByTestId("runbook-guidance-flag")).toContainText(
+      "Guidance missing — flagged to owner",
+    );
 
     const staleDate = new Date(Date.now() - 120 * 86_400_000).toISOString();
     await mockRuleDetailApi(page, {
@@ -82,6 +86,8 @@ test.describe("Phase 5 S2: Operational guidance & runbooks (OBS-33-01)", () => {
     });
 
     await page.goto(`/alerts/${RULE_ID}`);
-    await expect(page.getByTestId("runbook-guidance-flag")).toContainText("Guidance past review — flagged to owner");
+    await expect(page.getByTestId("runbook-guidance-flag")).toContainText(
+      "Guidance past review — flagged to owner",
+    );
   });
 });

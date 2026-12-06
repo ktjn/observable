@@ -26,9 +26,7 @@ export function resolveSelfObservabilityRoute(env: FrontendEnv): SelfObservabili
     otlpEndpoint: otlpEndpoint ? otlpEndpoint : undefined,
   };
 
-  const deploymentEnvironment = optionalEnv(
-    env.VITE_OBSERVABLE_SELF_OBSERVABILITY_DEPLOYMENT_ENVIRONMENT
-  );
+  const deploymentEnvironment = optionalEnv(env.VITE_OBSERVABLE_SELF_OBSERVABILITY_DEPLOYMENT_ENVIRONMENT);
   const cluster = optionalEnv(env.VITE_OBSERVABLE_SELF_OBSERVABILITY_CLUSTER);
   const release = optionalEnv(env.VITE_OBSERVABLE_SELF_OBSERVABILITY_RELEASE);
 

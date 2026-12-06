@@ -26,10 +26,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(() => getStoredThemePreference());
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => getSystemTheme());
   const [contrastPreference, setContrastPreferenceState] = useState<ContrastPreference>(() =>
-    getStoredContrastPreference()
+    getStoredContrastPreference(),
   );
   const [palettePreference, setPalettePreferenceState] = useState<PalettePreference>(() =>
-    getStoredPalettePreference()
+    getStoredPalettePreference(),
   );
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setPalettePreferenceState(nextPalettePreference);
       },
     }),
-    [preference, resolvedTheme, contrastPreference, palettePreference]
+    [preference, resolvedTheme, contrastPreference, palettePreference],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

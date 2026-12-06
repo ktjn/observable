@@ -59,7 +59,17 @@ describe("Histogram", () => {
     renderHistogram(onRangeSelect);
     const group = screen.getByRole("group", { name: "Test histogram" });
     const svg = group.querySelector("svg")!;
-    const rect = { left: 0, width: 200, top: 0, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON() {} };
+    const rect = {
+      left: 0,
+      width: 200,
+      top: 0,
+      height: 100,
+      right: 200,
+      bottom: 100,
+      x: 0,
+      y: 0,
+      toJSON() {},
+    };
     svg.getBoundingClientRect = () => rect as DOMRect;
     svg.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, bubbles: true }));
     svg.dispatchEvent(new PointerEvent("pointermove", { clientX: 190, bubbles: true }));

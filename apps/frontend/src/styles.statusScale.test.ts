@@ -16,16 +16,32 @@ const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
  */
 const BACKGROUNDS = {
   light: [
-    "#ffffff", "#f1f4f8", "#e2e7ed", // designed
-    "#ffffff", "#f8fafc", "#f1f5f9", // slate-indigo
-    "#ffffff", "#f4f5f5", "#e9edf2", // obsidian-blue
-    "#ffffff", "#f6f8fa", "#eaeef2", // charcoal-primer
+    "#ffffff",
+    "#f1f4f8",
+    "#e2e7ed", // designed
+    "#ffffff",
+    "#f8fafc",
+    "#f1f5f9", // slate-indigo
+    "#ffffff",
+    "#f4f5f5",
+    "#e9edf2", // obsidian-blue
+    "#ffffff",
+    "#f6f8fa",
+    "#eaeef2", // charcoal-primer
   ],
   dark: [
-    "#10141b", "#181d24", "#21272f", // designed
-    "#0b0e14", "#131720", "#1b202c", // slate-indigo
-    "#111217", "#181b1f", "#22252b", // obsidian-blue
-    "#0d1117", "#161b22", "#21262d", // charcoal-primer
+    "#10141b",
+    "#181d24",
+    "#21272f", // designed
+    "#0b0e14",
+    "#131720",
+    "#1b202c", // slate-indigo
+    "#111217",
+    "#181b1f",
+    "#22252b", // obsidian-blue
+    "#0d1117",
+    "#161b22",
+    "#21262d", // charcoal-primer
   ],
 } as const;
 
@@ -64,8 +80,7 @@ function hueAngle(hex: string): number {
   const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
   if (max === min) return 0;
   const d = max - min;
-  const hue =
-    max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return (hue * 60 + 360) % 360;
 }
 
@@ -84,7 +99,7 @@ function colourfulness(hex: string): number {
  */
 function statusTokens(scheme: "light" | "dark"): Record<string, string> {
   const section = new RegExp(
-    `/\\* status-scale:${scheme} \\*/([\\s\\S]*?)/\\* /status-scale:${scheme} \\*/`
+    `/\\* status-scale:${scheme} \\*/([\\s\\S]*?)/\\* /status-scale:${scheme} \\*/`,
   ).exec(css);
   if (!section) throw new Error(`no "status-scale:${scheme}" marker block in styles.css`);
 
@@ -101,7 +116,7 @@ describe.each(SCHEMES)("status scale (%s)", (scheme) => {
 
   it("defines a text, solid and bg token for every role", () => {
     expect(Object.keys(tokens).sort()).toEqual(
-      ROLES.flatMap((role) => [`--status-${role}`, `--status-${role}-bg`, `--status-${role}-solid`]).sort()
+      ROLES.flatMap((role) => [`--status-${role}`, `--status-${role}-bg`, `--status-${role}-solid`]).sort(),
     );
   });
 
@@ -116,7 +131,7 @@ describe.each(SCHEMES)("status scale (%s)", (scheme) => {
       for (const background of backgrounds) {
         expect(
           contrastRatio(text(), background),
-          `${role} text ${text()} on ${background}`
+          `${role} text ${text()} on ${background}`,
         ).toBeGreaterThanOrEqual(4.5);
       }
     });
@@ -131,7 +146,7 @@ describe.each(SCHEMES)("status scale (%s)", (scheme) => {
       for (const background of backgrounds) {
         expect(
           contrastRatio(solid(), background),
-          `${role} solid ${solid()} on ${background}`
+          `${role} solid ${solid()} on ${background}`,
         ).toBeGreaterThanOrEqual(3);
       }
     });
@@ -139,7 +154,7 @@ describe.each(SCHEMES)("status scale (%s)", (scheme) => {
     it("tint keeps body text readable", () => {
       expect(
         contrastRatio(BODY_FOREGROUND[scheme], tint()),
-        `body text on ${role} tint`
+        `body text on ${role} tint`,
       ).toBeGreaterThanOrEqual(4.5);
     });
   });
@@ -158,7 +173,7 @@ describe.each(SCHEMES)("status scale (%s)", (scheme) => {
         const delta = Math.abs(a.hue - b.hue);
         expect(
           Math.min(delta, 360 - delta),
-          `${a.role} (${a.hue.toFixed(0)}deg) vs ${b.role} (${b.hue.toFixed(0)}deg)`
+          `${a.role} (${a.hue.toFixed(0)}deg) vs ${b.role} (${b.hue.toFixed(0)}deg)`,
         ).toBeGreaterThanOrEqual(25);
       }
     }

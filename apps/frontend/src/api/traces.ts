@@ -35,12 +35,15 @@ export interface TraceHistogramResponse {
   buckets: TraceHistogramBucket[];
 }
 
-export async function fetchTraceHistogram(_tenantId: string, params: {
-  service?: string;
-  from?: string;
-  to?: string;
-  buckets?: number;
-}): Promise<TraceHistogramResponse> {
+export async function fetchTraceHistogram(
+  _tenantId: string,
+  params: {
+    service?: string;
+    from?: string;
+    to?: string;
+    buckets?: number;
+  },
+): Promise<TraceHistogramResponse> {
   return dispatch<TraceHistogramResponse>({
     method: "GET",
     path: "/v1/traces/histogram",
@@ -48,13 +51,16 @@ export async function fetchTraceHistogram(_tenantId: string, params: {
   });
 }
 
-export async function searchTraces(_tenantId: string, params: {
-  service?: string;
-  limit?: number;
-  facets?: string[];
-  from?: string;
-  to?: string;
-}): Promise<TraceListResponse> {
+export async function searchTraces(
+  _tenantId: string,
+  params: {
+    service?: string;
+    limit?: number;
+    facets?: string[];
+    from?: string;
+    to?: string;
+  },
+): Promise<TraceListResponse> {
   return dispatch<TraceListResponse>({
     method: "GET",
     path: "/v1/traces",

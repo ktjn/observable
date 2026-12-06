@@ -13,7 +13,7 @@ export class DuckDbServiceQueryApi {
 
   async listNames(): Promise<Record<string, unknown>[]> {
     const result = await this.conn.query(
-      "SELECT DISTINCT service_name FROM spans WHERE service_name != '' ORDER BY service_name"
+      "SELECT DISTINCT service_name FROM spans WHERE service_name != '' ORDER BY service_name",
     );
     return result.toArray();
   }

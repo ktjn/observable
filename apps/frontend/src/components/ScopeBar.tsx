@@ -194,7 +194,7 @@ export function ScopeBar() {
 
   const rawSearch =
     typeof (location as { searchStr?: unknown }).searchStr === "string"
-      ? ((location as { searchStr: string }).searchStr)
+      ? (location as { searchStr: string }).searchStr
       : typeof window !== "undefined"
         ? window.location.search
         : "";
@@ -247,9 +247,7 @@ export function ScopeBar() {
       )}
       <span className="rounded border border-[var(--border)] px-2 py-0.5 text-[var(--text)]">
         Filters:{" "}
-        <strong>
-          {filters.length > 0 ? filters.map(([k, v]) => `${k}=${v}`).join(", ") : "None"}
-        </strong>
+        <strong>{filters.length > 0 ? filters.map(([k, v]) => `${k}=${v}`).join(", ") : "None"}</strong>
       </span>
       {trail.length > 0 && (
         <nav
@@ -277,10 +275,7 @@ export function ScopeBar() {
                       {step.label}
                     </span>
                   ) : (
-                    <a
-                      href={step.pathAndSearch}
-                      className="text-[var(--brand)] hover:underline"
-                    >
+                    <a href={step.pathAndSearch} className="text-[var(--brand)] hover:underline">
                       {step.label}
                     </a>
                   )}

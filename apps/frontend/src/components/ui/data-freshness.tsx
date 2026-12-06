@@ -48,7 +48,8 @@ export function DataFreshness({
     setNow(Date.now());
   }, [dataUpdatedAt]);
 
-  if (dataUpdatedAt === 0 && viewMode === "live" && (!subscriptionStatus || subscriptionStatus === "idle")) return null;
+  if (dataUpdatedAt === 0 && viewMode === "live" && (!subscriptionStatus || subscriptionStatus === "idle"))
+    return null;
 
   const diffSec = Math.max(0, Math.floor((now - dataUpdatedAt) / 1000));
   let label: string;
@@ -61,7 +62,10 @@ export function DataFreshness({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)]" data-testid="data-freshness">
+    <span
+      className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)]"
+      data-testid="data-freshness"
+    >
       <span
         data-testid="view-freshness-mode"
         className="rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text)]"

@@ -38,13 +38,7 @@ const MODE_CLASS: Record<QueryMode, string> = {
   ai: "text-[var(--muted)]",
 };
 
-export function QueryInput({
-  baseIr,
-  serviceName,
-  placeholder,
-  onSubmit,
-  onIr,
-}: QueryInputProps) {
+export function QueryInput({ baseIr, serviceName, placeholder, onSubmit, onIr }: QueryInputProps) {
   const { fromMs, toMs } = useGlobalDateRange();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();

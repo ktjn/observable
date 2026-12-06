@@ -34,11 +34,7 @@ function formatMinutes(value: number | null): string {
   return `${Math.round(value)}m`;
 }
 
-export function ServiceReliabilityTab({
-  serviceName,
-}: {
-  serviceName: string;
-}) {
+export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) {
   const { tenantId, environment } = useTenantContext();
   const { fromMs, toMs } = useGlobalDateRange();
   const { format } = useTimeDisplay();
@@ -80,12 +76,9 @@ export function ServiceReliabilityTab({
       <div className="flex items-center gap-2 text-xs font-bold uppercase text-[var(--muted)]">
         <span>Reliability</span>
       </div>
-      <h3 className="text-lg font-semibold text-[var(--text-strong)]">
-        {serviceName}
-      </h3>
+      <h3 className="text-lg font-semibold text-[var(--text-strong)]">{serviceName}</h3>
       <p className="text-sm text-[var(--muted)]">
-        Window: {formatTimestamp(isoToNs(data.from), format)} to{" "}
-        {formatTimestamp(isoToNs(data.to), format)}
+        Window: {formatTimestamp(isoToNs(data.from), format)} to {formatTimestamp(isoToNs(data.to), format)}
       </p>
     </div>
   );
@@ -106,15 +99,23 @@ export function ServiceReliabilityTab({
     <div className="space-y-6 p-4">
       {header}
 
-      <div
-        className="grid grid-cols-1 gap-4 sm:grid-cols-4"
-        role="group"
-        aria-label="Reliability summary"
-      >
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4" role="group" aria-label="Reliability summary">
         <MetricCard label="Incidents" value={data.incident_summary.total} tone="info" />
-        <MetricCard label="Open Incidents" value={data.incident_summary.open} tone={data.incident_summary.open > 0 ? "warn" : "good"} />
-        <MetricCard label="Firing SLOs" value={data.slo_summary.firing} tone={data.slo_summary.firing > 0 ? "bad" : "good"} />
-        <MetricCard label="Deployments" value={data.deployment_summary.total} tone={data.deployment_summary.total > 0 ? "info" : "good"} />
+        <MetricCard
+          label="Open Incidents"
+          value={data.incident_summary.open}
+          tone={data.incident_summary.open > 0 ? "warn" : "good"}
+        />
+        <MetricCard
+          label="Firing SLOs"
+          value={data.slo_summary.firing}
+          tone={data.slo_summary.firing > 0 ? "bad" : "good"}
+        />
+        <MetricCard
+          label="Deployments"
+          value={data.deployment_summary.total}
+          tone={data.deployment_summary.total > 0 ? "info" : "good"}
+        />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
@@ -141,12 +142,28 @@ export function ServiceReliabilityTab({
                     <tr key={incident.incident_id} className="modern-table-row">
                       <td className="py-2 pr-4 font-medium">{incident.title}</td>
                       <td className="py-2 pr-4">
-                        <Badge tone={incident.severity === "critical" ? "bad" : incident.severity === "warning" ? "warn" : "info"}>
+                        <Badge
+                          tone={
+                            incident.severity === "critical"
+                              ? "bad"
+                              : incident.severity === "warning"
+                                ? "warn"
+                                : "info"
+                          }
+                        >
                           {incident.severity}
                         </Badge>
                       </td>
                       <td className="py-2 pr-4">
-                        <Badge tone={incident.status === "resolved" ? "good" : incident.status === "triggered" ? "bad" : "warn"}>
+                        <Badge
+                          tone={
+                            incident.status === "resolved"
+                              ? "good"
+                              : incident.status === "triggered"
+                                ? "bad"
+                                : "warn"
+                          }
+                        >
                           {incident.status}
                         </Badge>
                       </td>
@@ -208,7 +225,9 @@ export function ServiceReliabilityTab({
                         </td>
                         <td className="py-2 pr-4 text-[var(--muted)]">{slo.environment}</td>
                         <td className="py-2 pr-4">
-                          <Badge tone={slo.firing ? "bad" : "neutral"}>{slo.firing ? "Firing" : "Not firing"}</Badge>
+                          <Badge tone={slo.firing ? "bad" : "neutral"}>
+                            {slo.firing ? "Firing" : "Not firing"}
+                          </Badge>
                         </td>
                         <td className="py-2 pr-4 text-[var(--muted)]">{(slo.target * 100).toFixed(1)}%</td>
                         <td className="py-2 pr-4 text-[var(--muted)]">{slo.window_days}d</td>

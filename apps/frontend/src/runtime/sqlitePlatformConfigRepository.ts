@@ -19,8 +19,9 @@ const defaults: PlatformConfig = {
   llm_provider: "remote",
   webllm_model: null,
 };
-const schema = "CREATE TABLE IF NOT EXISTS platform_config (tenant_id TEXT PRIMARY KEY, config_json TEXT NOT NULL);";
-const rows = <T,>(db: SqliteDb, options: SqlOptions): T[] =>
+const schema =
+  "CREATE TABLE IF NOT EXISTS platform_config (tenant_id TEXT PRIMARY KEY, config_json TEXT NOT NULL);";
+const rows = <T>(db: SqliteDb, options: SqlOptions): T[] =>
   (db.exec({ ...options, returnValue: "resultRows", rowMode: "object" }) as T[]) ?? [];
 
 export class SqlitePlatformConfigRepository {
@@ -29,7 +30,9 @@ export class SqlitePlatformConfigRepository {
   static async open(): Promise<SqlitePlatformConfigRepository> {
     const { default: init } = await import("@sqlite.org/sqlite-wasm");
     const sqlite3 = await init();
-    const repository = new SqlitePlatformConfigRepository(new sqlite3.oo1.DB(":memory:", "c") as unknown as SqliteDb);
+    const repository = new SqlitePlatformConfigRepository(
+      new sqlite3.oo1.DB(":memory:", "c") as unknown as SqliteDb,
+    );
     repository.db.exec(schema);
     return repository;
   }
@@ -45,13 +48,11 @@ export class SqlitePlatformConfigRepository {
   update(tenantId: string, params: SaveLlmConfigParams): PlatformConfig {
     const current = this.get(tenantId);
     const next: PlatformConfig = {
-      llm_key_configured:
-        params.apiKey === undefined ? current.llm_key_configured : params.apiKey !== "",
+      llm_key_configured: params.apiKey === undefined ? current.llm_key_configured : params.apiKey !== "",
       llm_url: params.url === undefined ? current.llm_url : params.url || null,
       llm_model: params.model === undefined ? current.llm_model : params.model || null,
       llm_provider: params.provider === undefined ? current.llm_provider : params.provider,
-      webllm_model:
-        params.webllmModel === undefined ? current.webllm_model : params.webllmModel || null,
+      webllm_model: params.webllmModel === undefined ? current.webllm_model : params.webllmModel || null,
     };
     this.db.exec({
       sql: "INSERT OR REPLACE INTO platform_config (tenant_id, config_json) VALUES ($tenant_id, $config_json)",

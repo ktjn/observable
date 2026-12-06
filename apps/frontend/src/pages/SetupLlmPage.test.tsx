@@ -48,7 +48,7 @@ function renderPage() {
       <QueryClientProvider client={qc}>
         <SetupLlmPage />
       </QueryClientProvider>
-    </TenantContextProvider>
+    </TenantContextProvider>,
   );
 }
 
@@ -76,9 +76,7 @@ describe("SetupLlmPage", () => {
     renderPage();
     await screen.findByTestId("llm-key-input");
     // Wait for config to load — button is disabled until the query resolves.
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-config-save")).not.toBeDisabled()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-config-save")).not.toBeDisabled());
   });
 
   test("url and model inputs pre-fill from server config on load", async () => {
@@ -93,7 +91,9 @@ describe("SetupLlmPage", () => {
     await waitFor(() => {
       expect((screen.getByTestId("llm-url-input") as HTMLInputElement).value).toBe("http://gpu-host:8000");
       // No remote models loaded yet → text input shown
-      expect((screen.getByTestId("llm-model-input") as HTMLInputElement).value).toBe("microsoft/Phi-3-mini-4k-instruct");
+      expect((screen.getByTestId("llm-model-input") as HTMLInputElement).value).toBe(
+        "microsoft/Phi-3-mini-4k-instruct",
+      );
     });
   });
 
@@ -125,8 +125,8 @@ describe("SetupLlmPage", () => {
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,
-        expect.objectContaining({ apiKey: "sk-test-key" })
-      )
+        expect.objectContaining({ apiKey: "sk-test-key" }),
+      ),
     );
   });
 
@@ -146,8 +146,8 @@ describe("SetupLlmPage", () => {
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,
-        expect.objectContaining({ url: "http://localhost:8000", model: "gpt-4o" })
-      )
+        expect.objectContaining({ url: "http://localhost:8000", model: "gpt-4o" }),
+      ),
     );
   });
 
@@ -157,9 +157,7 @@ describe("SetupLlmPage", () => {
     renderPage();
     await screen.findByTestId("llm-key-input");
     fireEvent.submit(screen.getByTestId("llm-key-input").closest("form")!);
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-config-saved")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-config-saved")).toBeInTheDocument());
     expect(screen.getByTestId("llm-config-saved").textContent).toContain("Saved");
   });
 
@@ -169,9 +167,7 @@ describe("SetupLlmPage", () => {
     renderPage();
     await screen.findByTestId("llm-key-input");
     fireEvent.submit(screen.getByTestId("llm-key-input").closest("form")!);
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-config-error")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-config-error")).toBeInTheDocument());
   });
 
   test("does not include apiKey in saveLlmConfig when key input is empty", async () => {
@@ -204,7 +200,11 @@ describe("SetupLlmPage", () => {
     fireEvent.change(urlInput, { target: { value: "http://ollama:11434/v1" } });
     fireEvent.click(screen.getByTestId("llm-config-test"));
     await waitFor(() =>
-      expect(mockFetchAvailableModels).toHaveBeenCalledWith(DEFAULT_TENANT_ID, "http://ollama:11434/v1", undefined)
+      expect(mockFetchAvailableModels).toHaveBeenCalledWith(
+        DEFAULT_TENANT_ID,
+        "http://ollama:11434/v1",
+        undefined,
+      ),
     );
   });
 
@@ -219,9 +219,7 @@ describe("SetupLlmPage", () => {
     fireEvent.change(urlInput, { target: { value: "http://ollama:11434/v1" } });
     fireEvent.click(screen.getByTestId("llm-config-test"));
 
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-model-select")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-model-select")).toBeInTheDocument());
     expect(screen.getByRole("option", { name: "llama3.1:8b" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "phi3.5:latest" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "phi3:latest" })).toBeInTheDocument();
@@ -237,9 +235,7 @@ describe("SetupLlmPage", () => {
     const urlInput = await screen.findByTestId("llm-url-input");
     fireEvent.change(urlInput, { target: { value: "http://ollama:11434/v1" } });
     fireEvent.click(screen.getByTestId("llm-config-test"));
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-config-test-ok")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-config-test-ok")).toBeInTheDocument());
     expect(screen.getByTestId("llm-config-test-ok").textContent).toContain("Connected");
   });
 
@@ -250,9 +246,7 @@ describe("SetupLlmPage", () => {
     const urlInput = await screen.findByTestId("llm-url-input");
     fireEvent.change(urlInput, { target: { value: "http://openai-compat:8000/v1" } });
     fireEvent.click(screen.getByTestId("llm-config-test"));
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-config-test-ok")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-config-test-ok")).toBeInTheDocument());
     // No models returned → text input fallback remains
     expect(screen.queryByTestId("llm-model-select")).not.toBeInTheDocument();
     expect(screen.getByTestId("llm-model-input")).toBeInTheDocument();
@@ -269,9 +263,7 @@ describe("SetupLlmPage", () => {
     const urlInput = await screen.findByTestId("llm-url-input");
     fireEvent.change(urlInput, { target: { value: "http://bad-host:1/v1" } });
     fireEvent.click(screen.getByTestId("llm-config-test"));
-    await waitFor(() =>
-      expect(screen.getByTestId("llm-config-test-failed")).toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.getByTestId("llm-config-test-failed")).toBeInTheDocument());
     expect(screen.getByTestId("llm-config-test-failed").textContent).toContain("connection refused");
   });
 
@@ -295,7 +287,7 @@ describe("SetupLlmPage", () => {
     mockCheckWebGpuSupport.mockResolvedValue({ supported: true });
     renderPage();
     await waitFor(() =>
-      expect((screen.getByTestId("llm-provider-select") as HTMLSelectElement).value).toBe("webllm")
+      expect((screen.getByTestId("llm-provider-select") as HTMLSelectElement).value).toBe("webllm"),
     );
   });
 
@@ -315,10 +307,10 @@ describe("SetupLlmPage", () => {
     await waitFor(() => expect(mockListAvailableModels).toHaveBeenCalled());
     await waitFor(() => expect(mockCheckWebGpuSupport).toHaveBeenCalled());
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Llama-3-8B-Instruct-q4f16_1" })).toBeInTheDocument()
+      expect(screen.getByRole("option", { name: "Llama-3-8B-Instruct-q4f16_1" })).toBeInTheDocument(),
     );
     await waitFor(() =>
-      expect(screen.getByTestId("webllm-gpu-badge").textContent).toContain("WebGPU supported")
+      expect(screen.getByTestId("webllm-gpu-badge").textContent).toContain("WebGPU supported"),
     );
   });
 
@@ -330,7 +322,7 @@ describe("SetupLlmPage", () => {
     await screen.findByTestId("llm-provider-select");
     fireEvent.change(screen.getByTestId("llm-provider-select"), { target: { value: "webllm" } });
     await waitFor(() =>
-      expect(screen.getByTestId("webllm-gpu-badge").textContent).toContain("No compatible GPU adapter found")
+      expect(screen.getByTestId("webllm-gpu-badge").textContent).toContain("No compatible GPU adapter found"),
     );
   });
 
@@ -345,8 +337,8 @@ describe("SetupLlmPage", () => {
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,
-        expect.objectContaining({ url: "http://localhost:8000", model: "gpt-4o", provider: "remote" })
-      )
+        expect.objectContaining({ url: "http://localhost:8000", model: "gpt-4o", provider: "remote" }),
+      ),
     );
     const callArg = mockSaveLlmConfig.mock.calls[0][1];
     expect(callArg).not.toHaveProperty("webllmModel");
@@ -363,7 +355,7 @@ describe("SetupLlmPage", () => {
     await screen.findByTestId("llm-provider-select");
     fireEvent.change(screen.getByTestId("llm-provider-select"), { target: { value: "webllm" } });
     await waitFor(() =>
-      expect(screen.getByRole("option", { name: "Llama-3-8B-Instruct-q4f16_1" })).toBeInTheDocument()
+      expect(screen.getByRole("option", { name: "Llama-3-8B-Instruct-q4f16_1" })).toBeInTheDocument(),
     );
     fireEvent.change(screen.getByTestId("webllm-model-select"), {
       target: { value: "Llama-3-8B-Instruct-q4f16_1" },
@@ -372,8 +364,8 @@ describe("SetupLlmPage", () => {
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,
-        expect.objectContaining({ provider: "webllm", webllmModel: "Llama-3-8B-Instruct-q4f16_1" })
-      )
+        expect.objectContaining({ provider: "webllm", webllmModel: "Llama-3-8B-Instruct-q4f16_1" }),
+      ),
     );
     const callArg = mockSaveLlmConfig.mock.calls[0][1];
     expect(callArg).not.toHaveProperty("apiKey");

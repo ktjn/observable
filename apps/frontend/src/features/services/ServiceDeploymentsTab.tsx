@@ -9,9 +9,7 @@ import { useTenantContext } from "../../hooks/useTenantContext";
 import { useTimeDisplay } from "../../lib/timeDisplay";
 import { formatTimestamp } from "../../utils/formatTimestamp";
 
-function deploymentStatusTone(
-  status: DeploymentMarker["status"],
-): "good" | "bad" | "warn" | "info" {
+function deploymentStatusTone(status: DeploymentMarker["status"]): "good" | "bad" | "warn" | "info" {
   switch (status) {
     case "success":
       return "good";
@@ -76,14 +74,9 @@ export function ServiceDeploymentsTab({ serviceName }: { serviceName: string }) 
                 <Badge tone={deploymentStatusTone(dep.status)}>{dep.status}</Badge>
               </td>
               <td className="py-2 pr-4 text-[var(--muted)]">
-                {formatTimestamp(
-                  new Date(dep.started_at).getTime() * 1_000_000,
-                  format,
-                )}
+                {formatTimestamp(new Date(dep.started_at).getTime() * 1_000_000, format)}
               </td>
-              <td className="py-2 pr-4 text-[var(--muted)]">
-                {dep.deployed_by ?? "—"}
-              </td>
+              <td className="py-2 pr-4 text-[var(--muted)]">{dep.deployed_by ?? "—"}</td>
               <td className="py-2 pr-4 font-mono text-xs text-[var(--muted)]">
                 {dep.commit_sha ? (
                   <CopyableText value={dep.commit_sha} label="Copy commit SHA" mono>

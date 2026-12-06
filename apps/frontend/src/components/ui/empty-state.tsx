@@ -35,7 +35,7 @@ export function EmptyState({
       className={cn(
         "modern-panel grid content-center justify-items-center gap-3 text-center",
         compact ? "min-h-0 p-4" : "min-h-[240px] p-7",
-        className
+        className,
       )}
       {...props}
     >

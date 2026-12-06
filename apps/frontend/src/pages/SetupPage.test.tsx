@@ -30,7 +30,7 @@ function renderPage() {
       <QueryClientProvider client={qc}>
         <SetupPage />
       </QueryClientProvider>
-    </TenantContextProvider>
+    </TenantContextProvider>,
   );
 }
 

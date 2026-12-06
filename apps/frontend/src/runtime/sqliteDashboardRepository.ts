@@ -46,7 +46,10 @@ function mapDashboard(row: Record<string, SqliteValue>): Dashboard {
 }
 
 function newId(_prefix: string): string {
-  return globalThis.crypto?.randomUUID?.() ?? `8e4c1a90-2b3d-4f61-9a52-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `8e4c1a90-2b3d-4f61-9a52-${Date.now().toString(16).padStart(12, "0").slice(-12)}`
+  );
 }
 
 function panelFromCreateRequest(panel: CreateDashboardRequest["panels"][number]): DashboardPanel {

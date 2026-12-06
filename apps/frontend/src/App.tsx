@@ -4,12 +4,8 @@ import { useEffect } from "react";
 import { router } from "./router";
 import { ThemeProvider } from "./lib/theme";
 import { TimeDisplayProvider } from "./lib/timeDisplay";
-import {
-  selfObservabilityRoute,
-} from "./lib/selfObservability";
-import {
-  recordSelfObservabilityRouteChange,
-} from "./lib/selfObservabilityRuntime";
+import { selfObservabilityRoute } from "./lib/selfObservability";
+import { recordSelfObservabilityRouteChange } from "./lib/selfObservabilityRuntime";
 import { TenantContextProvider } from "./hooks/useTenantContext";
 import { RuntimeProvider } from "./hooks/useRuntime";
 
@@ -19,10 +15,7 @@ export default function App() {
   useEffect(() => {
     // Record initial route and subsequent changes
     const unsubscribe = router.subscribe("onResolved", (event) => {
-      recordSelfObservabilityRouteChange(
-        selfObservabilityRoute,
-        event.toLocation.pathname
-      );
+      recordSelfObservabilityRouteChange(selfObservabilityRoute, event.toLocation.pathname);
     });
     return () => unsubscribe();
   }, []);

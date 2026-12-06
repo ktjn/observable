@@ -103,9 +103,7 @@ export function LogList({
                   trace
                 </a>
               )}
-              {isPivot && (
-                <span className="text-[var(--warn)] text-[10px] shrink-0">[PIVOT]</span>
-              )}
+              {isPivot && <span className="text-[var(--warn)] text-[10px] shrink-0">[PIVOT]</span>}
             </div>
           );
         })}

@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGlobalServiceFilter } from "../hooks/useGlobalServiceFilter";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  LogRecord,
-  LogHistogramBucket as ApiHistogramBucket,
-  LogHistogramResponse,
-} from "../api/logs";
+import { LogRecord, LogHistogramBucket as ApiHistogramBucket, LogHistogramResponse } from "../api/logs";
 import type { NlqIrLike } from "../features/nlq/queryFilters";
 import { useRuntime } from "../hooks/useRuntime";
 import { infraLinks } from "../utils/infraLinks";
@@ -18,10 +14,7 @@ import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { DataFreshness } from "../components/ui/data-freshness";
 import { useReadonlyViewSubscription } from "../hooks/useReadonlyViewSubscription";
-import {
-  deriveViewTimeRange,
-  type ViewSubscriptionDefinition,
-} from "../runtime/viewSubscriptionProtocol";
+import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import { useLiveTail } from "../hooks/useLiveTail";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
@@ -88,11 +81,7 @@ export type LogExplorerProps = {
 
 export default function LogSearch() {
   const { service } = useGlobalServiceFilter();
-  return (
-    <LogExplorer
-      initialService={service ?? ""}
-    />
-  );
+  return <LogExplorer initialService={service ?? ""} />;
 }
 
 export function LogExplorer({
@@ -188,18 +177,12 @@ export function LogExplorer({
     placeholderData: (prev: LogHistogramResponse | undefined) => prev,
   });
 
-  const viewTimeRange = useMemo(
-    () => deriveViewTimeRange({ preset, fromMs, toMs }),
-    [preset, fromMs, toMs],
-  );
+  const viewTimeRange = useMemo(() => deriveViewTimeRange({ preset, fromMs, toMs }), [preset, fromMs, toMs]);
   const watermarkQueryKey = useMemo(
     () => ["telemetry-watermark", "logs", tenantId, service || "all"] as const,
     [tenantId, service],
   );
-  const tailQueryKey = useMemo(
-    () => ["log-tail", tenantId, service || "all"] as const,
-    [tenantId, service],
-  );
+  const tailQueryKey = useMemo(() => ["log-tail", tenantId, service || "all"] as const, [tenantId, service]);
   const subscriptionViews = useMemo<readonly ViewSubscriptionDefinition[]>(() => {
     const views: ViewSubscriptionDefinition[] = [
       {
@@ -218,8 +201,7 @@ export function LogExplorer({
               ? (current as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           const nextWm =
-            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano ===
-            "number"
+            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano === "number"
               ? (pushed as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           if (nextWm > prevWm) {
@@ -248,16 +230,7 @@ export function LogExplorer({
       });
     }
     return views;
-  }, [
-    service,
-    viewTimeRange,
-    watermarkQueryKey,
-    tailQueryKey,
-    queryClient,
-    tenantId,
-    isLive,
-    preset,
-  ]);
+  }, [service, viewTimeRange, watermarkQueryKey, tailQueryKey, queryClient, tenantId, isLive, preset]);
   const subscription = useReadonlyViewSubscription({
     tenantId,
     views: subscriptionViews,
@@ -337,9 +310,7 @@ export function LogExplorer({
     query: userQuery,
     severity_filter: severityFilter,
     time_range:
-      preset != null
-        ? { mode: "preset", preset }
-        : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
+      preset != null ? { mode: "preset", preset } : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
     visible_columns: visibleColumns,
   };
 
@@ -417,8 +388,16 @@ export function LogExplorer({
             aria-label="Log summary"
           >
             <MetricCard label="Total Logs" value={String(severityCounts.all)} tone="info" />
-            <MetricCard label="Errors" value={String(severityCounts.error)} tone={severityCounts.error > 0 ? "bad" : "good"} />
-            <MetricCard label="Warnings" value={String(severityCounts.warn)} tone={severityCounts.warn > 0 ? "warn" : "good"} />
+            <MetricCard
+              label="Errors"
+              value={String(severityCounts.error)}
+              tone={severityCounts.error > 0 ? "bad" : "good"}
+            />
+            <MetricCard
+              label="Warnings"
+              value={String(severityCounts.warn)}
+              tone={severityCounts.warn > 0 ? "warn" : "good"}
+            />
             <MetricCard label="Info" value={String(severityCounts.info)} tone="info" />
           </div>
 
@@ -463,10 +442,7 @@ export function LogExplorer({
             </p>
           )}
           <TablePanel className="flex-1 min-h-[200px] flex flex-col">
-            <div
-              ref={scrollContainerRef}
-              className="flex-1 overflow-y-auto min-h-0"
-            >
+            <div ref={scrollContainerRef} className="flex-1 overflow-y-auto min-h-0">
               {!isLive && isLoading ? (
                 <LoadingState>Loading logs…</LoadingState>
               ) : isLive && liveTail.error ? (
@@ -480,8 +456,8 @@ export function LogExplorer({
                     isLive
                       ? "No log entries since live tail started. New logs will appear automatically."
                       : severityFilter !== "all"
-                      ? "No logs match the current filters. Try clearing the search or selecting a different severity."
-                      : "No logs in the selected time range. Try widening the time window or checking your service filter."
+                        ? "No logs match the current filters. Try clearing the search or selecting a different severity."
+                        : "No logs in the selected time range. Try widening the time window or checking your service filter."
                   }
                 />
               ) : (
@@ -616,7 +592,11 @@ function histogramFromApi(buckets: ApiHistogramBucket[]): HistogramBucket<OTelLe
   });
 }
 
-export function buildLogHistogram(logs: LogRecord[], fromMs: number, toMs: number): HistogramBucket<OTelLevel>[] {
+export function buildLogHistogram(
+  logs: LogRecord[],
+  fromMs: number,
+  toMs: number,
+): HistogramBucket<OTelLevel>[] {
   const bucketCount = 30;
   const rangeMs = toMs - fromMs;
   const bucketMs = rangeMs / bucketCount;

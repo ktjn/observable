@@ -18,15 +18,18 @@ export interface LogListResponse {
   facets: Facets;
 }
 
-export async function searchLogs(_tenantId: string, params: {
-  service?: string;
-  trace_id?: string;
-  span_id?: string;
-  from?: string;
-  to?: string;
-  limit?: number;
-  facets?: string[];
-}): Promise<LogListResponse> {
+export async function searchLogs(
+  _tenantId: string,
+  params: {
+    service?: string;
+    trace_id?: string;
+    span_id?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+    facets?: string[];
+  },
+): Promise<LogListResponse> {
   return dispatch<LogListResponse>({
     method: "GET",
     path: "/v1/logs",
@@ -52,12 +55,15 @@ export interface LogHistogramResponse {
   buckets: LogHistogramBucket[];
 }
 
-export async function fetchLogHistogram(_tenantId: string, params: {
-  service?: string;
-  from: string;
-  to: string;
-  buckets?: number;
-}): Promise<LogHistogramResponse> {
+export async function fetchLogHistogram(
+  _tenantId: string,
+  params: {
+    service?: string;
+    from: string;
+    to: string;
+    buckets?: number;
+  },
+): Promise<LogHistogramResponse> {
   return dispatch<LogHistogramResponse>({
     method: "GET",
     path: "/v1/logs/histogram",
@@ -65,12 +71,15 @@ export async function fetchLogHistogram(_tenantId: string, params: {
   });
 }
 
-export async function tailLogs(_tenantId: string, params: {
-  service?: string;
-  severity?: number;
-  since_unix_nano?: string;
-  limit?: number;
-}): Promise<LogListResponse> {
+export async function tailLogs(
+  _tenantId: string,
+  params: {
+    service?: string;
+    severity?: number;
+    since_unix_nano?: string;
+    limit?: number;
+  },
+): Promise<LogListResponse> {
   return dispatch<LogListResponse>({
     method: "GET",
     path: "/v1/logs/tail",
@@ -86,7 +95,7 @@ export async function tailLogs(_tenantId: string, params: {
 export async function getLogContext(
   _tenantId: string,
   logId: string,
-  params: { window?: number } = {}
+  params: { window?: number } = {},
 ): Promise<LogListResponse> {
   return dispatch<LogListResponse>({
     method: "GET",

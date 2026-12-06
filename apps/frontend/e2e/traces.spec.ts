@@ -10,10 +10,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -37,15 +39,13 @@ const NLQ_TRACES_RESPONSE = {
     data: [
       makeTrace("aaa", "ERROR", 150),
       makeTrace("bbb", "OK", 50),
-      makeTrace("ccc", "OK", 3000),  // slow — >2s
+      makeTrace("ccc", "OK", 3000), // slow — >2s
     ],
   },
 };
 
 const NLQ_HISTOGRAM_RESPONSE = {
-  buckets: [
-    { start_ms: 1_700_000_000_000, end_ms: 1_700_000_060_000, count: 3 },
-  ],
+  buckets: [{ start_ms: 1_700_000_000_000, end_ms: 1_700_000_060_000, count: 3 }],
 };
 
 test.describe("trace explorer", () => {
@@ -53,7 +53,7 @@ test.describe("trace explorer", () => {
     await mockAuth(page);
     await page.route("**/v1/nlq", (route) => route.fulfill({ json: NLQ_TRACES_RESPONSE }));
     await page.route("**/v1/tenants/**/traces/histogram**", (route) =>
-      route.fulfill({ json: NLQ_HISTOGRAM_RESPONSE })
+      route.fulfill({ json: NLQ_HISTOGRAM_RESPONSE }),
     );
   });
 
@@ -76,9 +76,7 @@ test.describe("trace explorer", () => {
   });
 
   test("empty state shown when no traces match filter", async ({ page }) => {
-    await page.route("**/v1/nlq", (route) =>
-      route.fulfill({ json: { type: "frame", frame: { data: [] } } })
-    );
+    await page.route("**/v1/nlq", (route) => route.fulfill({ json: { type: "frame", frame: { data: [] } } }));
     await page.goto("/traces");
     await page.waitForSelector("text=No traces found");
     await expect(page.locator("text=No traces found")).toBeVisible();

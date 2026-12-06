@@ -1,11 +1,6 @@
 import { dispatch } from "../runtime/requestTransport";
 
-export type InfrastructureEntityType =
-  | "host"
-  | "cluster"
-  | "namespace"
-  | "pod"
-  | "container";
+export type InfrastructureEntityType = "host" | "cluster" | "namespace" | "pod" | "container";
 
 export interface InfrastructureEntitySummary {
   entity_type: InfrastructureEntityType;

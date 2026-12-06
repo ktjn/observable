@@ -131,7 +131,9 @@ async function mockS3Api(page: Page, options: { unauthorizedTraces?: boolean } =
 }
 
 test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
-  test("OBS-22-01 & OBS-22-05 & UX-02: baseline comparison, period-length mismatch, units/aggregation, and pinned refresh", async ({ page }) => {
+  test("OBS-22-01 & OBS-22-05 & UX-02: baseline comparison, period-length mismatch, units/aggregation, and pinned refresh", async ({
+    page,
+  }) => {
     await mockS3Api(page);
     await page.goto("/services/checkout");
 
@@ -168,11 +170,15 @@ test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
     await expect(metricGraph).not.toContainText("(rate · count)");
   });
 
-  test("OBS-22-02, OBS-22-03 & OBS-22-11: authorized facets, URL manipulation guard, and withheld contributing evidence", async ({ page }) => {
+  test("OBS-22-02, OBS-22-03 & OBS-22-11: authorized facets, URL manipulation guard, and withheld contributing evidence", async ({
+    page,
+  }) => {
     await mockS3Api(page);
     await page.goto("/traces?dimension=secret_pii");
 
-    await expect(page.getByTestId("restricted-filter-notice")).toContainText('Restricted filter dimension "secret_pii"');
+    await expect(page.getByTestId("restricted-filter-notice")).toContainText(
+      'Restricted filter dimension "secret_pii"',
+    );
     await expect(page.getByTestId("trace-evidence-disclosure")).toContainText("Units: count");
 
     // Authorized facet refinement preserves time range.

@@ -26,15 +26,7 @@ const testItems: NavTreeItem[] = [
 ];
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({
-    to,
-    className,
-    children,
-  }: {
-    to: string;
-    className?: string;
-    children: React.ReactNode;
-  }) => (
+  Link: ({ to, className, children }: { to: string; className?: string; children: React.ReactNode }) => (
     <a href={to} className={className}>
       {children}
     </a>
@@ -119,10 +111,7 @@ describe("TreeNav", () => {
     render(<TreeNav items={testItems} pathname="/" />);
 
     expect(screen.getByText("Home").closest("a")).toHaveAttribute("href", "/");
-    expect(screen.getByText("Setup").closest("a")).toHaveAttribute(
-      "href",
-      "/setup",
-    );
+    expect(screen.getByText("Setup").closest("a")).toHaveAttribute("href", "/setup");
   });
 
   test("does not render link for parent-only items", () => {

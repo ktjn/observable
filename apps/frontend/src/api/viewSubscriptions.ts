@@ -28,10 +28,7 @@ export function createEventSourceViewSubscriptionTransport(
   EventSourceCtor?: typeof EventSource,
 ): ViewSubscriptionTransport {
   return {
-    open(
-      definitions: readonly ViewSubscriptionDefinition[],
-      handlers: ViewStreamHandlers,
-    ): ViewStreamHandle {
+    open(definitions: readonly ViewSubscriptionDefinition[], handlers: ViewStreamHandlers): ViewStreamHandle {
       // Resolved per open, not at module load: `EventSource` is absent in the
       // jsdom test environment, where this transport is never opened.
       const Ctor = EventSourceCtor ?? globalThis.EventSource;
@@ -99,7 +96,9 @@ export function createEventSourceViewSubscriptionTransport(
 export async function confirmSessionTenant(): Promise<string | null> {
   try {
     const user = await me();
-    return user.active_tenant_id ?? (user.tenants?.length === 1 ? user.tenants[0]?.tenant_id ?? null : null);
+    return (
+      user.active_tenant_id ?? (user.tenants?.length === 1 ? (user.tenants[0]?.tenant_id ?? null) : null)
+    );
   } catch {
     return null;
   }

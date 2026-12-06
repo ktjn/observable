@@ -41,7 +41,7 @@ describe("resolveSelfObservabilityRoute", () => {
     expect(() =>
       resolveSelfObservabilityRoute({
         VITE_OBSERVABLE_SELF_OBSERVABILITY_MODE: "mirror",
-      })
+      }),
     ).toThrow("unsupported self-observability mode");
   });
 });

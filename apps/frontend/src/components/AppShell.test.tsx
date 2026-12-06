@@ -43,9 +43,10 @@ vi.mock("../hooks/useRuntime", () => ({
   }),
 }));
 
-const mockUseAuth = vi.fn<() => { data: { user_id: string } | undefined; isLoading: boolean }>(
-  () => ({ data: { user_id: "user-1" }, isLoading: false }),
-);
+const mockUseAuth = vi.fn<() => { data: { user_id: string } | undefined; isLoading: boolean }>(() => ({
+  data: { user_id: "user-1" },
+  isLoading: false,
+}));
 vi.mock("../hooks/useAuth", () => ({
   useAuth: () => mockUseAuth(),
 }));
@@ -85,7 +86,11 @@ vi.mock("../hooks/useGlobalDateRange", () => ({
 }));
 
 vi.mock("../components/TreeNav", () => ({
-  TreeNav: ({ items }: { items: Array<{ label: string; to?: string; children?: Array<{ label: string; to?: string }> }> }) => (
+  TreeNav: ({
+    items,
+  }: {
+    items: Array<{ label: string; to?: string; children?: Array<{ label: string; to?: string }> }>;
+  }) => (
     <nav aria-label="mock nav">
       {items.flatMap((item) =>
         item.children

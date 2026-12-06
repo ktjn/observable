@@ -6,23 +6,18 @@ import type { LogRecord } from "../api/logs";
 import { TimeDisplayProvider } from "../lib/timeDisplay";
 import { TenantContextProvider } from "../hooks/useTenantContext";
 import { RuntimeProvider } from "../hooks/useRuntime";
-import LogSearch, {
-  buildLogHistogram,
-  formatLogMessage,
-  LogExplorer,
-  otelSeverity,
-} from "./LogSearch";
+import LogSearch, { buildLogHistogram, formatLogMessage, LogExplorer, otelSeverity } from "./LogSearch";
 
 const mockSetCustomRange = vi.fn();
 
-const FIXED_TO_MS   = 1_700_100_000_000;
+const FIXED_TO_MS = 1_700_100_000_000;
 const FIXED_FROM_MS = FIXED_TO_MS - 60 * 60 * 1000;
 
 vi.mock("../hooks/useGlobalDateRange", () => ({
   useGlobalDateRange: vi.fn(() => ({
     preset: "1h",
     fromMs: FIXED_FROM_MS,
-    toMs:   FIXED_TO_MS,
+    toMs: FIXED_TO_MS,
     setPreset: vi.fn(),
     setCustomRange: mockSetCustomRange,
     clearCustomRange: vi.fn(),
@@ -89,18 +84,20 @@ vi.mock("../api/logs", async () => {
   const actual = await vi.importActual<typeof import("../api/logs")>("../api/logs");
   return {
     ...actual,
-    fetchLogHistogram: vi.fn(async (_tenantId: string, params: { from: string; to: string; buckets?: number }) => {
-      const fromMs = new Date(params.from).getTime();
-      const toMs = new Date(params.to).getTime();
-      const count = params.buckets ?? 30;
-      const intervalMs = (toMs - fromMs) / count;
-      const buckets = Array.from({ length: count }, (_, i) => ({
-        start_ms: fromMs + i * intervalMs,
-        end_ms: fromMs + (i + 1) * intervalMs,
-        counts: {},
-      }));
-      return { buckets };
-    }),
+    fetchLogHistogram: vi.fn(
+      async (_tenantId: string, params: { from: string; to: string; buckets?: number }) => {
+        const fromMs = new Date(params.from).getTime();
+        const toMs = new Date(params.to).getTime();
+        const count = params.buckets ?? 30;
+        const intervalMs = (toMs - fromMs) / count;
+        const buckets = Array.from({ length: count }, (_, i) => ({
+          start_ms: fromMs + i * intervalMs,
+          end_ms: fromMs + (i + 1) * intervalMs,
+          counts: {},
+        }));
+        return { buckets };
+      },
+    ),
   };
 });
 
@@ -215,9 +212,7 @@ function renderLogSearch(content: ReactNode = <LogSearch />) {
     <TenantContextProvider>
       <RuntimeProvider>
         <QueryClientProvider client={client}>
-          <TimeDisplayProvider>
-            {content}
-          </TimeDisplayProvider>
+          <TimeDisplayProvider>{content}</TimeDisplayProvider>
         </QueryClientProvider>
       </RuntimeProvider>
     </TenantContextProvider>,
@@ -321,7 +316,9 @@ test("reordering columns via the picker changes the table header order", async (
   fireEvent.dragOver(timeRow);
   fireEvent.drop(timeRow);
 
-  const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+  const headers = within(table)
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
   expect(headers[0]).toBe("severity_number");
   expect(headers[1]).toBe("time");
 });
@@ -353,7 +350,14 @@ test("builds histogram buckets across the selected time range", () => {
 
 test("histogram drag selection calls setCustomRange with selected bucket range", async () => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
-    left: 0, top: 0, right: 600, bottom: 112, width: 600, height: 112, x: 0, y: 0,
+    left: 0,
+    top: 0,
+    right: 600,
+    bottom: 112,
+    width: 600,
+    height: 112,
+    x: 0,
+    y: 0,
     toJSON: () => ({}),
   });
 
@@ -436,10 +440,12 @@ test("loading a saved view applies its severity filter", async () => {
     expect(screen.queryByText("checkout completed")).not.toBeInTheDocument();
   });
   fireEvent.click(screen.getByRole("button", { name: "Columns" }));
-  expect(screen.getAllByRole("checkbox").map((checkbox) => ({
-    name: checkbox.parentElement?.textContent,
-    checked: (checkbox as HTMLInputElement).checked,
-  }))).toEqual([
+  expect(
+    screen.getAllByRole("checkbox").map((checkbox) => ({
+      name: checkbox.parentElement?.textContent,
+      checked: (checkbox as HTMLInputElement).checked,
+    })),
+  ).toEqual([
     { name: "severity_number", checked: true },
     { name: "service.name", checked: true },
     { name: "resource.k8s.pod.name", checked: true },
@@ -509,4 +515,3 @@ test("histogram renders visible bars when API returns non-zero severity counts",
   expect(infoBar).toBeInTheDocument();
   expect(errorBar).toBeInTheDocument();
 });
-

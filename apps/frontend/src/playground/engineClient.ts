@@ -450,7 +450,9 @@ export function executeServiceNames(): Promise<{ names: string[] }> {
  * the browser-local `metric_series` table) through the persistent
  * playground engine worker.
  */
-export function executeMetricCatalog(service: string | undefined): Promise<{ metrics: MetricCatalogEntry[] }> {
+export function executeMetricCatalog(
+  service: string | undefined,
+): Promise<{ metrics: MetricCatalogEntry[] }> {
   const requestId = String(nextRequestId++);
   return new Promise((resolve, reject) => {
     pending.set(requestId, {

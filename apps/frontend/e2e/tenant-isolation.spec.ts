@@ -19,18 +19,10 @@ const MOCK_USER_MULTI_TENANT = {
 };
 
 async function mockDataEndpoints(page: import("@playwright/test").Page) {
-  await page.route("**/v1/nlq**", (route) =>
-    route.fulfill({ json: { type: "frame", frame: { data: [] } } })
-  );
-  await page.route("**/v1/services/summary**", (route) =>
-    route.fulfill({ json: { items: [] } })
-  );
-  await page.route("**/v1/services", (route) =>
-    route.fulfill({ json: { items: [] } })
-  );
-  await page.route("**/v1/topology**", (route) =>
-    route.fulfill({ json: { edges: [] } })
-  );
+  await page.route("**/v1/nlq**", (route) => route.fulfill({ json: { type: "frame", frame: { data: [] } } }));
+  await page.route("**/v1/services/summary**", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/v1/services", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/v1/topology**", (route) => route.fulfill({ json: { edges: [] } }));
 }
 
 async function mockAuthSingleTenant(page: import("@playwright/test").Page) {
@@ -38,10 +30,10 @@ async function mockAuthSingleTenant(page: import("@playwright/test").Page) {
   await page.route("**/v1/tenants", (route) =>
     route.fulfill({
       json: { tenants: [{ id: TENANT_A_ID, name: "Tenant A" }] },
-    })
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -55,10 +47,10 @@ async function mockAuthMultiTenant(page: import("@playwright/test").Page) {
           { id: TENANT_B_ID, name: "Tenant B" },
         ],
       },
-    })
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -98,7 +90,7 @@ test.describe("tenant isolation — multi tenant", () => {
 test.describe("unauthenticated access", () => {
   test("redirects to login when auth fails", async ({ page }) => {
     await page.route("**/v1/auth/me", (route) =>
-      route.fulfill({ status: 401, json: { error: "unauthorized" } })
+      route.fulfill({ status: 401, json: { error: "unauthorized" } }),
     );
     await page.route("**/v1/auth/login**", (route) => {
       route.fulfill({ status: 200, body: "login page" });

@@ -50,10 +50,7 @@ const TELEMETRY_QUERIES: Array<[string, (tenantId: string) => Promise<unknown>]>
 
 describe("telemetry query API auth-based tenant binding", () => {
   beforeEach(() => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }),
-    );
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }));
     // jsdom already provides window.location; replacing window itself breaks
     // the vmThreads pool (window is non-configurable in the VM context).
   });

@@ -67,10 +67,9 @@ function stubFetch(overrides: Record<string, (init?: RequestInit) => Response> =
         );
       }
       if (url.includes("/v1/tenants")) {
-        return new Response(
-          JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     }),
@@ -128,9 +127,7 @@ test("shows inline error when email not found", async () => {
     target: { value: "nobody@example.com" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
-  await waitFor(() =>
-    expect(screen.getByText("No account found for that email.")).toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.getByText("No account found for that email.")).toBeInTheDocument());
 });
 
 test("hides mutation controls for non-admin user", async () => {
@@ -152,10 +149,9 @@ test("hides mutation controls for non-admin user", async () => {
         return new Response(JSON.stringify({ members: BASE_MEMBERS }), { status: 200 });
       }
       if (url.includes("/v1/tenants")) {
-        return new Response(
-          JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
       }
       return new Response(JSON.stringify({}), { status: 200 });
     }),

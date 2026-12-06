@@ -69,7 +69,7 @@ function insertSpansSql(spans: ProcessedSpan[]): string {
         `('${escapeSqlString(s.tenant_id)}', '${escapeSqlString(s.trace_id)}', '${escapeSqlString(s.span_id)}', ` +
         `${s.parent_span_id === null ? "NULL" : `'${escapeSqlString(s.parent_span_id)}'`}, '${escapeSqlString(s.service_name)}', ` +
         `'${escapeSqlString(s.operation_name)}', ${s.duration_ns}, ` +
-        `'${escapeSqlString(s.status_code)}', '${escapeSqlString(s.environment)}', ${s.start_time_unix_nano})`
+        `'${escapeSqlString(s.status_code)}', '${escapeSqlString(s.environment)}', ${s.start_time_unix_nano})`,
     )
     .join(", ");
   return `INSERT INTO spans VALUES ${values}`;
@@ -82,7 +82,7 @@ function insertLogsSql(logs: ProcessedLog[]): string {
         `('${escapeSqlString(l.tenant_id)}', '${escapeSqlString(l.log_id)}', ${l.timestamp_unix_nano}, ${l.observed_timestamp_unix_nano}, ` +
         `${l.severity_number}, '${escapeSqlString(l.severity_text)}', '${escapeSqlString(l.body)}', ` +
         `'${escapeSqlString(l.trace_id)}', '${escapeSqlString(l.span_id)}', '${escapeSqlString(l.service_name)}', ` +
-        `'${escapeSqlString(l.environment)}', '${escapeSqlString(l.host_id)}')`
+        `'${escapeSqlString(l.environment)}', '${escapeSqlString(l.host_id)}')`,
     )
     .join(", ");
   return `INSERT INTO logs VALUES ${values}`;
@@ -95,7 +95,7 @@ function insertMetricSeriesSql(series: ProcessedMetricSeries[]): string {
         `('${escapeSqlString(s.tenant_id)}', '${escapeSqlString(s.metric_series_id)}', '${escapeSqlString(s.metric_name)}', ` +
         `'${escapeSqlString(s.description)}', '${escapeSqlString(s.unit)}', '${escapeSqlString(s.metric_type)}', ` +
         `${s.is_monotonic}, '${escapeSqlString(s.aggregation_temporality)}', ` +
-        `'${escapeSqlString(s.service_name)}', '${escapeSqlString(s.environment)}')`
+        `'${escapeSqlString(s.service_name)}', '${escapeSqlString(s.environment)}')`,
     )
     .join(", ");
   return `INSERT INTO metric_series VALUES ${values}`;
@@ -105,7 +105,7 @@ function insertMetricPointsSql(points: ProcessedMetricPoint[]): string {
   const values = points
     .map(
       (p) =>
-        `('${escapeSqlString(p.tenant_id)}', '${escapeSqlString(p.metric_series_id)}', ${p.time_unix_nano}, ${p.start_time_unix_nano}, ${p.value_double})`
+        `('${escapeSqlString(p.tenant_id)}', '${escapeSqlString(p.metric_series_id)}', ${p.time_unix_nano}, ${p.start_time_unix_nano}, ${p.value_double})`,
     )
     .join(", ");
   return `INSERT INTO metric_points VALUES ${values}`;

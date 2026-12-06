@@ -15,7 +15,7 @@ test("renders title, description, metadata, and actions", () => {
       description="Adjust filters or send telemetry."
       metadata={["Tenant: local-dev", "Range: Last 1h"]}
       actions={<button type="button">Open setup</button>}
-    />
+    />,
   );
 
   expect(screen.getByRole("heading", { name: "No services found" })).toBeInTheDocument();

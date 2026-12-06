@@ -1,13 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  closeAllViewSubscriptions,
-  createViewSubscriptionManager,
-} from "./viewSubscriptionManager";
-import type {
-  ViewSubscriptionManager,
-  ViewSubscriptionManagerConfig,
-} from "./viewSubscriptionManager";
+import { closeAllViewSubscriptions, createViewSubscriptionManager } from "./viewSubscriptionManager";
+import type { ViewSubscriptionManager, ViewSubscriptionManagerConfig } from "./viewSubscriptionManager";
 import type {
   ViewChange,
   ViewStreamHandle,
@@ -397,7 +391,10 @@ describe("view subscription manager", () => {
           {
             ...healthView(),
             applyDelta: (current, changes) => ({
-              rows: [...((current as { rows?: string[] } | undefined)?.rows ?? []), ...changes.map((c) => c.key)],
+              rows: [
+                ...((current as { rows?: string[] } | undefined)?.rows ?? []),
+                ...changes.map((c) => c.key),
+              ],
             }),
           },
         ],
@@ -587,7 +584,10 @@ describe("view subscription manager", () => {
 
       let confirmSwitch: (tenantId: string) => void = () => {};
       confirmTenant.mockImplementation(
-        () => new Promise<string>((resolve) => { confirmSwitch = resolve; }),
+        () =>
+          new Promise<string>((resolve) => {
+            confirmSwitch = resolve;
+          }),
       );
       manager.update({ tenantId: TENANT_B, views: [healthView()] });
       await settle();
@@ -623,9 +623,7 @@ describe("view subscription manager", () => {
     it("applies a lag-conflated replace with supersedesThrough, ignores superseded deltas, and resumes subsequent deltas beyond the replacement revision", async () => {
       await startWith([healthView()]);
       transport.current.handlers.onOpen();
-      transport.current.handlers.onEvent(
-        snapshot("1", { payments: { health: "normal", version: "v1" } }),
-      );
+      transport.current.handlers.onEvent(snapshot("1", { payments: { health: "normal", version: "v1" } }));
 
       // Server conflated intermediate deltas 2..4 into replace revision 5.
       transport.current.handlers.onEvent({

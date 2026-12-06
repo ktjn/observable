@@ -29,8 +29,7 @@ export function VirtualTable<T>({
   const virtualRows = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
   const paddingTop = virtualRows.length > 0 ? virtualRows[0].start : 0;
-  const paddingBottom =
-    virtualRows.length > 0 ? totalSize - virtualRows[virtualRows.length - 1].end : 0;
+  const paddingBottom = virtualRows.length > 0 ? totalSize - virtualRows[virtualRows.length - 1].end : 0;
 
   return (
     <div
@@ -46,11 +45,7 @@ export function VirtualTable<T>({
             </tr>
           )}
           {virtualRows.map((virtualRow) =>
-            renderRow(
-              rows[virtualRow.index],
-              (el) => virtualizer.measureElement(el),
-              virtualRow.index,
-            ),
+            renderRow(rows[virtualRow.index], (el) => virtualizer.measureElement(el), virtualRow.index),
           )}
           {paddingBottom > 0 && (
             <tr aria-hidden="true">

@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  type MemberRecord,
-  type TenantRole,
-} from "../../api/admin-members";
+import { type MemberRecord, type TenantRole } from "../../api/admin-members";
 import { Badge } from "../../components/ui/badge";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { EmptyState } from "../../components/ui/empty-state";
@@ -216,9 +213,7 @@ export function MemberManagementPage() {
                             </span>
                           )}
                         </div>
-                        {member.name && (
-                          <div className="text-xs text-[var(--muted)]">{member.email}</div>
-                        )}
+                        {member.name && <div className="text-xs text-[var(--muted)]">{member.email}</div>}
                         <div className="text-xs text-[var(--muted)]">
                           <CopyableText value={member.user_id} label="Copy user id" mono />
                         </div>

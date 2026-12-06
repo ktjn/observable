@@ -47,11 +47,7 @@ export function NotebookEditor({ value, mode, onChange, disabled = false }: Prop
       <div className="text-xs font-medium text-[var(--text-muted)]" id={labelId}>
         {mode === "raw" ? "Raw IR" : "Natural-language query"}
       </div>
-      {mode === "nlq" ? (
-        <ShorthandHint className="relative group">{editor}</ShorthandHint>
-      ) : (
-        editor
-      )}
+      {mode === "nlq" ? <ShorthandHint className="relative group">{editor}</ShorthandHint> : editor}
     </div>
   );
 }

@@ -10,17 +10,37 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
 const FIXTURE_METRICS = {
   metrics: [
-    { tenant_id: "00000000-0000-0000-0000-000000000001", metric_name: "http_request_duration_seconds", description: "HTTP request duration", unit: "s", metric_type: "histogram", service_name: "checkout", environment: "prod", series_count: 5 },
-    { tenant_id: "00000000-0000-0000-0000-000000000001", metric_name: "http_requests_total", description: "Total HTTP requests", unit: "", metric_type: "sum", service_name: "checkout", environment: "prod", series_count: 3 },
+    {
+      tenant_id: "00000000-0000-0000-0000-000000000001",
+      metric_name: "http_request_duration_seconds",
+      description: "HTTP request duration",
+      unit: "s",
+      metric_type: "histogram",
+      service_name: "checkout",
+      environment: "prod",
+      series_count: 5,
+    },
+    {
+      tenant_id: "00000000-0000-0000-0000-000000000001",
+      metric_name: "http_requests_total",
+      description: "Total HTTP requests",
+      unit: "",
+      metric_type: "sum",
+      service_name: "checkout",
+      environment: "prod",
+      series_count: 3,
+    },
   ],
 };
 
@@ -52,14 +72,10 @@ const FIXTURE_DASHBOARDS = {
 test.describe("metric exploration", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
-    await page.route("**/v1/metrics", (route) =>
-      route.fulfill({ json: FIXTURE_METRICS })
-    );
-    await page.route("**/v1/metrics/points**", (route) =>
-      route.fulfill({ json: { points: [] } })
-    );
+    await page.route("**/v1/metrics", (route) => route.fulfill({ json: FIXTURE_METRICS }));
+    await page.route("**/v1/metrics/points**", (route) => route.fulfill({ json: { points: [] } }));
     await page.route("**/v1/nlq**", (route) =>
-      route.fulfill({ json: { type: "frame", frame: { data: [] } } })
+      route.fulfill({ json: { type: "frame", frame: { data: [] } } }),
     );
   });
 
@@ -98,10 +114,10 @@ test.describe("dashboard creation flow", () => {
       return route.continue();
     });
     await page.route("**/v1/dashboards/dash-1", (route) =>
-      route.fulfill({ json: FIXTURE_DASHBOARDS.items[0] })
+      route.fulfill({ json: FIXTURE_DASHBOARDS.items[0] }),
     );
     await page.route("**/v1/nlq**", (route) =>
-      route.fulfill({ json: { type: "frame", frame: { data: [] } } })
+      route.fulfill({ json: { type: "frame", frame: { data: [] } } }),
     );
   });
 

@@ -1,9 +1,4 @@
-import type {
-  CreateTokenRequest,
-  CreateTokenResponse,
-  TokenListResponse,
-  TokenRecord,
-} from "../api/tokens";
+import type { CreateTokenRequest, CreateTokenResponse, TokenListResponse, TokenRecord } from "../api/tokens";
 
 type SqlValue = string | number | null;
 interface SqlOptions {
@@ -24,7 +19,7 @@ const schema = `
     token_json TEXT NOT NULL
   )
 `;
-const rows = <T,>(db: SqliteDb, options: SqlOptions): T[] =>
+const rows = <T>(db: SqliteDb, options: SqlOptions): T[] =>
   (db.exec({ ...options, returnValue: "resultRows", rowMode: "object" }) as T[]) ?? [];
 
 const id = () =>

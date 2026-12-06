@@ -191,14 +191,17 @@ export function Histogram<T extends string>({
 
         {buckets.map((bucket, i) => {
           const x = i * barWidth;
-          const isSelected = dragDisplay !== null && x + barWidth / 2 >= selStartX && x + barWidth / 2 <= selEndX;
+          const isSelected =
+            dragDisplay !== null && x + barWidth / 2 >= selStartX && x + barWidth / 2 <= selEndX;
           let stackedHeight = 0;
           return (
             <g
               key={bucket.startMs}
               tabIndex={onRangeSelect ? 0 : undefined}
               role={onRangeSelect ? "button" : undefined}
-              aria-label={onRangeSelect ? `Zoom to ${format(bucket.startMs)}, ${bucket.total} total` : undefined}
+              aria-label={
+                onRangeSelect ? `Zoom to ${format(bucket.startMs)}, ${bucket.total} total` : undefined
+              }
               onMouseEnter={() => setHoverTooltip({ bucketIdx: i })}
               onMouseLeave={() => setHoverTooltip(null)}
               onFocus={() => setHoverTooltip({ bucketIdx: i })}
@@ -237,13 +240,7 @@ export function Histogram<T extends string>({
         })}
         {/* Y-axis max label */}
         {buckets.length > 0 && max > 1 && (
-          <text
-            x={4}
-            y={10}
-            fontSize={10}
-            fill="var(--muted)"
-            textAnchor="start"
-          >
+          <text x={4} y={10} fontSize={10} fill="var(--muted)" textAnchor="start">
             {max}
           </text>
         )}
@@ -255,14 +252,7 @@ export function Histogram<T extends string>({
           const anchor = isFirst ? "start" : isLast ? "end" : "middle";
           const x = isFirst ? 0 : isLast ? width : (index + 0.5) * barWidth;
           return (
-            <text
-              key={ms}
-              x={x}
-              y={PLOT_HEIGHT + 13}
-              fontSize={10}
-              fill="var(--muted)"
-              textAnchor={anchor}
-            >
+            <text key={ms} x={x} y={PLOT_HEIGHT + 13} fontSize={10} fill="var(--muted)" textAnchor={anchor}>
               {format(ms)}
             </text>
           );

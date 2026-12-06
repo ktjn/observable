@@ -3,11 +3,16 @@ import type { DeploymentMarker } from "../api/deployments";
 
 export function markerColor(status: string): string {
   switch (status) {
-    case "success":     return "var(--status-success-solid)";
-    case "in_progress": return "var(--status-info-solid)";
-    case "failed":      return "var(--status-danger-solid)";
-    case "rolled_back": return "var(--status-warning-solid)";
-    default:            return "var(--ds-color-data-series-other)";
+    case "success":
+      return "var(--status-success-solid)";
+    case "in_progress":
+      return "var(--status-info-solid)";
+    case "failed":
+      return "var(--status-danger-solid)";
+    case "rolled_back":
+      return "var(--status-warning-solid)";
+    default:
+      return "var(--ds-color-data-series-other)";
   }
 }
 
@@ -48,26 +53,23 @@ export function DeploymentTimeline({ markers, rangeStartMs, rangeEndMs }: Props)
         className="deployment-timeline-svg"
       >
         <line
-          x1={0} y1={lineY + lineHeight / 2}
-          x2={width} y2={lineY + lineHeight / 2}
-          stroke="var(--ds-color-border-strong)" strokeWidth={1}
+          x1={0}
+          y1={lineY + lineHeight / 2}
+          x2={width}
+          y2={lineY + lineHeight / 2}
+          stroke="var(--ds-color-border-strong)"
+          strokeWidth={1}
         />
         {markers.map((m) => {
-          const x = markerPosition(
-            new Date(m.started_at).getTime(),
-            rangeStartMs,
-            rangeEndMs,
-            width,
-          );
+          const x = markerPosition(new Date(m.started_at).getTime(), rangeStartMs, rangeEndMs, width);
           const color = markerColor(m.status);
           return (
             <g key={m.deployment_id}>
-              <line
-                x1={x} y1={lineY} x2={x} y2={lineY + lineHeight}
-                stroke={color} strokeWidth={2}
-              />
+              <line x1={x} y1={lineY} x2={x} y2={lineY + lineHeight} stroke={color} strokeWidth={2} />
               <circle
-                cx={x} cy={lineY + lineHeight / 2} r={5}
+                cx={x}
+                cy={lineY + lineHeight / 2}
+                r={5}
                 fill={color}
                 className="deployment-timeline-marker"
                 tabIndex={0}
@@ -84,7 +86,9 @@ export function DeploymentTimeline({ markers, rangeStartMs, rangeEndMs }: Props)
 
       {tooltip && (
         <div role="tooltip" className="deployment-timeline-tooltip">
-          <div><strong>{tooltip.service_version}</strong></div>
+          <div>
+            <strong>{tooltip.service_version}</strong>
+          </div>
           <div>{tooltip.status}</div>
           {tooltip.deployed_by && <div>by {tooltip.deployed_by}</div>}
           {tooltip.commit_sha && (

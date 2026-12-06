@@ -10,11 +10,7 @@ import {
 } from "../api/traces";
 import type { NlqIrLike } from "../features/nlq/queryFilters";
 import { useRuntime } from "../hooks/useRuntime";
-import {
-  FacetSidebar,
-  filterAuthorizedFacets,
-  findRestrictedFilterParam,
-} from "../components/FacetSidebar";
+import { FacetSidebar, filterAuthorizedFacets, findRestrictedFilterParam } from "../components/FacetSidebar";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { EmptyState } from "../components/ui/empty-state";
@@ -29,10 +25,7 @@ import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { DataFreshness } from "../components/ui/data-freshness";
 import { useReadonlyViewSubscription } from "../hooks/useReadonlyViewSubscription";
-import {
-  deriveViewTimeRange,
-  type ViewSubscriptionDefinition,
-} from "../runtime/viewSubscriptionProtocol";
+import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import { formatBucketLabel } from "../utils/formatBucketLabel";
 import { infraLinks } from "../utils/infraLinks";
 import { DEFAULT_TRACE_COLUMNS, traceContextEntries } from "../utils/traceContext";
@@ -133,12 +126,7 @@ export type TraceExplorerProps = {
 
 export default function TraceSearch() {
   const { service } = useGlobalServiceFilter();
-  return (
-    <TraceExplorer
-      initialService={service ?? ""}
-      showFacets
-    />
-  );
+  return <TraceExplorer initialService={service ?? ""} showFacets />;
 }
 
 export function TraceExplorer({
@@ -167,7 +155,13 @@ export function TraceExplorer({
   const [userQuery, setUserQuery] = useState<string | null>(initialQuery);
   const [service, setService] = useState(initialService);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const { columnOrder, visibleColumns, toggleColumn: toggleTraceColumn, reorderColumns, applyColumns } = useColumnPreferences(
+  const {
+    columnOrder,
+    visibleColumns,
+    toggleColumn: toggleTraceColumn,
+    reorderColumns,
+    applyColumns,
+  } = useColumnPreferences(
     "observable.trace-columns",
     showServiceColumn ? DEFAULT_TRACE_COLUMNS : DEFAULT_TRACE_COLUMNS.filter((key) => key !== "service.name"),
   );
@@ -215,10 +209,7 @@ export function TraceExplorer({
       !/(?:401|403|unauthorized|forbidden)/i.test(String(err)) && failureCount < 3,
   });
 
-  const viewTimeRange = useMemo(
-    () => deriveViewTimeRange({ preset, fromMs, toMs }),
-    [preset, fromMs, toMs],
-  );
+  const viewTimeRange = useMemo(() => deriveViewTimeRange({ preset, fromMs, toMs }), [preset, fromMs, toMs]);
   const watermarkQueryKey = useMemo(
     () => ["telemetry-watermark", "spans", tenantId, service || "all"] as const,
     [tenantId, service],
@@ -241,8 +232,7 @@ export function TraceExplorer({
               ? (current as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           const nextWm =
-            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano ===
-            "number"
+            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano === "number"
               ? (pushed as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           if (nextWm > prevWm) {
@@ -290,15 +280,20 @@ export function TraceExplorer({
     }
     if (channelFilter) {
       list = list.filter((t) =>
-        t.spans.some((s) => String((s.attributes as Record<string, unknown> | undefined)?.channel ?? "") === channelFilter),
+        t.spans.some(
+          (s) =>
+            String((s.attributes as Record<string, unknown> | undefined)?.channel ?? "") === channelFilter,
+        ),
       );
     }
     if (statusFilter === "all") return list;
     const pill = STATUS_PILLS.find((p) => p.key === statusFilter);
-    return pill ? list.filter((t) => {
-      const root = t.spans[0];
-      return root ? pill.test(root.status_code) : false;
-    }) : list;
+    return pill
+      ? list.filter((t) => {
+          const root = t.spans[0];
+          return root ? pill.test(root.status_code) : false;
+        })
+      : list;
   }, [traces, statusFilter, service, channelFilter]);
 
   const authorizedFacets = useMemo(() => {
@@ -357,9 +352,7 @@ export function TraceExplorer({
     query: userQuery,
     status_filter: statusFilter,
     time_range:
-      preset != null
-        ? { mode: "preset", preset }
-        : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
+      preset != null ? { mode: "preset", preset } : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
     visible_columns: visibleColumns,
   };
 
@@ -500,17 +493,29 @@ export function TraceExplorer({
               tone="info"
             />
             <MetricCard label="OK" value={String(statusCounts.ok)} tone="good" />
-            <MetricCard label="Errors" value={String(statusCounts.error)} tone={statusCounts.error > 0 ? "bad" : "good"} />
+            <MetricCard
+              label="Errors"
+              value={String(statusCounts.error)}
+              tone={statusCounts.error > 0 ? "bad" : "good"}
+            />
             <MetricCard
               label="Error Rate"
-              value={statusCounts.all > 0 ? `${((statusCounts.error / statusCounts.all) * 100).toFixed(1)}%` : "—"}
-              tone={statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.05 ? "bad" : statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.01 ? "warn" : "good"}
+              value={
+                statusCounts.all > 0 ? `${((statusCounts.error / statusCounts.all) * 100).toFixed(1)}%` : "—"
+              }
+              tone={
+                statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.05
+                  ? "bad"
+                  : statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.01
+                    ? "warn"
+                    : "good"
+              }
             />
           </div>
           {isCapped && (
             <p className="text-xs text-[var(--muted)]">
-              OK, Errors, and Error Rate are computed over only the {traces.length} matching traces within this
-              capped window, not the full range.
+              OK, Errors, and Error Rate are computed over only the {traces.length} matching traces within
+              this capped window, not the full range.
             </p>
           )}
 
@@ -567,7 +572,9 @@ export function TraceExplorer({
                 />
                 {isCapped && (
                   <p className="px-3 py-2 text-xs text-[var(--muted)] border-t border-[var(--border)]">
-                    Showing {traces.length}{histogramTotal !== null ? ` of ~${histogramTotal}` : ""} results — narrow the time range or add filters to see fewer.
+                    Showing {traces.length}
+                    {histogramTotal !== null ? ` of ~${histogramTotal}` : ""} results — narrow the time range
+                    or add filters to see fewer.
                   </p>
                 )}
               </>
@@ -578,7 +585,12 @@ export function TraceExplorer({
       renderPanel={(selectedId, onClose) => {
         const trace = traces.find((t) => t.trace_id === selectedId);
         return trace ? (
-          <TraceContextSidebar trace={trace} onClose={onClose} visibleColumns={visibleColumns} onToggleColumn={toggleTraceColumn} />
+          <TraceContextSidebar
+            trace={trace}
+            onClose={onClose}
+            visibleColumns={visibleColumns}
+            onToggleColumn={toggleTraceColumn}
+          />
         ) : null;
       }}
     />
@@ -630,9 +642,18 @@ export function TraceContextSidebar({
 
       <dl className="grid grid-cols-[minmax(88px,45%)_1fr] gap-x-3 gap-y-2 text-xs">
         {entries.map(([key, value]) => (
-          <DlRow key={key} label={key} copyValue={key === "start_time" || key === "duration" ? undefined : value}
-            onToggleColumn={() => onToggleColumn(key)} columnVisible={visibleColumns.includes(key)}>
-            {key === "status" ? <Badge tone={root.status_code === "ERROR" ? "bad" : "good"}>{value}</Badge> : value}
+          <DlRow
+            key={key}
+            label={key}
+            copyValue={key === "start_time" || key === "duration" ? undefined : value}
+            onToggleColumn={() => onToggleColumn(key)}
+            columnVisible={visibleColumns.includes(key)}
+          >
+            {key === "status" ? (
+              <Badge tone={root.status_code === "ERROR" ? "bad" : "good"}>{value}</Badge>
+            ) : (
+              value
+            )}
           </DlRow>
         ))}
       </dl>

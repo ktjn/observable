@@ -2,11 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveViewQueryOptions } from "../../hooks/useLiveRefresh";
-import type {
-  AlertRuleItem,
-  CreateRuleRequest,
-  CreateRuleResponse,
-} from "../../api/alerts";
+import type { AlertRuleItem, CreateRuleRequest, CreateRuleResponse } from "../../api/alerts";
 import {
   computeSloBudgetSummary,
   formatCommitmentTier,
@@ -16,9 +12,7 @@ import {
   type SloApprovalStatus,
   type SloDefinitionItem,
 } from "../../api/slos";
-import {
-  type NotificationChannelItem,
-} from "../../api/notifications";
+import { type NotificationChannelItem } from "../../api/notifications";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select, SelectOption } from "../../components/ui/select";
@@ -43,7 +37,9 @@ export function AlertsPage() {
   const [formMetric, setFormMetric] = useState("");
   const [formOperator, setFormOperator] = useState("gt");
   const [formThreshold, setFormThreshold] = useState("");
-  const [formAlertType, setFormAlertType] = useState<"threshold" | "deadman" | "change_detection">("threshold");
+  const [formAlertType, setFormAlertType] = useState<"threshold" | "deadman" | "change_detection">(
+    "threshold",
+  );
   const [formServiceName, setFormServiceName] = useState("");
   const [formWindowSecs, setFormWindowSecs] = useState("300");
   const [formCdMetric, setFormCdMetric] = useState("");
@@ -210,13 +206,8 @@ export function AlertsPage() {
       setSloFormError("Target must be a percentage between 0 and 100");
       return;
     }
-    if (
-      sloApprovalStatus === "approved" &&
-      (!sloSliOutcome.trim() || !sloSliScope.trim())
-    ) {
-      setSloFormError(
-        "An SLI without a defined outcome or scope cannot be used for an approved objective",
-      );
+    if (sloApprovalStatus === "approved" && (!sloSliOutcome.trim() || !sloSliScope.trim())) {
+      setSloFormError("An SLI without a defined outcome or scope cannot be used for an approved objective");
       return;
     }
     setSloFormError(null);
@@ -279,11 +270,21 @@ export function AlertsPage() {
             <div className="flex items-center gap-1" role="group" aria-label="Filter alert rules">
               {(["all", "firing", "silenced", "suppressed"] as const).map((f) => {
                 const count =
-                  f === "all" ? rules.length :
-                  f === "firing" ? firingCount :
-                  f === "silenced" ? silencedCount :
-                  suppressedCount;
-                const activeColor = f === "firing" ? "var(--bad)" : f === "silenced" ? "var(--warn)" : f === "suppressed" ? "var(--muted)" : "var(--brand)";
+                  f === "all"
+                    ? rules.length
+                    : f === "firing"
+                      ? firingCount
+                      : f === "silenced"
+                        ? silencedCount
+                        : suppressedCount;
+                const activeColor =
+                  f === "firing"
+                    ? "var(--bad)"
+                    : f === "silenced"
+                      ? "var(--warn)"
+                      : f === "suppressed"
+                        ? "var(--muted)"
+                        : "var(--brand)";
                 const isActive = ruleFilter === f;
                 return (
                   <button
@@ -305,9 +306,7 @@ export function AlertsPage() {
               })}
             </div>
             <Toolbar aria-label="Alert actions" className="ml-auto">
-              <Button onClick={() => setIsCreating((v) => !v)}>
-                {isCreating ? "Cancel" : "New Rule"}
-              </Button>
+              <Button onClick={() => setIsCreating((v) => !v)}>{isCreating ? "Cancel" : "New Rule"}</Button>
             </Toolbar>
           </div>
 
@@ -319,7 +318,9 @@ export function AlertsPage() {
                 className="flex flex-col gap-3"
               >
                 <div className="space-y-1">
-                  <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="alert-type">Alert type</label>
+                  <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="alert-type">
+                    Alert type
+                  </label>
                   <Select
                     id="alert-type"
                     value={formAlertType}
@@ -334,7 +335,9 @@ export function AlertsPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="rule-name">Rule name</label>
+                  <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="rule-name">
+                    Rule name
+                  </label>
                   <Input
                     id="rule-name"
                     placeholder="e.g. High Error Rate"
@@ -345,7 +348,10 @@ export function AlertsPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="rule-service-name">
+                  <label
+                    className="text-xs font-bold uppercase text-[var(--muted)]"
+                    htmlFor="rule-service-name"
+                  >
                     Service name{" "}
                     <span className="font-normal normal-case text-[var(--muted)]">(optional)</span>
                   </label>
@@ -360,7 +366,12 @@ export function AlertsPage() {
                 {formAlertType === "threshold" ? (
                   <>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="metric-name">Metric name</label>
+                      <label
+                        className="text-xs font-bold uppercase text-[var(--muted)]"
+                        htmlFor="metric-name"
+                      >
+                        Metric name
+                      </label>
                       <Input
                         id="metric-name"
                         placeholder="e.g. error_rate"
@@ -372,7 +383,9 @@ export function AlertsPage() {
 
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="operator">Operator</label>
+                        <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="operator">
+                          Operator
+                        </label>
                         <Select
                           id="operator"
                           value={formOperator}
@@ -386,7 +399,12 @@ export function AlertsPage() {
                         </Select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="threshold">Threshold value</label>
+                        <label
+                          className="text-xs font-bold uppercase text-[var(--muted)]"
+                          htmlFor="threshold"
+                        >
+                          Threshold value
+                        </label>
                         <Input
                           id="threshold"
                           type="number"
@@ -400,7 +418,12 @@ export function AlertsPage() {
                   </>
                 ) : formAlertType === "deadman" ? (
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="deadman-window">Window (seconds)</label>
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="deadman-window"
+                    >
+                      Window (seconds)
+                    </label>
                     <Input
                       id="deadman-window"
                       type="number"
@@ -414,7 +437,9 @@ export function AlertsPage() {
                 ) : (
                   <>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="cd-metric">Metric name</label>
+                      <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="cd-metric">
+                        Metric name
+                      </label>
                       <Input
                         id="cd-metric"
                         placeholder="e.g. error_rate"
@@ -426,7 +451,12 @@ export function AlertsPage() {
 
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1">
-                        <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="cd-window">Window (seconds)</label>
+                        <label
+                          className="text-xs font-bold uppercase text-[var(--muted)]"
+                          htmlFor="cd-window"
+                        >
+                          Window (seconds)
+                        </label>
                         <Input
                           id="cd-window"
                           type="number"
@@ -438,7 +468,12 @@ export function AlertsPage() {
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="cd-baseline-offset">Baseline offset (seconds)</label>
+                        <label
+                          className="text-xs font-bold uppercase text-[var(--muted)]"
+                          htmlFor="cd-baseline-offset"
+                        >
+                          Baseline offset (seconds)
+                        </label>
                         <Input
                           id="cd-baseline-offset"
                           type="number"
@@ -452,7 +487,12 @@ export function AlertsPage() {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="cd-threshold-percent">Threshold (%)</label>
+                      <label
+                        className="text-xs font-bold uppercase text-[var(--muted)]"
+                        htmlFor="cd-threshold-percent"
+                      >
+                        Threshold (%)
+                      </label>
                       <Input
                         id="cd-threshold-percent"
                         type="number"
@@ -467,7 +507,9 @@ export function AlertsPage() {
                 )}
 
                 <div className="space-y-1">
-                  <label className="text-xs font-bold uppercase text-[var(--muted)]">Notification channels</label>
+                  <label className="text-xs font-bold uppercase text-[var(--muted)]">
+                    Notification channels
+                  </label>
                   <div className="flex flex-wrap gap-4 pt-1">
                     {channels.map((c) => (
                       <label key={c.channel_id} className="flex items-center gap-2 text-xs">
@@ -485,7 +527,9 @@ export function AlertsPage() {
                         {c.name}
                       </label>
                     ))}
-                    {channels.length === 0 && <div className="text-xs italic text-[var(--muted)]">No channels configured.</div>}
+                    {channels.length === 0 && (
+                      <div className="text-xs italic text-[var(--muted)]">No channels configured.</div>
+                    )}
                   </div>
                 </div>
 
@@ -499,10 +543,7 @@ export function AlertsPage() {
                 </label>
 
                 <div className="space-y-1">
-                  <label
-                    className="text-xs font-bold uppercase text-[var(--muted)]"
-                    htmlFor="runbook-url"
-                  >
+                  <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="runbook-url">
                     Runbook URL{" "}
                     <span className="font-normal normal-case text-[var(--muted)]">(optional)</span>
                   </label>
@@ -550,10 +591,7 @@ export function AlertsPage() {
               description="Create a threshold rule to start monitoring metrics."
             />
           ) : filteredRules.length === 0 ? (
-            <EmptyState
-              title={`No ${ruleFilter} rules`}
-              description="Try selecting a different filter."
-            />
+            <EmptyState title={`No ${ruleFilter} rules`} description="Try selecting a different filter." />
           ) : (
             <Panel title="Alert rules" eyebrow="Health and performance">
               <div className="overflow-x-auto">
@@ -605,14 +643,12 @@ export function AlertsPage() {
 
           {isCreatingSlo && (
             <Panel title="Create Availability SLO" eyebrow="Reliability target">
-              <form
-                onSubmit={handleCreateSloSubmit}
-                aria-label="Create SLO"
-                className="flex flex-col gap-3"
-              >
+              <form onSubmit={handleCreateSloSubmit} aria-label="Create SLO" className="flex flex-col gap-3">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-service">SLO service</label>
+                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-service">
+                      SLO service
+                    </label>
                     <Input
                       id="slo-service"
                       value={sloService}
@@ -621,7 +657,12 @@ export function AlertsPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-environment">SLO environment</label>
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-environment"
+                    >
+                      SLO environment
+                    </label>
                     <Input
                       id="slo-environment"
                       value={sloEnvironment}
@@ -633,7 +674,9 @@ export function AlertsPage() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-target">SLO target</label>
+                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-target">
+                      SLO target
+                    </label>
                     <Input
                       id="slo-target"
                       type="number"
@@ -644,7 +687,12 @@ export function AlertsPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-description">SLO description</label>
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-description"
+                    >
+                      SLO description
+                    </label>
                     <Input
                       id="slo-description"
                       value={sloDescription}
@@ -655,7 +703,12 @@ export function AlertsPage() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-sli-outcome">SLI outcome</label>
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-sli-outcome"
+                    >
+                      SLI outcome
+                    </label>
                     <Input
                       id="slo-sli-outcome"
                       placeholder="e.g. HTTP requests succeeding without 5xx"
@@ -664,7 +717,12 @@ export function AlertsPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-sli-scope">SLI scope</label>
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-sli-scope"
+                    >
+                      SLI scope
+                    </label>
                     <Input
                       id="slo-sli-scope"
                       placeholder="e.g. ingress HTTP spans excluding /healthz"
@@ -676,7 +734,12 @@ export function AlertsPage() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-commitment-tier">Commitment tier</label>
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-commitment-tier"
+                    >
+                      Commitment tier
+                    </label>
                     <select
                       id="slo-commitment-tier"
                       className="w-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)]"
@@ -689,7 +752,12 @@ export function AlertsPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="slo-approval-status">Approval status</label>
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-approval-status"
+                    >
+                      Approval status
+                    </label>
                     <select
                       id="slo-approval-status"
                       className="w-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)]"
@@ -769,9 +837,10 @@ function SloHealthCard({ slo }: { slo: SloDefinitionItem }) {
       observed_intervals?: number;
     },
   );
-  const status = slo.firing || budget.breached
-    ? { label: "Burning", tone: "bad" as const }
-    : { label: "Within budget", tone: "good" as const };
+  const status =
+    slo.firing || budget.breached
+      ? { label: "Burning", tone: "bad" as const }
+      : { label: "Within budget", tone: "good" as const };
   const barColor = slo.firing
     ? "var(--bad)"
     : targetPct >= 99.9
@@ -797,7 +866,10 @@ function SloHealthCard({ slo }: { slo: SloDefinitionItem }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <Badge data-testid="slo-commitment-tier" tone={slo.commitment_tier === "contractual_sla" ? "warn" : "info"}>
+          <Badge
+            data-testid="slo-commitment-tier"
+            tone={slo.commitment_tier === "contractual_sla" ? "warn" : "info"}
+          >
             {tierLabel}
           </Badge>
           <Badge data-testid="slo-approval-status" tone={approved ? "good" : "neutral"}>
@@ -929,18 +1001,14 @@ function AlertRuleRow({
         <CopyableText value={rule.metric_name} label="Copy metric name" mono />
       </td>
       <td className="py-3 pr-4">{conditionLabel}</td>
-      <td className="py-3 pr-4 text-xs text-[var(--muted)]">
-        {channelNames || "None"}
-      </td>
+      <td className="py-3 pr-4 text-xs text-[var(--muted)]">{channelNames || "None"}</td>
       <td className="py-3 pr-4">
         <Badge tone={severityTone(rule.severity)}>{rule.severity}</Badge>
       </td>
       <td className="py-3 pr-4">
         <div className="flex items-center gap-1">
           <Badge tone={status.tone}>{status.label}</Badge>
-          {rule.suppressed && (
-            <Badge tone="neutral">Suppressed</Badge>
-          )}
+          {rule.suppressed && <Badge tone="neutral">Suppressed</Badge>}
         </div>
       </td>
       <td className="py-3">

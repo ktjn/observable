@@ -1,4 +1,4 @@
-import { Button } from "../components/ui/button"
+import { Button } from "../components/ui/button";
 import { useRuntime } from "../hooks/useRuntime";
 import { useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -33,10 +33,7 @@ export default function LoginPage() {
           {errorMessage}
         </div>
       )}
-      <Button
-        onClick={() => runtime.auth.login()}
-        className="px-8 h-12"
-      >
+      <Button onClick={() => runtime.auth.login()} className="px-8 h-12">
         Sign in
       </Button>
     </div>

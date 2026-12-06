@@ -23,13 +23,19 @@ export default function SetupTokensPage() {
   const [environment, setEnvironment] = useState("");
   const [newPlaintext, setNewPlaintext] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [confirmAction, setConfirmAction] = useState<
-    { type: "revoke" | "delete"; token: TokenRecord } | null
-  >(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "revoke" | "delete";
+    token: TokenRecord;
+  } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
   const knownEnvs = Array.from(
-    new Set((data?.tokens ?? []).filter((t) => !t.revoked).map((t) => t.environment).filter(Boolean)),
+    new Set(
+      (data?.tokens ?? [])
+        .filter((t) => !t.revoked)
+        .map((t) => t.environment)
+        .filter(Boolean),
+    ),
   ).sort();
 
   const createMutation = useMutation({
@@ -100,8 +106,8 @@ export default function SetupTokensPage() {
 
       <Panel eyebrow="Credentials" title="Ingestion tokens">
         <p className="mb-4 text-sm text-[var(--text-muted)]">
-          Each token binds a client to a tenant and environment. The ingest gateway resolves the
-          environment from the token — clients need no additional configuration.
+          Each token binds a client to a tenant and environment. The ingest gateway resolves the environment
+          from the token — clients need no additional configuration.
         </p>
 
         {newPlaintext && (
@@ -114,12 +120,7 @@ export default function SetupTokensPage() {
             </p>
             <div className="flex items-center gap-2">
               <code className="flex-1 break-all text-xs">{newPlaintext}</code>
-              <CopyButton
-                value={newPlaintext}
-                label="Copy token"
-                visibility="always"
-                size="sm"
-              />
+              <CopyButton value={newPlaintext} label="Copy token" visibility="always" size="sm" />
               <Button variant="ghost" onClick={() => setNewPlaintext(null)}>
                 Dismiss
               </Button>
@@ -213,9 +214,7 @@ export default function SetupTokensPage() {
         confirmLabel={confirmAction?.type === "delete" ? "Delete Token" : "Revoke Token"}
         cancelLabel="Cancel"
         variant="destructive"
-        isPending={
-          confirmAction?.type === "delete" ? deleteMutation.isPending : revokeMutation.isPending
-        }
+        isPending={confirmAction?.type === "delete" ? deleteMutation.isPending : revokeMutation.isPending}
         onConfirm={() => {
           if (!confirmAction) return;
           if (confirmAction.type === "delete") {
@@ -242,7 +241,17 @@ interface TokenTableProps {
   deleting?: string;
 }
 
-function TokenTable({ tokens, onRevoke, revoking, onRenew, renewing, onRestore, restoring, onDelete, deleting }: TokenTableProps) {
+function TokenTable({
+  tokens,
+  onRevoke,
+  revoking,
+  onRenew,
+  renewing,
+  onRestore,
+  restoring,
+  onDelete,
+  deleting,
+}: TokenTableProps) {
   if (tokens.length === 0) {
     return <p className="text-sm text-[var(--text-muted)]">No tokens registered.</p>;
   }
@@ -264,48 +273,32 @@ function TokenTable({ tokens, onRevoke, revoking, onRenew, renewing, onRestore, 
             <tr key={t.id} className="border-b border-[var(--border-subtle)]">
               <td className="py-2 pr-4 font-medium">{t.name}</td>
               <td className="py-2 pr-4">
-                <code className="text-xs">{t.environment || <em className="text-[var(--text-muted)]">—</em>}</code>
+                <code className="text-xs">
+                  {t.environment || <em className="text-[var(--text-muted)]">—</em>}
+                </code>
               </td>
               <td className="py-2 pr-4 text-xs text-[var(--text-muted)]">
                 {new Date(t.created_at).toLocaleDateString()}
               </td>
               <td className="py-2 pr-4">
-                <Badge tone={t.revoked ? "neutral" : "good"}>
-                  {t.revoked ? "Revoked" : "Active"}
-                </Badge>
+                <Badge tone={t.revoked ? "neutral" : "good"}>{t.revoked ? "Revoked" : "Active"}</Badge>
               </td>
               <td className="py-2">
                 {!t.revoked ? (
                   <div className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      disabled={renewing === t.id}
-                      onClick={() => onRenew(t.id)}
-                    >
+                    <Button variant="ghost" disabled={renewing === t.id} onClick={() => onRenew(t.id)}>
                       {renewing === t.id ? "Renewing…" : "Renew"}
                     </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={revoking === t.id}
-                      onClick={() => onRevoke(t)}
-                    >
+                    <Button variant="ghost" disabled={revoking === t.id} onClick={() => onRevoke(t)}>
                       {revoking === t.id ? "Revoking…" : "Revoke"}
                     </Button>
                   </div>
                 ) : (
                   <div className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      disabled={restoring === t.id}
-                      onClick={() => onRestore(t.id)}
-                    >
+                    <Button variant="ghost" disabled={restoring === t.id} onClick={() => onRestore(t.id)}>
                       {restoring === t.id ? "Restoring…" : "Restore"}
                     </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={deleting === t.id}
-                      onClick={() => onDelete(t)}
-                    >
+                    <Button variant="ghost" disabled={deleting === t.id} onClick={() => onDelete(t)}>
                       {deleting === t.id ? "Deleting…" : "Delete"}
                     </Button>
                   </div>

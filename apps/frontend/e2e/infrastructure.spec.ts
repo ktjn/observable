@@ -12,10 +12,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -36,7 +38,7 @@ const FIXTURE_HOST = {
   restart_count: 0,
   cpu_usage: 0.45,
   memory_usage: 0.52,
-  disk_usage: 0.30,
+  disk_usage: 0.3,
   network_io: 1024,
 };
 
@@ -109,9 +111,7 @@ const NLQ_FRAME_RESPONSE = {
 test.describe("infrastructure inventory", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
-    await page.route("**/v1/nlq", (route) =>
-      route.fulfill({ json: NLQ_FRAME_RESPONSE })
-    );
+    await page.route("**/v1/nlq", (route) => route.fulfill({ json: NLQ_FRAME_RESPONSE }));
   });
 
   test("renders entity type filter pills", async ({ page }) => {
@@ -264,7 +264,7 @@ test.describe("infrastructure detail", () => {
             metrics: "/services/checkout/metrics",
           },
         },
-      })
+      }),
     );
   });
 

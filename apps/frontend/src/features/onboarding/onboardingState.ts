@@ -4,14 +4,7 @@ const STORAGE_KEY = "observable_onboarding";
 
 export type WizardStep = "language" | "apikey" | "waiting" | "done";
 
-export type Language =
-  | "nodejs"
-  | "python"
-  | "java"
-  | "go"
-  | "ruby"
-  | "dotnet"
-  | "other";
+export type Language = "nodejs" | "python" | "java" | "go" | "ruby" | "dotnet" | "other";
 
 interface OnboardingState {
   step: WizardStep;

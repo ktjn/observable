@@ -55,14 +55,12 @@ const TenantContext = createContext<TenantContextValue | undefined>(undefined);
  * by the principal's permissions; the context itself needs no structural change.
  */
 export function TenantContextProvider({ children }: { children: ReactNode }) {
-  const [tenantId, setTenantId] = useState(
-    () => localStorage.getItem(LS_TENANT_ID) ?? DEFAULT_TENANT_ID,
-  );
+  const [tenantId, setTenantId] = useState(() => localStorage.getItem(LS_TENANT_ID) ?? DEFAULT_TENANT_ID);
   const [tenantName, setTenantName] = useState(
     () => localStorage.getItem(LS_TENANT_NAME) ?? DEFAULT_TENANT_NAME,
   );
-  const [environment, setEnvironmentState] = useState<string | null>(
-    () => localStorage.getItem(LS_ENVIRONMENT),
+  const [environment, setEnvironmentState] = useState<string | null>(() =>
+    localStorage.getItem(LS_ENVIRONMENT),
   );
 
   const value = useMemo<TenantContextValue>(
@@ -87,7 +85,7 @@ export function TenantContextProvider({ children }: { children: ReactNode }) {
         setEnvironmentState(env);
       },
     }),
-    [tenantId, tenantName, environment]
+    [tenantId, tenantName, environment],
   );
 
   return <TenantContext.Provider value={value}>{children}</TenantContext.Provider>;

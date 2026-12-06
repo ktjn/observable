@@ -24,9 +24,12 @@ export interface MetricPointsResponse {
   points: MetricPoint[];
 }
 
-export async function listMetrics(_tenantId: string, params: {
-  service?: string;
-} = {}): Promise<MetricCatalogResponse> {
+export async function listMetrics(
+  _tenantId: string,
+  params: {
+    service?: string;
+  } = {},
+): Promise<MetricCatalogResponse> {
   return dispatch<MetricCatalogResponse>({
     method: "GET",
     path: "/v1/metrics",

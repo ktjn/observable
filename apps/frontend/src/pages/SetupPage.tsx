@@ -44,19 +44,27 @@ export default function SetupPage() {
           <dl className="definition-grid">
             <div>
               <dt>OTLP gRPC Ingestion URL</dt>
-              <dd><code className="text-xs">{OTLP_GRPC_ENDPOINT}</code></dd>
+              <dd>
+                <code className="text-xs">{OTLP_GRPC_ENDPOINT}</code>
+              </dd>
             </div>
             <div>
               <dt>OTLP HTTP/JSON Traces</dt>
-              <dd><code className="text-xs">{OTLP_HTTP_JSON_TRACES}</code></dd>
+              <dd>
+                <code className="text-xs">{OTLP_HTTP_JSON_TRACES}</code>
+              </dd>
             </div>
             <div>
               <dt>OTLP HTTP/JSON Metrics</dt>
-              <dd><code className="text-xs">{OTLP_HTTP_JSON_METRICS}</code></dd>
+              <dd>
+                <code className="text-xs">{OTLP_HTTP_JSON_METRICS}</code>
+              </dd>
             </div>
             <div>
               <dt>OTLP HTTP/JSON Logs</dt>
-              <dd><code className="text-xs">{OTLP_HTTP_JSON_LOGS}</code></dd>
+              <dd>
+                <code className="text-xs">{OTLP_HTTP_JSON_LOGS}</code>
+              </dd>
             </div>
           </dl>
         </Panel>
@@ -64,11 +72,7 @@ export default function SetupPage() {
         <Panel
           eyebrow="Validation"
           title="First signal"
-          actions={
-            <Badge tone={data?.state === "detected" ? "good" : "warn"}>
-              {statusText}
-            </Badge>
-          }
+          actions={<Badge tone={data?.state === "detected" ? "good" : "warn"}>{statusText}</Badge>}
         >
           <dl className="definition-grid">
             <div>

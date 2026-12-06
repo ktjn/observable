@@ -18,7 +18,7 @@ const designedVariant: Record<ButtonVariant, "primary" | "secondary" | "danger" 
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { className, type = "button", variant = "primary", ...props },
-  ref
+  ref,
 ) {
   return (
     <DesignedButton

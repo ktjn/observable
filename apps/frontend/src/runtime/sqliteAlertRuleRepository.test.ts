@@ -29,6 +29,8 @@ describe("SqliteAlertRuleRepository", () => {
     const repository = await SqliteAlertRuleRepository.open();
     expect(repository.list(OTHER_TENANT_ID).items).toEqual([]);
     expect(() => repository.get(OTHER_TENANT_ID, DEMO_ALERT_RULE_IDS.paymentErrorRate)).toThrow("404");
-    expect(() => repository.setSilenced(OTHER_TENANT_ID, DEMO_ALERT_RULE_IDS.paymentErrorRate, true)).toThrow("404");
+    expect(() => repository.setSilenced(OTHER_TENANT_ID, DEMO_ALERT_RULE_IDS.paymentErrorRate, true)).toThrow(
+      "404",
+    );
   });
 });

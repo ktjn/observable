@@ -111,21 +111,16 @@ function SpanContextPanel({
   const dbStatement = span.attributes?.["db.statement"] as string | undefined;
 
   const httpMethod = span.attributes?.["http.method"] as string | undefined;
-  const httpUrl = (span.attributes?.["http.url"] ??
-    span.attributes?.["http.target"]) as string | undefined;
-  const httpStatus = span.attributes?.["http.status_code"] as
-    | string
-    | number
-    | undefined;
+  const httpUrl = (span.attributes?.["http.url"] ?? span.attributes?.["http.target"]) as string | undefined;
+  const httpStatus = span.attributes?.["http.status_code"] as string | number | undefined;
 
   const remainingAttrs = Object.entries(span.attributes ?? {}).filter(
-    ([k]) => !k.startsWith("db.") && !k.startsWith("http.")
+    ([k]) => !k.startsWith("db.") && !k.startsWith("http."),
   );
 
   const spanInfraLinks = infraLinks(span.resource_attributes ?? {});
   const hasResourceSection =
-    Object.keys(span.resource_attributes ?? {}).length > 0 ||
-    spanInfraLinks.length > 0;
+    Object.keys(span.resource_attributes ?? {}).length > 0 || spanInfraLinks.length > 0;
 
   const startMs = span.start_time_unix_nano / 1e6;
   const startDate = new Date(startMs).toISOString();
@@ -137,37 +132,23 @@ function SpanContextPanel({
     >
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
-          <div className="text-xs font-bold uppercase text-[var(--muted)]">
-            Selected Span
-          </div>
-          <h2 className="m-0 text-base font-bold text-[var(--text-strong)]">
-            Context Properties
-          </h2>
+          <div className="text-xs font-bold uppercase text-[var(--muted)]">Selected Span</div>
+          <h2 className="m-0 text-base font-bold text-[var(--text-strong)]">Context Properties</h2>
         </div>
-        <Button
-          variant="secondary"
-          className="min-h-8 px-2 text-xs"
-          onClick={onClose}
-        >
+        <Button variant="secondary" className="min-h-8 px-2 text-xs" onClick={onClose}>
           Close
         </Button>
       </div>
 
       <dl className="grid grid-cols-[minmax(88px,auto)_1fr] gap-x-3 gap-y-2 text-xs">
         <DlRow label="trace_id" copyValue={span.trace_id}>
-          <span title={span.trace_id}>
-            {span.trace_id.substring(0, 16)}…
-          </span>
+          <span title={span.trace_id}>{span.trace_id.substring(0, 16)}…</span>
         </DlRow>
         <DlRow label="span_id" copyValue={span.span_id}>
-          <span title={span.span_id}>
-            {span.span_id.substring(0, 16)}
-          </span>
+          <span title={span.span_id}>{span.span_id.substring(0, 16)}</span>
         </DlRow>
         <DlRow label="service">{span.service_name}</DlRow>
-        {span.service_version && (
-          <DlRow label="version">{span.service_version}</DlRow>
-        )}
+        {span.service_version && <DlRow label="version">{span.service_version}</DlRow>}
         <DlRow label="operation">{span.operation_name}</DlRow>
         <DlRow label="kind">{span.span_kind}</DlRow>
         <DlRow label="status">
@@ -175,9 +156,7 @@ function SpanContextPanel({
             {formatStatusLabel(span.status_code)}
           </Badge>
         </DlRow>
-        <DlRow label="duration">
-          {(span.duration_ns / 1e6).toFixed(2)}ms
-        </DlRow>
+        <DlRow label="duration">{(span.duration_ns / 1e6).toFixed(2)}ms</DlRow>
         <DlRow label="start time">{startDate}</DlRow>
       </dl>
 
@@ -211,9 +190,7 @@ function SpanContextPanel({
           <dl className="grid grid-cols-[minmax(88px,auto)_1fr] gap-x-3 gap-y-2 text-xs">
             <DlRow label="method">{httpMethod}</DlRow>
             {httpUrl && <DlRow label="url">{httpUrl}</DlRow>}
-            {httpStatus !== undefined && (
-              <DlRow label="status_code">{String(httpStatus)}</DlRow>
-            )}
+            {httpStatus !== undefined && <DlRow label="status_code">{String(httpStatus)}</DlRow>}
           </dl>
         </>
       )}
@@ -223,28 +200,21 @@ function SpanContextPanel({
           <SectionHeader>Span Events</SectionHeader>
           <div className="space-y-2">
             {events.map((e) => {
-              const offsetMs =
-                (e.timestamp_unix_nano - span.start_time_unix_nano) / 1e6;
+              const offsetMs = (e.timestamp_unix_nano - span.start_time_unix_nano) / 1e6;
               return (
                 <div
                   key={e.event_index}
                   className="text-xs border border-[var(--border)] p-2 bg-[var(--surface-inset)]"
                 >
                   <div className="flex justify-between">
-                    <span className="font-bold text-[var(--text-strong)]">
-                      {e.name}
-                    </span>
-                    <span className="text-[var(--muted)]">
-                      +{offsetMs.toFixed(2)}ms
-                    </span>
+                    <span className="font-bold text-[var(--text-strong)]">{e.name}</span>
+                    <span className="text-[var(--muted)]">+{offsetMs.toFixed(2)}ms</span>
                   </div>
                   {e.attributes && Object.keys(e.attributes).length > 0 && (
                     <dl className="mt-1 grid grid-cols-[minmax(88px,auto)_1fr] gap-x-2 gap-y-1 text-[11px]">
                       {Object.entries(e.attributes).map(([k, v]) => (
                         <div key={k} className="contents">
-                          <dt className="text-[var(--muted)] font-bold break-all">
-                            {k}
-                          </dt>
+                          <dt className="text-[var(--muted)] font-bold break-all">{k}</dt>
                           <dd className="m-0 break-all">{String(v)}</dd>
                         </div>
                       ))}
@@ -381,79 +351,70 @@ export function TraceDetail({ traceId, spans, events }: Props) {
         <div className="flex items-start gap-3 max-[900px]:flex-col">
           <div className="flex-1 min-w-0 overflow-x-auto">
             <TimeRuler totalMs={totalMs} />
-              {spans.map((span) => {
-                const offset =
-                  ((Number(span.start_time_unix_nano) - minStart) / totalNs) * 100;
-                const width = (span.duration_ns / totalNs) * 100;
-                const isSelected = selectedSpanId === span.span_id;
-                const depth = depthMap.get(span.span_id) ?? 0;
-                const color =
-                  span.status_code === "ERROR"
-                    ? "var(--bad)"
-                    : serviceColor(span.service_name, uniqueServices);
-                const isErrorSpan = span.status_code === "ERROR";
-                return (
-                  <div
-                    key={span.span_id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() =>
-                      setSelectedSpanId(isSelected ? undefined : span.span_id)
+            {spans.map((span) => {
+              const offset = ((Number(span.start_time_unix_nano) - minStart) / totalNs) * 100;
+              const width = (span.duration_ns / totalNs) * 100;
+              const isSelected = selectedSpanId === span.span_id;
+              const depth = depthMap.get(span.span_id) ?? 0;
+              const color =
+                span.status_code === "ERROR" ? "var(--bad)" : serviceColor(span.service_name, uniqueServices);
+              const isErrorSpan = span.status_code === "ERROR";
+              return (
+                <div
+                  key={span.span_id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedSpanId(isSelected ? undefined : span.span_id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedSpanId(isSelected ? undefined : span.span_id);
                     }
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setSelectedSpanId(isSelected ? undefined : span.span_id);
-                      }
-                    }}
-                    className={`flex items-center mb-1 cursor-pointer px-0 py-0.5 ${
-                      isSelected ? "bg-[var(--surface-subtle)]" : "bg-transparent"
-                    } ${isErrorSpan ? "border-l-2 border-l-[var(--bad)]" : ""}`}
+                  }}
+                  className={`flex items-center mb-1 cursor-pointer px-0 py-0.5 ${
+                    isSelected ? "bg-[var(--surface-subtle)]" : "bg-transparent"
+                  } ${isErrorSpan ? "border-l-2 border-l-[var(--bad)]" : ""}`}
+                >
+                  <span
+                    className="w-[260px] overflow-hidden text-ellipsis whitespace-nowrap text-xs shrink-0"
+                    style={{ paddingLeft: `${depth * 12}px` }}
+                    title={`${span.service_name}: ${span.operation_name}`}
                   >
-                    <span
-                      className="w-[260px] overflow-hidden text-ellipsis whitespace-nowrap text-xs shrink-0"
-                      style={{ paddingLeft: `${depth * 12}px` }}
-                      title={`${span.service_name}: ${span.operation_name}`}
-                    >
-                      {span.service_name}: {span.operation_name}
-                      <span className="ml-1 text-[10px] text-[var(--muted)] font-mono">
-                        [{span.span_kind}]
-                      </span>
-                      {isErrorSpan && (
-                        <Badge tone="bad" className="ml-1.5">
-                          ERROR
-                        </Badge>
-                      )}
-                    </span>
-                    <div className="flex-1 relative h-4 bg-[var(--surface-inset)]">
-                      <div
-                        className="absolute h-full"
-                        style={{
-                          left: `${offset}%`,
-                          width: `${Math.max(width, 0.5)}%`,
-                          background: color,
-                        }}
-                        title={`${(span.duration_ns / 1e6).toFixed(2)}ms`}
-                      />
-                    </div>
-                    <span className="w-[60px] text-right text-xs shrink-0">
-                      {(span.duration_ns / 1e6).toFixed(2)}ms
-                    </span>
+                    {span.service_name}: {span.operation_name}
+                    <span className="ml-1 text-[10px] text-[var(--muted)] font-mono">[{span.span_kind}]</span>
+                    {isErrorSpan && (
+                      <Badge tone="bad" className="ml-1.5">
+                        ERROR
+                      </Badge>
+                    )}
+                  </span>
+                  <div className="flex-1 relative h-4 bg-[var(--surface-inset)]">
+                    <div
+                      className="absolute h-full"
+                      style={{
+                        left: `${offset}%`,
+                        width: `${Math.max(width, 0.5)}%`,
+                        background: color,
+                      }}
+                      title={`${(span.duration_ns / 1e6).toFixed(2)}ms`}
+                    />
                   </div>
-                );
-              })}
-            </div>
-            {selectedSpan && (
-              <SpanContextPanel
-                span={selectedSpan}
-                events={(events ?? []).filter(
-                  (e) => e.span_id === selectedSpan.span_id
-                )}
-                traceStartNs={minStart}
-                onClose={() => setSelectedSpanId(undefined)}
-              />
-            )}
+                  <span className="w-[60px] text-right text-xs shrink-0">
+                    {(span.duration_ns / 1e6).toFixed(2)}ms
+                  </span>
+                </div>
+              );
+            })}
           </div>
+          {selectedSpan && (
+            <SpanContextPanel
+              span={selectedSpan}
+              events={(events ?? []).filter((e) => e.span_id === selectedSpan.span_id)}
+              traceStartNs={minStart}
+              onClose={() => setSelectedSpanId(undefined)}
+            />
+          )}
+        </div>
       </Panel>
 
       <Panel eyebrow="Correlation" title={logPanelTitle}>

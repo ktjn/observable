@@ -23,7 +23,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       params,
       search,
       ...props
-    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string; params?: Record<string, string>; search?: Record<string, string>; children?: React.ReactNode }) => {
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      search?: Record<string, string>;
+      children?: React.ReactNode;
+    }) => {
       const resolvedTo = Object.entries(params ?? {}).reduce(
         (href, [key, value]) => href.replace(`$${key}`, value),
         to ?? "",
@@ -36,7 +41,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
             }, {}),
           ).toString()}`
         : "";
-      return <a href={`${resolvedTo}${query}`} {...props}>{children}</a>;
+      return (
+        <a href={`${resolvedTo}${query}`} {...props}>
+          {children}
+        </a>
+      );
     },
     useNavigate: () => vi.fn(),
   };

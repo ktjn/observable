@@ -8,14 +8,7 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   children: ReactNode;
 }
 
-export function Panel({
-  title,
-  eyebrow,
-  actions,
-  children,
-  className,
-  ...props
-}: PanelProps) {
+export function Panel({ title, eyebrow, actions, children, className, ...props }: PanelProps) {
   return (
     <section className={cn("modern-panel overflow-hidden", className)} {...props}>
       {(title || eyebrow || actions) && (

@@ -83,11 +83,7 @@ export default function PlaygroundViewSubscriptions() {
       </p>
       <label>
         note (unsaved form state):{" "}
-        <input
-          data-testid="unsaved-note"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
+        <input data-testid="unsaved-note" value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
       <ul data-testid="service-rows">
         {rows.map(([service, value]) => (

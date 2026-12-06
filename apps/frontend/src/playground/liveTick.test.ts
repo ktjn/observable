@@ -157,7 +157,11 @@ describe("playground liveTick", () => {
         spans: [{ span_id: "s1" }, { span_id: "s2" }] as unknown as never[],
         logs: [{ log_id: "l1" }] as unknown as never[],
         series: [],
-        points: [{ metric_series_id: "m1" }, { metric_series_id: "m2" }, { metric_series_id: "m3" }] as unknown as never[],
+        points: [
+          { metric_series_id: "m1" },
+          { metric_series_id: "m2" },
+          { metric_series_id: "m3" },
+        ] as unknown as never[],
       },
       1_700_000_000_000,
     );
