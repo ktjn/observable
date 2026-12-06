@@ -92,7 +92,7 @@ spec:
     - id: QUERY-001
       statement: Tenant scope is enforced for trace queries.
       acceptance:
-        - test: services/query-api/tests/http_api_integration.rs
+        - test: services/query-api/tests/it/http_api_integration.rs
           type: integration
   build:
     adapter: cargo

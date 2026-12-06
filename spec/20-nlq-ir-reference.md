@@ -4,7 +4,7 @@ This document is the canonical reference for Observable's Natural Language Query
 Intermediate Representation (IR): the DSL grammar, all semantic rules, the system prompt
 architecture, and the metadata injection contract.
 
-**Ground-truth sources:** [`libs/domain/src/nlq.rs`](../libs/domain/src/nlq.rs),
+**Ground-truth sources:** [`libs/domain-core/src/nlq.rs`](../libs/domain-core/src/nlq.rs),
 [`services/query-api/src/llm_adapter.rs`](../services/query-api/src/llm_adapter.rs),
 [`services/query-api/src/sql_templates.rs`](../services/query-api/src/sql_templates.rs)
 
@@ -55,7 +55,7 @@ Observable exposes a natural language query interface backed by a three-stage pi
 
 ## §2  NlqIr Schema (the DSL Grammar)
 
-The Rust struct `NlqIr` in `libs/domain/src/nlq.rs` is the authoritative schema.
+The Rust struct `NlqIr` in `libs/domain-core/src/nlq.rs` is the authoritative schema.
 
 ```json
 {
@@ -730,7 +730,7 @@ complete operation reference, feedback loop, and instructions for running the ev
 | Surface | Location |
 |---|---|
 | System prompt (static instruction layer) | `services/query-api/src/llm_adapter.rs` `build_system_prompt()` |
-| IR schema (`NlqIr` struct or field semantics) | `libs/domain/src/nlq.rs` |
+| IR schema (`NlqIr` struct or field semantics) | `libs/domain-core/src/nlq.rs` |
 | SQL templates | `services/query-api/src/sql_templates.rs` |
 | Metadata injection (dynamic layer) | `services/query-api/src/llm_adapter.rs` `fetch_schema_context()` |
 | IR parser / repair loop | `services/query-api/src/llm_adapter.rs` `parse_llm_response()` |

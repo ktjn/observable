@@ -11,7 +11,7 @@
 
 ## Context
 
-Observable's Natural Language Query (NLQ) pipeline (as defined in [ADR-021](adr/ADR-021-nl-query-layer.md)) relies on an LLM to translate natural language into a structured Intermediate Representation (NlqIr). With the introduction of IR-driven signal pages, every query now carries a `base_ir` defining its context (e.g., Log Search context, Infrastructure context).
+Observable's Natural Language Query (NLQ) pipeline (as defined in [ADR-021](ADR-021-nl-query-layer.md)) relies on an LLM to translate natural language into a structured Intermediate Representation (NlqIr). With the introduction of IR-driven signal pages, every query now carries a `base_ir` defining its context (e.g., Log Search context, Infrastructure context).
 
 While the LLM provides powerful reasoning, it introduces latency (1-3s), depends on external availability, and can be non-deterministic for simple tasks.
 

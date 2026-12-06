@@ -493,7 +493,7 @@ Any change to one of these surfaces requires running the eval harness and showin
 | Surface | Where defined |
 |---|---|
 | System prompt (static instruction layer) | `services/query-api/src/llm_adapter.rs` `build_system_prompt()` |
-| IR schema (`NlqIr` struct or field semantics) | `libs/domain/src/nlq.rs` |
+| IR schema (`NlqIr` struct or field semantics) | `libs/domain-core/src/nlq.rs` |
 | SQL templates (operation → SQL mapping) | `services/query-api/src/sql_templates.rs` |
 | Metadata injection (dynamic layer) | `services/query-api/src/llm_adapter.rs` `fetch_schema_context()` |
 | IR parser / repair loop | `services/query-api/src/llm_adapter.rs` `parse_llm_response()` |
