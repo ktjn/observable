@@ -66,6 +66,7 @@ export function DeploymentTimeline({ markers, rangeStartMs, rangeEndMs }: Props)
           return (
             <g key={m.deployment_id}>
               <line x1={x} y1={lineY} x2={x} y2={lineY + lineHeight} stroke={color} strokeWidth={2} />
+              {/* biome-ignore lint/a11y/noStaticElementInteractions: an SVG circle cannot be a native control; it is focusable and mirrors every hover handler with onFocus/onBlur, so the tooltip is keyboard reachable */}
               <circle
                 cx={x}
                 cy={lineY + lineHeight / 2}

@@ -246,6 +246,7 @@ export function TopologyMap({
           </marker>
         </defs>
 
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: transparent background click-catcher whose only effect is deselecting; the nodes themselves stay keyboard operable */}
         <rect
           width={w}
           height={h}

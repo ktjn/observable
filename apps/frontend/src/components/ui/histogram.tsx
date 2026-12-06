@@ -195,6 +195,7 @@ export function Histogram<T extends string>({
             dragDisplay !== null && x + barWidth / 2 >= selStartX && x + barWidth / 2 <= selEndX;
           let stackedHeight = 0;
           return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: role, tabIndex and the handlers are gated on the same onRangeSelect condition, so the handlers are never present without the button role; Biome cannot evaluate that statically
             <g
               key={bucket.startMs}
               tabIndex={onRangeSelect ? 0 : undefined}

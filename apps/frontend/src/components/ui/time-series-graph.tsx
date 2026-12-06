@@ -384,6 +384,7 @@ export function TimeSeriesGraph({
                   strokeDasharray="3 2"
                   opacity={0.7}
                 />
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: an SVG shape cannot be a native control; it is focusable and mirrors every hover handler with onFocus/onBlur, so the tooltip is keyboard reachable */}
                 <polygon
                   points={`${x},${PLOT_TOP - 2} ${x - 4},${PLOT_TOP + 5} ${x + 4},${PLOT_TOP + 5}`}
                   fill={color}
@@ -414,6 +415,7 @@ export function TimeSeriesGraph({
                   strokeDasharray="3 2"
                   opacity={0.7}
                 />
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: an SVG shape cannot be a native control; it is focusable and mirrors every hover handler with onFocus/onBlur, so the tooltip is keyboard reachable */}
                 <polygon
                   points={`${x},${PLOT_TOP - 3} ${x + 3},${PLOT_TOP} ${x},${PLOT_TOP + 3} ${x - 3},${PLOT_TOP}`}
                   fill={color}
