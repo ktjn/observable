@@ -109,20 +109,20 @@
     --focus-ring: var(--ds-color-border-focus);
     --surface-raised: var(--ds-color-background-default);
     --surface-inset: var(--ds-color-background-muted);
-    --good: var(--ds-color-status-success-foreground);
-    --good-bg: var(--ds-color-status-success-background);
-    --warn: var(--ds-color-status-warning-foreground);
-    --warn-bg: var(--ds-color-status-warning-background);
-    --bad: var(--ds-color-status-danger-foreground);
-    --bad-bg: var(--ds-color-status-danger-background);
-    --info-bg: var(--ds-color-status-info-background);
+    --good: var(--status-success);
+    --good-bg: var(--status-success-bg);
+    --warn: var(--status-warning);
+    --warn-bg: var(--status-warning-bg);
+    --bad: var(--status-danger);
+    --bad-bg: var(--status-danger-bg);
+    --info-bg: var(--status-info-bg);
     --shadow-panel: var(--shadow-sm);
     --shadow-control: var(--shadow-sm);
     --text-muted: var(--ds-color-foreground-muted);
     --bg-input: var(--ds-color-background-default);
-    --danger-text: var(--ds-color-status-danger-foreground);
-    --danger-border: var(--ds-color-status-danger-border);
-    --danger-bg: var(--ds-color-status-danger-background);
+    --danger-text: var(--status-danger);
+    --danger-border: var(--status-danger-solid);
+    --danger-bg: var(--status-danger-bg);
     --accent: var(--ds-color-action-primary-default);
     --accent-strong: var(--ds-color-action-primary-hover);
     --accent-bg: var(--ds-color-background-selected);
@@ -135,6 +135,79 @@
 }
 
 @layer ds.tokens.brand {
+  /*
+   * Status scale — standalone status colour, shared by every palette.
+   *
+   * This exists because `--ds-color-status-*-foreground` is a different role
+   * than the one this app needs. Upstream those tokens mean "text sitting on
+   * the matching `-background` tint", so they are tuned for maximum contrast
+   * against that tint and nothing else: in the default palette they resolve
+   * to #6e0210 / #6e4602 / #14522c in light mode (8-12:1 on white — so dark
+   * and desaturated that error reads as near-black and warning reads as
+   * olive-brown, not yellow) and to #fcc0bb / #ffdbaf / #b9e9c4 in dark mode
+   * (12-14:1, three pale pastels within ~2.4 luminance points of each other,
+   * so red/amber/green are indistinguishable at a glance). Observable uses
+   * them for something else entirely — ~109 call sites colour log levels,
+   * span status, health dots, utilisation bars and topology edges against the
+   * *page* background. Both schemes were overshooting the contrast target by
+   * 2-3x and spending the whole budget on lightness instead of hue, which is
+   * why tuning a single token could never fix it: a value cannot be both.
+   *
+   * Three roles, so each one has a single contrast target it can actually meet:
+   *   --status-<role>        text and icons on page/surface bg. AA 4.5:1.
+   *   --status-<role>-solid  dots, bars, strokes, border accents. 3:1 (WCAG
+   *                          1.4.11, non-text UI conveying state).
+   *   --status-<role>-bg     subtle tint behind a status container.
+   *
+   * Yellow is the case with no clean answer: no colour that reads as yellow
+   * reaches 4.5:1 on white (true yellows land ~2.2:1). So warning *text* is a
+   * dark amber and the yellow identity is carried by `-solid` on the dot, bar
+   * or border beside it. Light-mode amber/green `-solid` values are likewise
+   * capped at ~3.0:1 by the darkest surface (#e2e7ed), which is what sets
+   * their lightness — they are as saturated as the target permits.
+   *
+   * Deliberately Observable-owned rather than an override of the `--ds-*`
+   * tokens: @ktjn/designed-react components still consume those for their
+   * original text-on-tint role, and its high-contrast sheet resolves all four
+   * status foregrounds to #ffffff under `prefers-contrast: more`, which would
+   * erase status colour entirely. Values verified in styles.statusScale.test.ts
+   * against every palette x scheme x surface combination.
+   */
+  /* status-scale:light */
+  :root,
+  [data-color-scheme="light"] {
+    --status-danger: #b4232b;
+    --status-danger-solid: #d92d20;
+    --status-danger-bg: #fdf2f2;
+    --status-warning: #8a5300;
+    --status-warning-solid: #a87a01;
+    --status-warning-bg: #fdf8ec;
+    --status-success: #17663a;
+    --status-success-solid: #1a9848;
+    --status-success-bg: #f0faf3;
+    --status-info: #0b5cab;
+    --status-info-solid: #1f6feb;
+    --status-info-bg: #eff5fd;
+  }
+  /* /status-scale:light */
+
+  /* status-scale:dark */
+  [data-color-scheme="dark"] {
+    --status-danger: #ff7b72;
+    --status-danger-solid: #f85149;
+    --status-danger-bg: #2d1517;
+    --status-warning: #f5c04a;
+    --status-warning-solid: #e0a416;
+    --status-warning-bg: #2b2008;
+    --status-success: #56d364;
+    --status-success-solid: #2ea043;
+    --status-success-bg: #10281a;
+    --status-info: #79b8ff;
+    --status-info-solid: #388bfd;
+    --status-info-bg: #0f2338;
+  }
+  /* /status-scale:dark */
+
   [data-color-scheme="light"] {
     color-scheme: light;
   }

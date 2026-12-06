@@ -71,9 +71,9 @@ function LogResultsRow({
 
   const accentClass =
     severity.tone === "bad"
-      ? "border-l-2 border-l-[var(--bad)]"
+      ? "border-l-2 border-l-[var(--status-danger-solid)]"
       : severity.tone === "warn"
-        ? "border-l-2 border-l-[var(--warn)]"
+        ? "border-l-2 border-l-[var(--status-warning-solid)]"
         : "";
 
   return (

@@ -3,10 +3,10 @@ import type { DeploymentMarker } from "../api/deployments";
 
 export function markerColor(status: string): string {
   switch (status) {
-    case "success":     return "var(--ds-color-status-success-foreground)";
-    case "in_progress": return "var(--ds-color-status-info-foreground)";
-    case "failed":      return "var(--ds-color-status-danger-foreground)";
-    case "rolled_back": return "var(--ds-color-status-warning-foreground)";
+    case "success":     return "var(--status-success-solid)";
+    case "in_progress": return "var(--status-info-solid)";
+    case "failed":      return "var(--status-danger-solid)";
+    case "rolled_back": return "var(--status-warning-solid)";
     default:            return "var(--ds-color-data-series-other)";
   }
 }

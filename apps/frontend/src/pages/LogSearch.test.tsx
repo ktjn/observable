@@ -327,9 +327,9 @@ test("reordering columns via the picker changes the table header order", async (
 });
 
 test("maps OpenTelemetry severity numbers into stable level labels and tones", () => {
-  expect(otelSeverity(1)).toMatchObject({ label: "TRACE", tone: "neutral" });
-  expect(otelSeverity(5)).toMatchObject({ label: "DEBUG", tone: "info" });
-  expect(otelSeverity(9)).toMatchObject({ label: "INFO", tone: "good" });
+  expect(otelSeverity(1)).toMatchObject({ label: "TRACE", tone: "muted" });
+  expect(otelSeverity(5)).toMatchObject({ label: "DEBUG", tone: "muted" });
+  expect(otelSeverity(9)).toMatchObject({ label: "INFO", tone: "default" });
   expect(otelSeverity(13)).toMatchObject({ label: "WARN", tone: "warn" });
   expect(otelSeverity(17)).toMatchObject({ label: "ERROR", tone: "bad" });
   expect(otelSeverity(21)).toMatchObject({ label: "FATAL", tone: "bad" });

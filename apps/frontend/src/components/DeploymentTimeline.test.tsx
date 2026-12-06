@@ -29,14 +29,14 @@ describe("markerPosition", () => {
 });
 
 describe("markerColor", () => {
-  it("returns success foreground for success", () =>
-    expect(markerColor("success")).toBe("var(--ds-color-status-success-foreground)"));
-  it("returns info foreground for in_progress", () =>
-    expect(markerColor("in_progress")).toBe("var(--ds-color-status-info-foreground)"));
-  it("returns danger foreground for failed", () =>
-    expect(markerColor("failed")).toBe("var(--ds-color-status-danger-foreground)"));
-  it("returns warning foreground for rolled_back", () =>
-    expect(markerColor("rolled_back")).toBe("var(--ds-color-status-warning-foreground)"));
+  it("returns the success fill for success", () =>
+    expect(markerColor("success")).toBe("var(--status-success-solid)"));
+  it("returns the info fill for in_progress", () =>
+    expect(markerColor("in_progress")).toBe("var(--status-info-solid)"));
+  it("returns the danger fill for failed", () =>
+    expect(markerColor("failed")).toBe("var(--status-danger-solid)"));
+  it("returns the warning fill for rolled_back", () =>
+    expect(markerColor("rolled_back")).toBe("var(--status-warning-solid)"));
   it("returns series-other for unknown status", () =>
     expect(markerColor("unknown")).toBe("var(--ds-color-data-series-other)"));
 });
