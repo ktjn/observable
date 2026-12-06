@@ -248,6 +248,7 @@ export function LogExplorer({
     liveTailRefreshRef.current = liveTail.refresh;
   }, [liveTail.refresh]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: logs.length is the trigger that autoscrolls when new rows land; the body only touches refs
   useEffect(() => {
     if (!isLive || userScrolledUp.current) return;
     const el = scrollContainerRef.current;

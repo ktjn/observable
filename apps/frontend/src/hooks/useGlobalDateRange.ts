@@ -102,10 +102,12 @@ export function useGlobalDateRange(): GlobalDateRange {
     return () => clearInterval(id);
   }, [isCustom]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the field-level deps are deliberate; `search` is a fresh object on every router update and would defeat the memo. liveBucket is the tick that advances a rolling preset.
   const { fromMs, toMs } = useMemo(
     () => deriveRange(search),
     [search.preset, search.from, search.to, liveBucket],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: same reason: field-level deps keep this memo stable across router updates that do not change the comparison window.
   const compareRange = useMemo(
     () => deriveCompareRange(fromMs, toMs, search),
     [fromMs, toMs, search.compare, search.compareFrom, search.compareTo],

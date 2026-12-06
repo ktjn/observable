@@ -44,6 +44,7 @@ export function DataFreshness({
     return () => clearInterval(id);
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dataUpdatedAt is a trigger, not a capture: it restarts the relative-time clock whenever data is refetched
   useEffect(() => {
     setNow(Date.now());
   }, [dataUpdatedAt]);

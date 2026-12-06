@@ -156,6 +156,7 @@ export function AppShell() {
 
   const [navTree, setNavTree] = useState<NavTreeItem[]>(() => buildNavTree(!isOnboardingComplete()));
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: location.pathname is the trigger, not a capture: isOnboardingComplete() reads storage, so the tree must rebuild on navigation
   useEffect(() => {
     setNavTree(buildNavTree(!isOnboardingComplete()));
   }, [location.pathname]);

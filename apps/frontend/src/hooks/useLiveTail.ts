@@ -55,6 +55,7 @@ export function useLiveTail(opts: UseLiveTailOptions): UseLiveTailResult {
   // "now" and drop whatever rows landed between the old cursor and the
   // reset, which is exactly the gap a push-driven tail must not have on a
   // reconnect blip.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: adding runtime.logs.tail would restart the tail whenever the runtime object changes identity, resetting cursorRef and dropping rows, which is the gap the comment above describes.
   useEffect(() => {
     if (!enabled) {
       setLogs([]);

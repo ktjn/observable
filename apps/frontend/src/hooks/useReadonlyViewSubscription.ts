@@ -61,6 +61,7 @@ export function useReadonlyViewSubscription(
   viewsRef.current = views;
   const active = enabled && Boolean(runtime.viewSubscriptions);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: viewsKey is the stable wire identity of the view set; depending on views itself would restart the stream on every render, which is what viewsRef deliberately avoids
   useEffect(() => {
     manager.update({ tenantId, views: viewsRef.current, enabled: active });
   }, [manager, tenantId, viewsKey, active]);

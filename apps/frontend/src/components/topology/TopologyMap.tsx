@@ -137,6 +137,7 @@ export function TopologyMap({
   const svgRef = useRef<SVGSVGElement>(null);
   const [transform, setTransform] = useState<d3.ZoomTransform>(d3.zoomIdentity);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the joined id strings are stable value keys; depending on the services/edges arrays themselves would restart the d3 force simulation on every render and discard node positions.
   useEffect(() => {
     const prevById = new Map(nodesRef.current.map((n) => [n.id, n]));
     const nodes: SimNode[] = services.map((id) => {

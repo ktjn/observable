@@ -162,6 +162,7 @@ export default function ServicesPage() {
     views: subscriptionViews,
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lastUpdatedAt is the trigger that recomputes when a push lands; the merge reads pushedStatusRef, which is a ref and cannot be a dependency
   const items = useMemo(
     () => mergeStatusIntoSummary(servicesData, pushedStatusRef.current)?.items ?? servicesData?.items ?? [],
     [servicesData, subscription.lastUpdatedAt],
