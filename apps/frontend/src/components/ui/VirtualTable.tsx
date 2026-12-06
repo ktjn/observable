@@ -40,6 +40,7 @@ export function VirtualTable<T>({
         <thead className="sticky top-0 z-10 bg-[var(--surface)]">{renderHead()}</thead>
         <tbody>
           {paddingTop > 0 && (
+            // biome-ignore lint/a11y/noAriaHiddenOnFocusable: virtualisation spacer, not a data row
             <tr aria-hidden="true">
               <td colSpan={999} style={{ height: paddingTop, padding: 0, border: 0 }} />
             </tr>
@@ -48,6 +49,7 @@ export function VirtualTable<T>({
             renderRow(rows[virtualRow.index], (el) => virtualizer.measureElement(el), virtualRow.index),
           )}
           {paddingBottom > 0 && (
+            // biome-ignore lint/a11y/noAriaHiddenOnFocusable: virtualisation spacer, not a data row
             <tr aria-hidden="true">
               <td colSpan={999} style={{ height: paddingBottom, padding: 0, border: 0 }} />
             </tr>

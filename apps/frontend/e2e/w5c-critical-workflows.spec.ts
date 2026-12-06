@@ -290,6 +290,8 @@ test.describe("OBS-19-05: one timeline across time zones", () => {
     // Same instants, each shown in the reader's own zone: 23:30Z is 08:30 next day in Tokyo, 18:30 in New York.
     expect(tokyo.shown[0]).toContain("2026-11-15 08:30:00");
     expect(newYork.shown[0]).toContain("2026-11-14 18:30:00");
-    tokyo.shown.forEach((text, i) => expect(text).not.toEqual(newYork.shown[i]));
+    tokyo.shown.forEach((text, i) => {
+      expect(text).not.toEqual(newYork.shown[i]);
+    });
   });
 });

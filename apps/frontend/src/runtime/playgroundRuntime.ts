@@ -265,7 +265,8 @@ const STUB_LOG_FRAME: VisualizationFrame = {
 
 let infrastructureRepository: SqliteInfrastructureRepository | null = null;
 async function getInfrastructureRepository(): Promise<SqliteInfrastructureRepository> {
-  return (infrastructureRepository ??= await SqliteInfrastructureRepository.open());
+  infrastructureRepository ??= await SqliteInfrastructureRepository.open();
+  return infrastructureRepository;
 }
 
 /**
