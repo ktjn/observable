@@ -166,6 +166,11 @@ test("renders the reliability report tab with service-scoped summaries", async (
     "href",
     "/services/checkout/reliability",
   );
+  expect(screen.getByRole("link", { name: "Checkout prod resolved" })).toHaveAttribute(
+    "href",
+    "/incidents/incident-1",
+  );
+  expect(screen.getByRole("link", { name: "Checkout prod SLO" })).toHaveAttribute("href", "/alerts");
 });
 
 test("renders an empty reliability state when the report has no data", async () => {

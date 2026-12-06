@@ -1,9 +1,11 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { getServiceReliabilityReport } from "../../api/reliability";
 import { formatCommitmentTier, isSloApproved } from "../../api/slos";
 import { Badge } from "../../components/ui/badge";
 import { CopyableText } from "../../components/ui/copy-button";
 import { EmptyState } from "../../components/ui/empty-state";
+import { ErrorState } from "../../components/ui/error-state";
 import { LoadingState } from "../../components/ui/loading-state";
 import { MetricCard } from "../../components/ui/metric-card";
 import { Panel } from "../../components/ui/panel";
@@ -39,7 +41,7 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
   const { fromMs, toMs } = useGlobalDateRange();
   const { format } = useTimeDisplay();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["service-reliability-report", tenantId, serviceName, environment, fromMs, toMs],
     queryFn: () =>
       getServiceReliabilityReport(tenantId, serviceName, {
@@ -52,6 +54,18 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
 
   if (isLoading) {
     return <LoadingState>Loading reliability report…</LoadingState>;
+  }
+
+  if (isError) {
+    return (
+      <div className="p-4">
+        <ErrorState
+          title="Failed to load reliability report"
+          description={error instanceof Error ? error.message : "Could not load reliability report."}
+          onRetry={() => void refetch()}
+        />
+      </div>
+    );
   }
 
   if (!data) {
@@ -140,7 +154,15 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
                 <tbody>
                   {incidents.map((incident) => (
                     <tr key={incident.incident_id} className="modern-table-row">
-                      <td className="py-2 pr-4 font-medium">{incident.title}</td>
+                      <td className="py-2 pr-4 font-medium">
+                        <Link
+                          to="/incidents/$incidentId"
+                          params={{ incidentId: incident.incident_id }}
+                          className="text-[var(--brand)] hover:underline"
+                        >
+                          {incident.title}
+                        </Link>
+                      </td>
                       <td className="py-2 pr-4">
                         <Badge
                           tone={
@@ -216,7 +238,9 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
                     return (
                       <tr key={slo.slo_id} className="modern-table-row">
                         <td className="py-2 pr-4 font-medium">
-                          {slo.description || `${slo.service_name} availability`}
+                          <Link to="/alerts" className="text-[var(--brand)] hover:underline">
+                            {slo.description || `${slo.service_name} availability`}
+                          </Link>
                         </td>
                         <td className="py-2 pr-4">
                           <Badge tone={sloRecord.commitment_tier === "contractual_sla" ? "warn" : "info"}>

@@ -11,6 +11,7 @@ import { saveReturnContext, recordRecentEntry } from "../components/ScopeBar";
 import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
+import { ErrorRateCell, LatencyCell } from "../components/ui/metric-cells";
 import { Panel } from "../components/ui/panel";
 import { StateLabel, type ServiceState } from "../components/ui/state";
 import { TimeSeriesGraph, type TimeSeriesSeries } from "../components/ui/time-series-graph";
@@ -40,7 +41,7 @@ export default function ServiceDetailPage() {
   const activeTab = signalTabFromPath(location.pathname);
   const { fromMs, toMs } = useGlobalDateRange();
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["service-summary", tenantId, serviceName, environment ?? "all", fromMs, toMs],
     queryFn: () =>
       runtime.services.summary(tenantId, serviceName, {
@@ -48,9 +49,6 @@ export default function ServiceDetailPage() {
         from: fromMs,
         to: toMs,
       }),
-    // fromMs/toMs advance every few seconds for a relative time preset (see
-    // useGlobalDateRange), which changes this query's key and would
-    // otherwise drop the whole page to empty/loading on every tick.
     placeholderData: keepPreviousData,
     enabled: serviceId !== undefined,
   });
@@ -63,7 +61,22 @@ export default function ServiceDetailPage() {
     return <LoadingState>Loading service overview…</LoadingState>;
   }
 
-  if (isError || !data) {
+  if (isError) {
+    return (
+      <section className="page-stack">
+        <Link to="/services" className="secondary-link">
+          Back to services
+        </Link>
+        <ErrorState
+          title="Failed to load service summary"
+          description={error instanceof Error ? error.message : "Could not load service overview."}
+          onRetry={() => void refetch()}
+        />
+      </section>
+    );
+  }
+
+  if (!data) {
     return (
       <section className="page-stack">
         <Link to="/services" className="secondary-link">
@@ -241,6 +254,36 @@ function ServiceDetailView({
     queryFn: () =>
       runtime.incidents ? runtime.incidents.list(tenantId, "open") : Promise.resolve({ items: [] }),
   });
+
+  const { data: topologyData } = useQuery({
+    queryKey: ["service-topology", tenantId, service.service_name, environment ?? "all", fromMs, toMs],
+    queryFn: () =>
+      runtime.topology?.get
+        ? runtime.topology.get(tenantId, {
+            service: service.service_name,
+            environment: environment ?? undefined,
+            from: fromMs,
+            to: toMs,
+          })
+        : Promise.resolve({ edges: [] }),
+    enabled: Boolean(runtime.topology?.get),
+    placeholderData: keepPreviousData,
+  });
+
+  const { data: catalogServicesData } = useQuery({
+    queryKey: ["service-catalog-match", tenantId, service.service_name],
+    queryFn: () =>
+      runtime.catalog?.services
+        ? runtime.catalog.services(tenantId, 0, service.service_name)
+        : Promise.resolve({ items: [], total: 0 }),
+    enabled: Boolean(runtime.catalog?.services),
+  });
+
+  const catalogMatch = (catalogServicesData?.items ?? []).find(
+    (item) => item.operational_name === service.service_name,
+  );
+  const upstreamEdges = (topologyData?.edges ?? []).filter((e) => e.callee === service.service_name);
+  const downstreamEdges = (topologyData?.edges ?? []).filter((e) => e.caller === service.service_name);
   const relatedIncidents = (openIncidentsData?.items ?? []).filter((inc) => {
     const incService =
       (inc as { service_name?: string; impacted_service?: string }).service_name ??
@@ -294,6 +337,15 @@ function ServiceDetailView({
             viewMode={subscriptionStatusValue === "paused" ? "historical" : "live"}
             subscriptionStatus={subscriptionStatusValue}
           />
+          {catalogMatch && (
+            <Link
+              to="/catalog/services/$serviceId"
+              params={{ serviceId: catalogMatch.id }}
+              className="secondary-link"
+            >
+              Catalog record →
+            </Link>
+          )}
           <Link to="/workbench" className="secondary-link">
             Ask in Workbench →
           </Link>
@@ -424,7 +476,77 @@ function ServiceDetailView({
         />
       </section>
 
-      <ResponseTimeGraphSection serviceName={service.service_name} fromMs={fromMs} toMs={toMs} />
+      <ResponseTimeGraphSection
+        serviceName={service.service_name}
+        fromMs={fromMs}
+        toMs={toMs}
+        approvedLatencyTargetMs={approvedLatencyTargetMs}
+      />
+
+      <Panel eyebrow="Topology" title="Upstream & Downstream Dependencies">
+        <div data-testid="service-dependencies-panel" className="grid gap-4 md:grid-cols-2">
+          <div>
+            <h3 className="mb-2 text-xs font-bold uppercase text-[var(--muted)]">
+              Upstream callers ({upstreamEdges.length})
+            </h3>
+            {upstreamEdges.length === 0 ? (
+              <p className="text-xs text-[var(--muted)]">No observed upstream callers in window.</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {upstreamEdges.map((edge) => (
+                  <li
+                    key={`${edge.caller}-${edge.callee}`}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-1"
+                  >
+                    <Link
+                      to="/services/$serviceId"
+                      params={{ serviceId: edge.caller }}
+                      className="font-semibold text-[var(--brand)] hover:underline"
+                    >
+                      {edge.caller}
+                    </Link>
+                    <span className="flex items-center gap-3 text-[var(--muted)]">
+                      <span>{edge.request_count} reqs</span>
+                      <ErrorRateCell value={edge.error_rate} />
+                      <LatencyCell valueMs={edge.p95_latency_ms} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <h3 className="mb-2 text-xs font-bold uppercase text-[var(--muted)]">
+              Downstream dependencies ({downstreamEdges.length})
+            </h3>
+            {downstreamEdges.length === 0 ? (
+              <p className="text-xs text-[var(--muted)]">No observed downstream dependencies in window.</p>
+            ) : (
+              <ul className="space-y-1.5 text-xs">
+                {downstreamEdges.map((edge) => (
+                  <li
+                    key={`${edge.caller}-${edge.callee}`}
+                    className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-1"
+                  >
+                    <Link
+                      to="/services/$serviceId"
+                      params={{ serviceId: edge.callee }}
+                      className="font-semibold text-[var(--brand)] hover:underline"
+                    >
+                      {edge.callee}
+                    </Link>
+                    <span className="flex items-center gap-3 text-[var(--muted)]">
+                      <span>{edge.request_count} reqs</span>
+                      <ErrorRateCell value={edge.error_rate} />
+                      <LatencyCell valueMs={edge.p95_latency_ms} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </Panel>
 
       <ServiceSignalTabs serviceName={service.service_name} activeTab={activeTab} />
     </section>
@@ -522,10 +644,12 @@ function ResponseTimeGraphSection({
   serviceName,
   fromMs,
   toMs,
+  approvedLatencyTargetMs,
 }: {
   serviceName: string;
   fromMs: number;
   toMs: number;
+  approvedLatencyTargetMs: number | null;
 }) {
   const { preset, compareRange, setCustomRange, clearCustomRange } = useGlobalDateRange();
   const { tenantId, environment } = useTenantContext();
@@ -539,7 +663,7 @@ function ResponseTimeGraphSection({
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ["service-response-time", tenantId, serviceName, fromMs, toMs],
+    queryKey: ["service-response-time", tenantId, serviceName, environment ?? "all", fromMs, toMs],
     queryFn: () =>
       runtime.services.responseTimeHistory(tenantId, serviceName, {
         from: fromMs,
@@ -555,6 +679,7 @@ function ResponseTimeGraphSection({
       "service-response-time-baseline",
       tenantId,
       serviceName,
+      environment ?? "all",
       compareRange?.fromMs ?? null,
       compareRange?.toMs ?? null,
     ],
@@ -569,10 +694,11 @@ function ResponseTimeGraphSection({
   });
 
   const { data: deploymentData } = useQuery({
-    queryKey: ["deployments", tenantId, serviceName, fromMs, toMs],
+    queryKey: ["deployments", tenantId, serviceName, environment ?? "all", fromMs, toMs],
     queryFn: () =>
       runtime.deployments.list(tenantId, {
         service_name: serviceName,
+        environment: environment ?? undefined,
         start_time: new Date(fromMs).toISOString(),
         end_time: new Date(toMs).toISOString(),
         limit: 20,
@@ -582,10 +708,11 @@ function ResponseTimeGraphSection({
   });
 
   const { data: changeEventData } = useQuery({
-    queryKey: ["change-events", tenantId, serviceName, fromMs, toMs],
+    queryKey: ["change-events", tenantId, serviceName, environment ?? "all", fromMs, toMs],
     queryFn: () =>
       runtime.changeEvents.list(tenantId, {
         service_name: serviceName,
+        environment: environment ?? undefined,
         start_time: new Date(fromMs).toISOString(),
         end_time: new Date(toMs).toISOString(),
         limit: 20,
@@ -752,6 +879,11 @@ function ResponseTimeGraphSection({
         series={responseTimeSeries}
         deploymentMarkers={deploymentData?.items ?? []}
         changeEvents={changeEventData?.items ?? []}
+        referenceLines={
+          approvedLatencyTargetMs != null
+            ? [{ value: approvedLatencyTargetMs, label: `Target ${approvedLatencyTargetMs}ms` }]
+            : []
+        }
         rangeStartMs={fromMs}
         rangeEndMs={toMs}
         eyebrow="Performance"

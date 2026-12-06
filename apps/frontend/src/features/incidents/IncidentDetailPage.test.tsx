@@ -46,7 +46,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       params?: Record<string, string>;
       search?: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>);
     } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => {
-      let href = params ? `${to}/${Object.values(params)[0]}` : to;
+      let href = to;
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          href = href.includes(`$${k}`) ? href.replace(`$${k}`, encodeURIComponent(v)) : `${href}/${v}`;
+        }
+      }
       if (search) {
         const resolvedSearch = typeof search === "function" ? search({}) : search;
         const qs = new URLSearchParams(
@@ -261,4 +266,23 @@ test("uses /services topology link, numeric epoch ms for drill-down windows, and
   expect(logsLink.getAttribute("href")).toContain(`from=${expectedFrom}`);
   expect(logsLink.getAttribute("href")).toContain("service=payments");
   expect(screen.getByText("Note with bad clock")).toBeInTheDocument();
+});
+
+test("incident topology node click opens service drilldown actions", async () => {
+  mockIncident(
+    { ...baseDetail, impacted_service: "payments" },
+    Promise.resolve({
+      edges: [
+        { caller: "gateway", callee: "payments", request_count: 50, error_rate: 0.1, p95_latency_ms: 300 },
+      ],
+    }),
+  );
+  renderPage();
+
+  const nodeBtn = await screen.findByRole("button", { name: "gateway" });
+  fireEvent.click(nodeBtn);
+
+  const selectedPanel = await screen.findByTestId("incident-topology-selected");
+  expect(selectedPanel).toHaveTextContent("gateway");
+  expect(screen.getByRole("link", { name: /Inspect service/i })).toHaveAttribute("href", "/services/gateway");
 });

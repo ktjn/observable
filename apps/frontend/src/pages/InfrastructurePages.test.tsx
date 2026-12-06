@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import InfrastructureInventoryPage from "./InfrastructureInventoryPage";
@@ -12,6 +12,7 @@ let mockParams: { entityType?: string; entityId?: string } = {
   entityId: "pod-1",
 };
 let mockSearch: Record<string, string | undefined> = {};
+let mockEnvironment: string | null = null;
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
@@ -26,10 +27,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       children,
       to,
       params,
+      search,
       ...props
     }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
       to?: string;
       params?: Record<string, string>;
+      search?: Record<string, unknown>;
       children?: React.ReactNode;
     }) => {
       let resolved = to ?? "#";
@@ -37,6 +40,14 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
         for (const [k, v] of Object.entries(params)) {
           resolved = resolved.replace(`$${k}`, encodeURIComponent(v));
         }
+      }
+      if (search) {
+        const qs = new URLSearchParams(
+          Object.entries(search)
+            .filter(([, v]) => v !== undefined && v !== null)
+            .map(([k, v]) => [k, String(v)]),
+        ).toString();
+        if (qs) resolved = `${resolved}?${qs}`;
       }
       return (
         <a href={resolved} {...props}>
@@ -48,7 +59,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 vi.mock("../hooks/useTenantContext", () => ({
-  useTenantContext: () => ({ tenantId: "test-tenant" }),
+  useTenantContext: () => ({ tenantId: "test-tenant", environment: mockEnvironment }),
 }));
 
 vi.mock("../hooks/useGlobalDateRange", () => ({
@@ -64,12 +75,13 @@ vi.mock("../hooks/useGlobalDateRange", () => ({
 
 const nlqExecuteMock = vi.fn();
 const infraGetMock = vi.fn();
+const infraListMock = vi.fn();
 
 vi.mock("../hooks/useRuntime", () => ({
   useRuntime: () => ({
     mode: "http",
     nlq: { execute: nlqExecuteMock },
-    infrastructure: { get: infraGetMock },
+    infrastructure: { get: infraGetMock, list: infraListMock },
     setup: { getConfig: vi.fn(async () => ({ llm_provider: "remote" })) },
   }),
 }));
@@ -105,7 +117,9 @@ const unknownEntity: InfrastructureEntitySummary = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockSearch = {};
+  mockEnvironment = null;
   mockParams = { entityType: "pod", entityId: "pod-unknown" };
+  infraListMock.mockResolvedValue({ items: [] });
 });
 
 describe("Infrastructure truth & error handling", () => {
@@ -188,5 +202,111 @@ describe("Infrastructure truth & error handling", () => {
     render(wrap(<InfrastructureDetailPage />));
     await waitFor(() => expect(infraGetMock).toHaveBeenCalled());
     await screen.findByRole("heading", { name: "checkout-pod-unknown" });
+  });
+
+  test("inventory supports Restarts/Network columns, sorting, Hierarchy view, Host Map, and env filter", async () => {
+    const podA: InfrastructureEntitySummary = {
+      ...unknownEntity,
+      entity_id: "pod-a",
+      display_name: "checkout-pod-a",
+      health_state: "healthy",
+      cpu_usage: 0.25,
+      restart_count: 1,
+      network_io: 2048,
+      environment: "production",
+    };
+    const podB: InfrastructureEntitySummary = {
+      ...unknownEntity,
+      entity_id: "pod-b",
+      display_name: "checkout-pod-b",
+      health_state: "breach",
+      cpu_usage: 0.9,
+      restart_count: 7,
+      network_io: 4096,
+      environment: "production",
+    };
+    const stagingHost: InfrastructureEntitySummary = {
+      ...unknownEntity,
+      entity_type: "host",
+      entity_id: "host-stg",
+      display_name: "stg-node-1",
+      health_state: "healthy",
+      environment: "staging",
+    };
+
+    mockEnvironment = "production";
+    nlqExecuteMock.mockResolvedValue({
+      type: "frame",
+      frame: {
+        frame_type: "table",
+        x_field: null,
+        y_field: null,
+        series_field: null,
+        unit: null,
+        suggested_visualization: "table",
+        field_roles: [],
+        data: [podA, podB, stagingHost],
+        nlq_ir: {},
+        source_sql: "",
+        time_range: { from: "1", to: "2" },
+        signal_types: ["metrics"],
+        sample_rate: null,
+        approximation_statement: "",
+      },
+    });
+
+    render(wrap(<InfrastructureInventoryPage />));
+
+    await screen.findByText("checkout-pod-a");
+    expect(screen.queryByText("stg-node-1")).not.toBeInTheDocument();
+    expect(screen.getByText("2.0 KB/s")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Restarts/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Restarts/i }));
+    const inventoryTable = screen.getByRole("table", { name: "Infrastructure inventory" });
+    const rows = within(inventoryTable).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("checkout-pod-b");
+
+    fireEvent.click(screen.getByRole("button", { name: "Hierarchy" }));
+    expect(screen.getByTestId("infra-hierarchy-view")).toHaveTextContent("prod (2)");
+
+    fireEvent.click(screen.getByRole("button", { name: "Host Map" }));
+    expect(screen.getByTestId("infra-host-map")).toHaveTextContent("checkout-pod-b");
+  });
+
+  test("detail links parent entity, shows child entities, and preserves time window on signal links", async () => {
+    infraGetMock.mockResolvedValue({
+      entity: unknownEntity,
+      links: {
+        logs: "/logs?host=pod-unknown",
+        traces: "/traces?host=pod-unknown",
+        metrics: "/metrics?host=pod-unknown",
+      },
+    });
+    infraListMock.mockResolvedValue({
+      items: [
+        {
+          ...unknownEntity,
+          entity_type: "container",
+          entity_id: "ctr-1",
+          display_name: "app-container",
+          parent_id: "pod-unknown",
+          parent_display_name: "checkout-pod-unknown",
+          health_state: "healthy",
+        },
+      ],
+    });
+
+    render(wrap(<InfrastructureDetailPage />));
+
+    const parentLink = await screen.findByRole("link", { name: "prod" });
+    expect(parentLink).toHaveAttribute("href", "/infrastructure/namespace/ns-prod");
+
+    const childrenPanel = await screen.findByTestId("infra-child-entities");
+    expect(childrenPanel).toHaveTextContent("app-container");
+    expect(screen.getByRole("link", { name: "Logs" })).toHaveAttribute(
+      "href",
+      "/logs?host=pod-unknown&preset=1h",
+    );
   });
 });

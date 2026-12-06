@@ -12,7 +12,7 @@ import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { ErrorRateCell, LatencyCell } from "../components/ui/metric-cells";
 import { TablePanel } from "../components/ui/table-panel";
-import { TopologyMap } from "../components/topology/TopologyMap";
+import { TopologyMap, type TopologyNodeMetrics } from "../components/topology/TopologyMap";
 import { QueryInput } from "../features/nlq/QueryInput";
 import { deriveViewFiltersFromIr, type NlqIrLike } from "../features/nlq/queryFilters";
 import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
@@ -87,27 +87,50 @@ export default function ServicesPage() {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<keyof ServiceSummary>("service_name");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment: globalEnvironment } = useTenantContext();
   const dateRange = useGlobalDateRange();
   const runtime = useRuntime();
   const pushedStatusRef = useRef<ServiceStatusMap>({});
+  const effectiveEnvironment = environment !== "all" ? environment : (globalEnvironment ?? "all");
 
   const summaryQueryKey = useMemo(
-    () => ["services-summary", tenantId, environment] as const,
-    [tenantId, environment],
+    () => ["services-summary", tenantId, effectiveEnvironment, dateRange.fromMs, dateRange.toMs] as const,
+    [tenantId, effectiveEnvironment, dateRange.fromMs, dateRange.toMs],
   );
 
   const {
     data: servicesData,
     isLoading,
+    isError,
+    error,
+    refetch,
     dataUpdatedAt,
   } = useQuery({
     queryKey: summaryQueryKey,
     queryFn: () =>
       runtime.services.list(tenantId, {
-        environment: environment === "all" ? undefined : environment,
+        environment: effectiveEnvironment === "all" ? undefined : effectiveEnvironment,
+        from: dateRange.fromMs,
+        to: dateRange.toMs,
       }),
   });
+
+  const { data: catalogServicesData } = useQuery({
+    queryKey: ["services-catalog-bridge", tenantId],
+    queryFn: () =>
+      runtime.catalog?.services
+        ? runtime.catalog.services(tenantId, 0, "")
+        : Promise.resolve({ items: [], total: 0 }),
+    enabled: Boolean(runtime.catalog?.services),
+  });
+
+  const catalogIdByOperationalName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const svc of catalogServicesData?.items ?? []) {
+      if (svc.operational_name) map.set(svc.operational_name, svc.id);
+    }
+    return map;
+  }, [catalogServicesData]);
 
   const viewTimeRange = useMemo(
     () =>
@@ -185,13 +208,26 @@ export default function ServicesPage() {
   }, [items, search, sortBy, sortOrder]);
 
   const stats = useMemo(() => {
-    if (items.length === 0) return { count: 0, avgP95: 0, avgError: 0, alertCount: 0 };
-    const count = items.length;
-    const avgP95 = items.reduce((acc, s) => acc + s.p95_latency_ms, 0) / count;
-    const avgError = items.reduce((acc, s) => acc + s.error_rate, 0) / count;
-    const alertCount = items.reduce((acc, s) => acc + s.active_alert_count, 0);
+    if (filteredAndSorted.length === 0) return { count: 0, avgP95: 0, avgError: 0, alertCount: 0 };
+    const count = filteredAndSorted.length;
+    const avgP95 = filteredAndSorted.reduce((acc, s) => acc + s.p95_latency_ms, 0) / count;
+    const avgError = filteredAndSorted.reduce((acc, s) => acc + s.error_rate, 0) / count;
+    const alertCount = filteredAndSorted.reduce((acc, s) => acc + s.active_alert_count, 0);
     return { count, avgP95, avgError, alertCount };
-  }, [items]);
+  }, [filteredAndSorted]);
+
+  const serviceMetricsMap = useMemo(() => {
+    const map: Record<string, TopologyNodeMetrics> = {};
+    for (const item of filteredAndSorted) {
+      map[item.service_name] = {
+        errorRate: item.error_rate,
+        p95LatencyMs: item.p95_latency_ms,
+        activeAlerts: item.active_alert_count,
+        requestRate: item.request_rate,
+      };
+    }
+    return map;
+  }, [filteredAndSorted]);
 
   function handleSort(column: keyof ServiceSummary) {
     if (sortBy === column) {
@@ -210,6 +246,9 @@ export default function ServicesPage() {
           <h1>Services</h1>
         </div>
         <div className="flex items-center gap-3">
+          <Link to="/catalog" className="secondary-link">
+            Service catalog →
+          </Link>
           <DataFreshness
             dataUpdatedAt={Math.max(dataUpdatedAt, subscription.lastUpdatedAt ?? 0)}
             viewMode={subscription.status === "paused" ? "historical" : "live"}
@@ -275,18 +314,32 @@ export default function ServicesPage() {
             aria-label="Service summary"
           >
             <MetricCard label="Services" value={String(stats.count)} tone="info" />
-            <MetricCard label="Active Alerts" value={String(stats.alertCount)} tone="warn" />
-            <MetricCard label="Avg P95" value={`${Math.round(stats.avgP95)}ms`} tone="good" />
+            <MetricCard
+              label="Active Alerts"
+              value={String(stats.alertCount)}
+              tone={stats.alertCount > 0 ? "warn" : "good"}
+            />
+            <MetricCard
+              label="Avg P95"
+              value={`${Math.round(stats.avgP95)}ms`}
+              tone={stats.avgP95 >= 500 ? "bad" : stats.avgP95 >= 100 ? "warn" : "good"}
+            />
             <MetricCard
               label="Avg Error Rate"
               value={`${(stats.avgError * 100).toFixed(2)}%`}
-              tone={stats.avgError > 0.01 ? "warn" : "good"}
+              tone={stats.avgError > 0.05 ? "bad" : stats.avgError > 0.01 ? "warn" : "good"}
             />
           </section>
 
           <TablePanel>
             {isLoading ? (
               <LoadingState>Loading services…</LoadingState>
+            ) : isError ? (
+              <ErrorState
+                title="Failed to load services"
+                description={error instanceof Error ? error.message : "Could not load service summaries."}
+                onRetry={() => void refetch()}
+              />
             ) : filteredAndSorted.length === 0 ? (
               <EmptyState title="No services found" description="No services matched the current filters." />
             ) : (
@@ -351,7 +404,11 @@ export default function ServicesPage() {
                 </thead>
                 <tbody>
                   {filteredAndSorted.map((row) => (
-                    <ServiceRow key={row.service_name} row={row} />
+                    <ServiceRow
+                      key={row.service_name}
+                      row={row}
+                      catalogId={catalogIdByOperationalName.get(row.service_name)}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -360,20 +417,40 @@ export default function ServicesPage() {
         </>
       )}
 
-      {view === "topology" && <TopologyView tenantId={tenantId} environment={environment} />}
+      {view === "topology" && (
+        <TopologyView
+          tenantId={tenantId}
+          environment={effectiveEnvironment}
+          fromMs={dateRange.fromMs}
+          toMs={dateRange.toMs}
+          search={search}
+          serviceMetrics={serviceMetricsMap}
+        />
+      )}
     </section>
   );
 }
 
 // ── Service list row ──────────────────────────────────────────────────────────
 
-function ServiceRow({ row }: { row: ServiceSummary }) {
+function ServiceRow({ row, catalogId }: { row: ServiceSummary; catalogId?: string }) {
   return (
     <tr>
       <td className="strong-cell">
-        <Link to="/services/$serviceId" params={{ serviceId: row.service_name }}>
-          {row.service_name}
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link to="/services/$serviceId" params={{ serviceId: row.service_name }}>
+            {row.service_name}
+          </Link>
+          {catalogId && (
+            <Link
+              to="/catalog/services/$serviceId"
+              params={{ serviceId: catalogId }}
+              className="text-[10px] font-normal text-[var(--muted)] underline"
+            >
+              Catalog
+            </Link>
+          )}
+        </div>
       </td>
       <td>{row.request_rate.toFixed(2)}</td>
       <td>
@@ -402,7 +479,21 @@ function ServiceRow({ row }: { row: ServiceSummary }) {
 
 // ── Topology view ─────────────────────────────────────────────────────────────
 
-function TopologyView({ tenantId, environment }: { tenantId: string; environment: string }) {
+function TopologyView({
+  tenantId,
+  environment,
+  fromMs,
+  toMs,
+  search,
+  serviceMetrics,
+}: {
+  tenantId: string;
+  environment: string;
+  fromMs: number;
+  toMs: number;
+  search: string;
+  serviceMetrics: Record<string, TopologyNodeMetrics>;
+}) {
   const runtime = useRuntime();
   const [focusedService, setFocusedService] = useState<string | null>(null);
   const [edgePopover, setEdgePopover] = useState<{
@@ -412,9 +503,13 @@ function TopologyView({ tenantId, environment }: { tenantId: string; environment
   } | null>(null);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["topology", tenantId, environment],
+    queryKey: ["topology", tenantId, environment, fromMs, toMs],
     queryFn: () =>
-      runtime.topology.get(tenantId, { environment: environment === "all" ? undefined : environment }),
+      runtime.topology.get(tenantId, {
+        environment: environment === "all" ? undefined : environment,
+        from: fromMs,
+        to: toMs,
+      }),
   });
 
   const { data: servicesData } = useQuery({
@@ -422,7 +517,10 @@ function TopologyView({ tenantId, environment }: { tenantId: string; environment
     queryFn: () => runtime.services.listNames(tenantId),
   });
 
-  const allServiceNames = (servicesData?.items ?? []).filter((s) => s !== "");
+  const sv = search.trim().toLowerCase();
+  const allServiceNames = (servicesData?.items ?? []).filter(
+    (s) => s !== "" && (!sv || s.toLowerCase().includes(sv)),
+  );
 
   return (
     <>
@@ -461,12 +559,18 @@ function TopologyView({ tenantId, environment }: { tenantId: string; environment
                   gap: "0.25rem",
                 }}
               >
-                <a
-                  href={`/traces?caller=${encodeURIComponent(edgePopover.edge.caller)}&callee=${encodeURIComponent(edgePopover.edge.callee)}`}
+                <Link
+                  to="/traces"
+                  search={{
+                    caller: edgePopover.edge.caller,
+                    callee: edgePopover.edge.callee,
+                  }}
                 >
                   View Traces
-                </a>
-                <a href={`/logs?service=${encodeURIComponent(edgePopover.edge.caller)}`}>View Logs</a>
+                </Link>
+                <Link to="/logs" search={{ service: edgePopover.edge.caller }}>
+                  View Logs
+                </Link>
               </div>
             )}
             {allServiceNames.length === 0 ? (
@@ -486,6 +590,7 @@ function TopologyView({ tenantId, environment }: { tenantId: string; environment
                     edges={data?.edges ?? []}
                     allServices={allServiceNames}
                     focusedService={focusedService}
+                    serviceMetrics={serviceMetrics}
                     onNodeClick={(svc) => {
                       setEdgePopover(null);
                       setFocusedService((prev) => (prev === svc ? null : svc));

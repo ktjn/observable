@@ -20,11 +20,13 @@ import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../../runt
 import {
   CatalogResult,
   CatalogTable,
+  CatalogTimestamp,
   classLabels,
   CoverageLabel,
   EnvironmentClassPicker,
   ExpectationLabel,
   labelOf,
+  OperationalServiceLink,
   principalName,
   reasonOf,
   ServiceLink,
@@ -58,16 +60,33 @@ export function CatalogServicePage() {
 function ServiceRecord({ service }: { service: CatalogServiceRecord }) {
   return (
     <>
-      <header>
-        <h1 className="m-0 break-words text-2xl font-bold">{service.business_name}</h1>
-        {service.description && (
-          <p className="mt-1 break-words text-sm text-[var(--muted)]">{service.description}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="m-0 break-words text-2xl font-bold">{service.business_name}</h1>
+          {service.description && (
+            <p className="mt-1 break-words text-sm text-[var(--muted)]">{service.description}</p>
+          )}
+        </div>
+        {service.operational_name && (
+          <Link
+            to="/services/$serviceId"
+            params={{ serviceId: service.operational_name }}
+            className="secondary-link"
+          >
+            Open telemetry &amp; APM →
+          </Link>
         )}
       </header>
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
         <Panel title="Service identity">
           <dl className={recordGrid}>
-            <DlRow label="Operational name">{service.operational_name}</DlRow>
+            <DlRow label="Operational name">
+              {service.operational_name ? (
+                <OperationalServiceLink operationalName={service.operational_name} />
+              ) : (
+                "Unassigned"
+              )}
+            </DlRow>
             <DlRow label="Domain">{service.domain || "Unassigned"}</DlRow>
             <DlRow label="Criticality">{labelOf(service.criticality)}</DlRow>
             <DlRow label="Lifecycle">{labelOf(service.lifecycle)}</DlRow>
@@ -142,15 +161,19 @@ function ServiceAssessment({ serviceId }: { serviceId: string }) {
               <DlRow label="Coverage">
                 <CoverageLabel status={assessment.status} />
               </DlRow>
-              <DlRow label="Assessed at">{new Date(assessment.assessed_at).toLocaleString()}</DlRow>
+              <DlRow label="Assessed at">
+                <CatalogTimestamp iso={assessment.assessed_at} />
+              </DlRow>
               <DlRow label="Telemetry bindings">
-                {assessment.bindings
-                  .map((binding) =>
-                    binding.environment
-                      ? `${binding.service_name} (${binding.environment})`
-                      : binding.service_name,
-                  )
-                  .join(", ") || "None"}
+                {assessment.bindings.length > 0
+                  ? assessment.bindings.map((binding, idx) => (
+                      <span key={`${binding.service_name}-${binding.environment}`}>
+                        {idx > 0 && ", "}
+                        <OperationalServiceLink operationalName={binding.service_name} />
+                        {binding.environment ? ` (${binding.environment})` : ""}
+                      </span>
+                    ))
+                  : "None"}
               </DlRow>
             </dl>
             {assessment.status === "unknown" && <p>Coverage evidence could not be evaluated.</p>}
@@ -314,10 +337,8 @@ function ReviewDetail({
           {reasonOf(health.evidence_status)}
         </DlRow>
         <DlRow label="Last evidence">
-          <>
-            {health.last_evidence_at ? new Date(health.last_evidence_at).toLocaleString() : "None"}{" "}
-            {review.freshness && <EvidenceAge freshness={review.freshness} />}
-          </>
+          {health.last_evidence_at ? <CatalogTimestamp iso={health.last_evidence_at} /> : "None"}{" "}
+          {review.freshness && <EvidenceAge freshness={review.freshness} />}
         </DlRow>
         <DlRow label="Open issues">
           <IssueCount issues={review.issues} />

@@ -1,0 +1,272 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { TimeDisplayProvider } from "../../lib/timeDisplay";
+import type { CatalogRuntime } from "../../runtime/catalogContract";
+import CatalogPage from "./CatalogPage";
+import { CatalogServicePage } from "./CatalogRecords";
+
+let mockSearch: Record<string, unknown> = {};
+const mockNavigate = vi.fn();
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    getRouteApi: (routePath: string) => ({
+      useSearch: () => mockSearch,
+      useParams: () => (routePath.includes("services") ? { serviceId: "svc-1" } : { providerId: "prov-1" }),
+    }),
+    useNavigate: () => mockNavigate,
+    Link: ({
+      children,
+      to,
+      params,
+      ...props
+    }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      children?: ReactNode;
+    }) => {
+      let resolved = to ?? "#";
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          resolved = resolved.replace(`$${k}`, encodeURIComponent(v));
+        }
+      }
+      return (
+        <a href={resolved} {...props}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
+
+vi.mock("../../hooks/useTenantContext", () => ({
+  useTenantContext: () => ({ tenantId: "t-1", tenantName: "observable" }),
+}));
+
+vi.mock("../../hooks/useAuth", () => ({
+  useAuth: () => ({ data: { user_id: "u-1", email: "alice@example.com" } }),
+}));
+
+vi.mock("../../hooks/useGlobalDateRange", () => ({
+  useGlobalDateRange: () => ({
+    preset: "1h",
+    fromMs: 1_700_000_000_000,
+    toMs: 1_700_003_600_000,
+  }),
+}));
+
+vi.mock("../../hooks/useReadonlyViewSubscription", () => ({
+  useReadonlyViewSubscription: () => ({ status: "connected", lastUpdatedAt: null }),
+}));
+
+const catalogMock: Partial<CatalogRuntime> = {
+  services: vi.fn(),
+  service: vi.fn(),
+  coverage: vi.fn(),
+  assessment: vi.fn(),
+  gaps: vi.fn(),
+  providers: vi.fn(),
+  provider: vi.fn(),
+  providerGaps: vi.fn(),
+  ownerlessAssets: vi.fn(),
+  review: vi.fn(),
+  reviews: vi.fn(),
+  overview: vi.fn(),
+};
+
+vi.mock("../../hooks/useRuntime", () => ({
+  useRuntime: () => ({
+    mode: "http",
+    catalog: catalogMock,
+  }),
+}));
+
+function wrap(ui: ReactNode) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return (
+    <QueryClientProvider client={client}>
+      <TimeDisplayProvider>{ui}</TimeDisplayProvider>
+    </QueryClientProvider>
+  );
+}
+
+describe("Catalog Phase 2 upgrades", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSearch = {};
+    vi.mocked(catalogMock.services!).mockResolvedValue({
+      items: [
+        {
+          id: "svc-1",
+          business_name: "Checkout API",
+          operational_name: "checkout-svc",
+          domain: "Commerce",
+          criticality: "critical",
+          lifecycle: "active",
+          accountable: true,
+        },
+      ],
+      total: 1,
+    });
+  });
+
+  test("ServiceList links operational_name to /services/$serviceId and offers Export CSV", async () => {
+    render(wrap(<CatalogPage />));
+
+    const telemetryLink = await screen.findByRole("link", { name: "checkout-svc" });
+    expect(telemetryLink).toHaveAttribute("href", "/services/checkout-svc");
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeInTheDocument();
+  });
+
+  test("Gaps and OwnerlessAssets resolve service UUIDs to service business names", async () => {
+    mockSearch = { view: "gaps" };
+    vi.mocked(catalogMock.gaps!).mockResolvedValue({
+      items: [
+        {
+          id: "gap-1",
+          service_id: "svc-1",
+          journey_id: null,
+          item: "latency_objective",
+          state: "open",
+          remediation_owner_id: null,
+          due_date: null,
+          review_date: null,
+          acceptance_rationale: null,
+        },
+      ],
+      total: 1,
+    });
+
+    const first = render(wrap(<CatalogPage />));
+    expect(await screen.findByRole("link", { name: "Checkout API" })).toHaveAttribute(
+      "href",
+      "/catalog/services/svc-1",
+    );
+    first.unmount();
+
+    mockSearch = { view: "assets" };
+    vi.mocked(catalogMock.ownerlessAssets!).mockResolvedValue({
+      items: [
+        {
+          kind: "endpoint",
+          external_id: "/checkout",
+          owning_component: "checkout",
+          service_id: "svc-1",
+          name: "POST /checkout",
+          owner_state: "none",
+        },
+      ],
+      total: 1,
+    });
+
+    render(wrap(<CatalogPage />));
+    expect(await screen.findByRole("link", { name: "Checkout API" })).toHaveAttribute(
+      "href",
+      "/catalog/services/svc-1",
+    );
+  });
+
+  test("ServiceOverview renders pagination controls and Inspection telemetry link", async () => {
+    mockSearch = { view: "overview", selected: "svc-1" };
+    vi.mocked(catalogMock.overview!).mockResolvedValue({
+      scope: { environment_class: "production", context: "business_critical" },
+      period: { as_of: "2026-12-06T12:00:00Z", freshness_seconds: 15 },
+      confidence: {
+        confidence: "full",
+        affected: [],
+        functions: [],
+        checked_at: "2026-12-06T12:00:00Z",
+      },
+      items: [
+        {
+          service: {
+            id: "svc-1",
+            business_name: "Checkout API",
+            operational_name: "checkout-svc",
+            criticality: "critical",
+            lifecycle: "active",
+            accountable: true,
+          },
+          live: true,
+          state: "normal",
+          freshness: {
+            status: "current",
+            last_evidence_at: "2026-12-06T11:59:00Z",
+            age_seconds: 60,
+            bound_seconds: 300,
+          },
+          issues: { status: "current", open: 0 },
+          fit_for_decision: true,
+          unfit_reasons: [],
+        },
+      ],
+      total: 80,
+    });
+
+    render(wrap(<CatalogPage />));
+
+    const pager = await screen.findByRole("navigation", { name: "Service overview pages" });
+    expect(pager).toHaveTextContent("1–50 of 80");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(mockNavigate).toHaveBeenCalled();
+
+    const inspectionHeading = screen.getByRole("heading", { name: "Inspection" });
+    expect(inspectionHeading).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "checkout-svc" })).toHaveAttribute(
+      "href",
+      "/services/checkout-svc",
+    );
+  });
+
+  test("CatalogResult keeps table visible during background refetch (isFetching && !isPending)", async () => {
+    const { CatalogResult } = await import("./catalogUi");
+    render(
+      wrap(
+        <CatalogResult
+          query={
+            {
+              isPending: false,
+              isFetching: true,
+              isError: false,
+              data: { rows: ["item-a"] },
+            } as unknown as Parameters<typeof CatalogResult<{ rows: string[] }>>[0]["query"]
+          }
+          label="services"
+        >
+          {(data) => <div>{data.rows[0]}</div>}
+        </CatalogResult>,
+      ),
+    );
+    expect(screen.getByText("item-a")).toBeInTheDocument();
+    expect(screen.queryByText(/Loading services/)).not.toBeInTheDocument();
+  });
+
+  test("CatalogServicePage provides Open telemetry & APM bridge link", async () => {
+    vi.mocked(catalogMock.service!).mockResolvedValue({
+      id: "svc-1",
+      business_name: "Checkout API",
+      operational_name: "checkout-svc",
+      domain: "Commerce",
+      criticality: "critical",
+      lifecycle: "active",
+      description: "Handles card authorization",
+      support_route: "#checkout",
+      aliases: [],
+      owners: [],
+      outcomes: [],
+      exceptions: [],
+    });
+    vi.mocked(catalogMock.assessment!).mockResolvedValue(null);
+    vi.mocked(catalogMock.review!).mockResolvedValue(null);
+
+    render(wrap(<CatalogServicePage />));
+
+    const apmLink = await screen.findByRole("link", { name: /Open telemetry & APM/i });
+    expect(apmLink).toHaveAttribute("href", "/services/checkout-svc");
+  });
+});

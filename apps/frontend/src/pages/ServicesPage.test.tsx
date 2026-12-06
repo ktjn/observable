@@ -1,10 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
 import type * as servicesApi from "../api/services";
 import ServicesPage from "./ServicesPage";
 
 const listMock = vi.fn();
+let mockEnvironment: string | null = null;
 
 vi.mock("../hooks/useRuntime", () => ({
   useRuntime: () => ({
@@ -30,7 +31,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 vi.mock("../hooks/useTenantContext", () => ({
-  useTenantContext: () => ({ tenantId: "test-tenant" }),
+  useTenantContext: () => ({ tenantId: "test-tenant", environment: mockEnvironment }),
 }));
 
 vi.mock("../hooks/useGlobalDateRange", () => ({
@@ -68,6 +69,7 @@ function renderPage() {
 beforeEach(() => {
   vi.restoreAllMocks();
   listMock.mockReset();
+  mockEnvironment = null;
 });
 
 test("renders active alert count and latest deploy columns", async () => {
@@ -83,4 +85,31 @@ test("renders active alert count and latest deploy columns", async () => {
   // Telemetry rows carry no health label (phase 1 C4.3); health lives in the service review.
   for (const label of ["Healthy", "Watch", "Breach"]) expect(row).not.toHaveTextContent(label);
   expect(screen.queryByRole("group", { name: "Filter by health" })).toBeNull();
+});
+
+test("propagates global environment and time window to runtime.services.list and surfaces errors", async () => {
+  mockEnvironment = "staging";
+  listMock.mockRejectedValueOnce(new Error("service query failed"));
+
+  renderPage();
+
+  await waitFor(() =>
+    expect(listMock).toHaveBeenCalledWith("test-tenant", {
+      environment: "staging",
+      from: 0,
+      to: 3_600_000,
+    }),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load services/i);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+
+  listMock.mockResolvedValueOnce({
+    items: [
+      sampleSummary,
+      { ...sampleSummary, service_name: "payments", p95_latency_ms: 45, active_alert_count: 0 },
+    ],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.getByText("payments")).toBeInTheDocument());
+  expect(screen.getByRole("link", { name: /Service catalog/i })).toHaveAttribute("href", "/catalog");
 });

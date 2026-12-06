@@ -1,10 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { listDeployments, type DeploymentMarker } from "../../api/deployments";
+import type { DeploymentMarker } from "../../api/deployments";
 import { Badge } from "../../components/ui/badge";
 import { CopyableText } from "../../components/ui/copy-button";
 import { EmptyState } from "../../components/ui/empty-state";
+import { ErrorState } from "../../components/ui/error-state";
 import { LoadingState } from "../../components/ui/loading-state";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
+import { useRuntime } from "../../hooks/useRuntime";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useTimeDisplay } from "../../lib/timeDisplay";
 import { formatTimestamp } from "../../utils/formatTimestamp";
@@ -24,15 +26,17 @@ function deploymentStatusTone(status: DeploymentMarker["status"]): "good" | "bad
 }
 
 export function ServiceDeploymentsTab({ serviceName }: { serviceName: string }) {
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment } = useTenantContext();
   const { fromMs, toMs } = useGlobalDateRange();
   const { format } = useTimeDisplay();
+  const runtime = useRuntime();
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["deployments", tenantId, serviceName, fromMs, toMs],
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ["deployments", tenantId, serviceName, environment ?? "all", fromMs, toMs],
     queryFn: () =>
-      listDeployments(tenantId, {
+      runtime.deployments.list(tenantId, {
         service_name: serviceName,
+        environment: environment ?? undefined,
         start_time: new Date(fromMs).toISOString(),
         end_time: new Date(toMs).toISOString(),
         limit: 50,
@@ -44,6 +48,18 @@ export function ServiceDeploymentsTab({ serviceName }: { serviceName: string }) 
 
   if (isLoading) {
     return <LoadingState>Loading deployments…</LoadingState>;
+  }
+
+  if (isError) {
+    return (
+      <div className="p-4">
+        <ErrorState
+          title="Failed to load deployments"
+          description={error instanceof Error ? error.message : "Could not load deployment history."}
+          onRetry={() => void refetch()}
+        />
+      </div>
+    );
   }
 
   if (!items.length) {

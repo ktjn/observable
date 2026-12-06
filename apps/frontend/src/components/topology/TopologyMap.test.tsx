@@ -64,4 +64,52 @@ describe("TopologyMap", () => {
     );
     expect(screen.getByText(/error rate/i)).toBeInTheDocument();
   });
+
+  test("renders zoom controls, truncates long labels with title, and curves bidirectional edges", () => {
+    const edges: TopologyEdge[] = [
+      {
+        caller: "payment-authorization-service",
+        callee: "ledger",
+        request_count: 100,
+        error_rate: 0.12,
+        p95_latency_ms: 420,
+      },
+      {
+        caller: "ledger",
+        callee: "payment-authorization-service",
+        request_count: 40,
+        error_rate: 0,
+        p95_latency_ms: 80,
+      },
+    ];
+    const { container } = render(
+      <TopologyMap
+        edges={edges}
+        allServices={["payment-authorization-service", "ledger"]}
+        focusedService={null}
+        serviceMetrics={{
+          "payment-authorization-service": {
+            errorRate: 0.12,
+            p95LatencyMs: 420,
+            activeAlerts: 1,
+            requestRate: 12,
+          },
+        }}
+        onNodeClick={noop}
+        onEdgeClick={noop}
+        onBackgroundClick={noop}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zoom out" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset view" })).toBeInTheDocument();
+
+    const longNode = screen.getByRole("button", { name: "payment-authorization-service" });
+    expect(longNode.querySelector("text")?.textContent).toBe("payment-aut…");
+    expect(longNode.querySelector("title")?.textContent).toContain("payment-authorization-service");
+    expect(longNode.querySelector("circle")).toHaveAttribute("stroke", "var(--status-danger-solid)");
+
+    expect(container.querySelectorAll("svg path[data-bidirectional='true']").length).toBe(2);
+  });
 });
