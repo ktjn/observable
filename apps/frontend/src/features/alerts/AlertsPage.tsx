@@ -506,10 +506,13 @@ export function AlertsPage() {
                   </>
                 )}
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold uppercase text-[var(--muted)]">
+                <div className="space-y-1" role="group" aria-labelledby="notification-channels-label">
+                  <span
+                    id="notification-channels-label"
+                    className="text-xs font-bold uppercase text-[var(--muted)]"
+                  >
                     Notification channels
-                  </label>
+                  </span>
                   <div className="flex flex-wrap gap-4 pt-1">
                     {channels.map((c) => (
                       <label key={c.channel_id} className="flex items-center gap-2 text-xs">
