@@ -122,12 +122,18 @@ test.describe("Phase 6 S1: Change and release correlation (OBS-11-01)", () => {
     // Service regression state is visible
     await expect(page.getByText("8.0%").or(page.getByText(/SLO Breaching|Degraded|420/i)).first()).toBeVisible();
 
+    // Markers render on both performance graphs; assert against the response
+    // time one rather than matching each marker twice.
+    const responseTimeGraph = page.getByRole("group", { name: "Service response time graph" });
+
     // Recent release deployment marker is visible on the performance graph
-    await expect(page.locator('[aria-label="Deployment v1.4.2 — deployed"]')).toBeVisible();
+    await expect(
+      responseTimeGraph.locator('[aria-label="Deployment v1.4.2 — deployed"]'),
+    ).toBeVisible();
 
     // Non-release change event (feature_flag) is also visible alongside the regression
     await expect(
-      page.locator('[aria-label="feature_flag: Enable express checkout flag"]'),
+      responseTimeGraph.locator('[aria-label="feature_flag: Enable express checkout flag"]'),
     ).toBeVisible();
   });
 });

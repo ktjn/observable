@@ -531,6 +531,5 @@ All frontend slices after UI-R3 must follow this rule:
 5. **Approved rendering exceptions** — inline `style` props are permitted only for:
    - **Span bar position/width in `TraceDetail.tsx`:** percentage-based `left`/`width` for canvas-accurate waterfall rendering.
    - **Topology SVG/canvas in `ServiceOverview.tsx`:** dynamic `x`/`y`/`fill`/`stroke` values for force-directed graph node and edge positioning.
-   - **Severity colors in `LogContextView.tsx`, `LogCorrelatedList.tsx`, `LogLiveTail.tsx`:** runtime-computed numeric severity to color mapping.
    - **`minmax()` grid columns:** `style={{ gridTemplateColumns: "repeat(4, minmax(140px, 1fr))" }}` where Tailwind has no direct equivalent.
    - Any new exception must be noted with a comment in the file and approved by the reviewer.

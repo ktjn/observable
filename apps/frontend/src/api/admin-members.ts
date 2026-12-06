@@ -28,7 +28,7 @@ export async function addMember(
   try {
     return await dispatch<MemberRecord>({ method: "POST", path: "/v1/admin/members", body });
   } catch (err) {
-    if (err instanceof HttpTransportError && err.status === 404) throw new Error("EMAIL_NOT_FOUND");
+    if (err instanceof HttpTransportError && err.status === 404) throw new Error("EMAIL_NOT_FOUND", { cause: err });
     throw err;
   }
 }
@@ -45,7 +45,7 @@ export async function updateMemberRole(
       body: { role },
     });
   } catch (err) {
-    if (err instanceof HttpTransportError && err.status === 403) throw new Error("SELF_DEMOTION");
+    if (err instanceof HttpTransportError && err.status === 403) throw new Error("SELF_DEMOTION", { cause: err });
     throw err;
   }
 }
@@ -54,7 +54,7 @@ export async function removeMember(_tenantId: string, userId: string): Promise<v
   try {
     await dispatch({ method: "DELETE", path: `/v1/admin/members/${encodeURIComponent(userId)}` });
   } catch (err) {
-    if (err instanceof HttpTransportError && err.status === 403) throw new Error("LAST_ADMIN");
+    if (err instanceof HttpTransportError && err.status === 403) throw new Error("LAST_ADMIN", { cause: err });
     throw err;
   }
 }
