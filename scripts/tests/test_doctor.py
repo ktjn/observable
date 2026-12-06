@@ -70,6 +70,11 @@ class DoctorScriptTests(unittest.TestCase):
         self.assertIn("Preflight Port Availability Check", res.stdout)
         self.assertIn("Preflight Summary", res.stdout)
 
+    def test_doctor_does_not_require_removed_openfga_service(self):
+        script = (ROOT / "scripts/doctor.sh").read_text()
+        self.assertNotIn("8083:OpenFGA", script)
+        self.assertNotIn("OpenFGA Healthz", script)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,7 +4,9 @@ Minimum resources for an Observable 0.1 evaluation deployment.
 
 ## Evaluation (Docker Compose)
 
-The evaluation topology runs all services on a single host.
+> For the single-container demo distribution (`Dockerfile.demo`, ~600 MiB idle RAM), see [docs/demo.md](demo.md).
+
+The multi-container evaluation topology runs all services on a single host.
 
 | Resource | Minimum | Recommended |
 |----------|---------|-------------|
@@ -23,10 +25,9 @@ With no active ingestion, the platform consumes approximately:
 | PostgreSQL | <50m | ~100 MB |
 | Redpanda | <100m | ~500 MB |
 | Zitadel | <50m | ~150 MB |
-| OpenFGA | <50m | ~50 MB |
-| Platform services (7) | <100m total | ~100 MB each (~700 MB total) |
+| Platform services (9) | <100m total | ~100 MB each (~900 MB total) |
 | Frontend (nginx) | <10m | ~30 MB |
-| **Total idle** | **~500m** | **~1.8 GB** |
+| **Total idle** | **~500m** | **~1.95 GB** |
 
 ## Kubernetes (Helm)
 

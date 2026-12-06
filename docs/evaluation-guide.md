@@ -2,6 +2,8 @@
 
 Get Observable running and receiving telemetry in under ten minutes.
 
+> **Fastest option:** If you just want a self-contained single-container evaluation instance (seeded telemetry, ~600 MiB idle RAM, UI + OTLP on `127.0.0.1:{8080,4317,4318}`), use `make demo-build && make demo` — see [docs/demo.md](demo.md). The steps below cover the multi-container Docker Compose evaluation stack.
+
 ## Prerequisites
 
 - Docker 20.10+ and Docker Compose v2
