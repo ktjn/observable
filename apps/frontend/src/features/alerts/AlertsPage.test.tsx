@@ -293,3 +293,80 @@ test("shows Suppressed badge for suppressed rules", async () => {
   await waitFor(() => expect(screen.getByText("CPU warning")).toBeInTheDocument());
   expect(screen.getAllByText("Suppressed").length).toBeGreaterThan(0);
 });
+
+test("threshold rule create sends service_name and form title updates with alert type", async () => {
+  mockRuntime([]);
+  createMock.mockResolvedValue({ rule_id: "rule-4" });
+
+  renderPage();
+  await waitFor(() => screen.getByRole("button", { name: "New Rule" }));
+  fireEvent.click(screen.getByRole("button", { name: "New Rule" }));
+
+  expect(screen.getByRole("heading", { name: "Create Threshold Rule" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Alert type"), { target: { value: "deadman" } });
+  expect(screen.getByRole("heading", { name: "Create No-Data Rule" })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Alert type"), { target: { value: "threshold" } });
+
+  fireEvent.change(screen.getByLabelText("Rule name"), { target: { value: "High Latency" } });
+  fireEvent.change(screen.getByLabelText(/service name/i), { target: { value: "payments" } });
+  fireEvent.change(screen.getByLabelText("Metric name"), { target: { value: "p95_ms" } });
+  fireEvent.change(screen.getByLabelText("Threshold value"), { target: { value: "500" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Rule" }));
+
+  await waitFor(() =>
+    expect(createMock).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({
+        alert_type: "threshold",
+        service_name: "payments",
+      }),
+    ),
+  );
+});
+
+test("renders ErrorState when alert rules query fails", async () => {
+  vi.mocked(useRuntime).mockReturnValue({
+    alerts: {
+      list: vi.fn(async () => {
+        throw new Error("rules failed");
+      }),
+    },
+    slos: { list: vi.fn(async () => ({ items: [] })) },
+    notificationChannels: { list: vi.fn(async () => []) },
+  } as unknown as RuntimeApi);
+
+  renderPage();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load alert rules/i);
+});
+
+test("SloHealthCard does not plot targetPct as attainment on unassessed SLOs", async () => {
+  vi.mocked(useRuntime).mockReturnValue({
+    alerts: { list: vi.fn(async () => ({ items: [] })) },
+    slos: {
+      list: vi.fn(async () => ({
+        items: [
+          {
+            slo_id: "slo-1",
+            service_name: "checkout",
+            environment: "prod",
+            sli_type: "availability",
+            target: 0.995,
+            window_days: 30,
+            burn_rate_fast_threshold: 14.4,
+            burn_rate_slow_threshold: 1,
+            description: "Checkout Availability",
+            firing: false,
+            created_at: "2026-05-20T00:00:00Z",
+            updated_at: "2026-05-20T00:00:00Z",
+          },
+        ],
+      })),
+    },
+    notificationChannels: { list: vi.fn(async () => []) },
+  } as unknown as RuntimeApi);
+
+  renderPage();
+  fireEvent.click(await screen.findByRole("tab", { name: "SLOs" }));
+  const bar = await screen.findByRole("progressbar");
+  expect(bar).toHaveAttribute("aria-valuenow", "0");
+});

@@ -38,16 +38,30 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       children,
       to,
       params,
+      search,
       ...props
     }: {
       children?: React.ReactNode;
       to: string;
       params?: Record<string, string>;
-    } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => (
-      <a href={params ? `${to}/${Object.values(params)[0]}` : to} {...props}>
-        {children}
-      </a>
-    ),
+      search?: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>);
+    } & React.AnchorHTMLAttributes<HTMLAnchorElement>) => {
+      let href = params ? `${to}/${Object.values(params)[0]}` : to;
+      if (search) {
+        const resolvedSearch = typeof search === "function" ? search({}) : search;
+        const qs = new URLSearchParams(
+          Object.entries(resolvedSearch)
+            .filter(([, v]) => v !== undefined)
+            .map(([k, v]) => [k, String(v)]),
+        ).toString();
+        if (qs) href = `${href}?${qs}`;
+      }
+      return (
+        <a href={href} {...props}>
+          {children}
+        </a>
+      );
+    },
   };
 });
 
@@ -217,4 +231,34 @@ test("renders responder action buttons and allows acknowledging and resolving", 
   expect(resolveMock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Confirm resolve" }));
   await waitFor(() => expect(resolveMock).toHaveBeenCalledWith("test-tenant", "inc-1"));
+});
+
+test("uses /services topology link, numeric epoch ms for drill-down windows, and tolerates malformed event_time", async () => {
+  mockIncident(
+    {
+      ...baseDetail,
+      impacted_service: "payments",
+      timeline: [
+        ...baseDetail.timeline,
+        {
+          event_time: "not-a-timestamp",
+          event_type: "comment",
+          actor: "alice",
+          message: "Note with bad clock",
+        },
+      ],
+    },
+    Promise.resolve({ edges: [] }),
+  );
+  renderPage();
+  await waitFor(() => screen.getByText("Impacted Services"));
+  const topoLink = screen.getByRole("link", { name: "→ View in Topology" });
+  expect(topoLink.getAttribute("href")).toMatch(/^\/services\?/);
+  expect(topoLink.getAttribute("href")).not.toContain("/topology");
+
+  const logsLink = screen.getByRole("link", { name: "→ Observed Errors" });
+  const expectedFrom = String(Date.parse(baseDetail.triggered_at));
+  expect(logsLink.getAttribute("href")).toContain(`from=${expectedFrom}`);
+  expect(logsLink.getAttribute("href")).toContain("service=payments");
+  expect(screen.getByText("Note with bad clock")).toBeInTheDocument();
 });

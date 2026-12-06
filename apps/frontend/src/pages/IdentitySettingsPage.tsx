@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "../hooks/useRuntime";
+import { useTenantContext } from "../hooks/useTenantContext";
 import { CopyButton } from "../components/ui/copy-button";
 
 export default function IdentitySettingsPage() {
   const runtime = useRuntime();
+  const { tenantId } = useTenantContext();
   const { data: user, isLoading } = useQuery({
     queryKey: ["me"],
     queryFn: () => runtime.auth.me(),
@@ -12,7 +14,8 @@ export default function IdentitySettingsPage() {
 
   if (isLoading) return <div className="content-shell">Loading…</div>;
 
-  const isTenantAdmin = user?.tenants.some((t) => t.role === "tenant_admin");
+  const activeMembership = user?.tenants.find((t) => t.tenant_id === tenantId);
+  const isTenantAdmin = activeMembership?.role === "tenant_admin";
   if (!isTenantAdmin) {
     return (
       <div className="content-shell" style={{ padding: "1.5rem" }}>

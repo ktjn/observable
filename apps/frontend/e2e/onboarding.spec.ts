@@ -130,6 +130,8 @@ test.describe("onboarding wizard", () => {
     await page.locator("button", { hasText: "Node.js" }).click();
     await page.locator("button", { hasText: /Next/ }).click();
     await page.locator("button", { hasText: "Create API key" }).click();
+    await expect(page.locator("text=osk_test_key")).toBeVisible();
+    await page.locator("button", { hasText: "My SDK is configured →" }).click();
     await expect(page.locator("text=Your first signal arrived!")).toBeVisible({ timeout: 10000 });
     await expect(page.locator("text=5 traces")).toBeVisible();
     await expect(page.locator("text=3 logs")).toBeVisible();

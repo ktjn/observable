@@ -56,6 +56,7 @@ afterEach(() => {
 
 describe("SetupTokensPage", () => {
   test("renders ingestion tokens heading", async () => {
+    mockListTokens.mockResolvedValue({ tokens: [] });
     renderPage();
     expect(await screen.findByRole("heading", { name: "Ingestion tokens", level: 1 })).toBeInTheDocument();
     expect(await screen.findByText("No tokens registered.")).toBeInTheDocument();
@@ -115,5 +116,45 @@ describe("SetupTokensPage", () => {
 
     expect(await screen.findByText("Name and environment are required.")).toBeInTheDocument();
     expect(mockCreateToken).not.toHaveBeenCalled();
+  });
+
+  test("renew requires confirmation, revoke copy is accurate, and errors surface cleanly", async () => {
+    mockListTokens.mockResolvedValue({
+      tokens: [
+        {
+          id: "tok-1",
+          name: "shop-api",
+          environment: "staging",
+          created_at: "2026-05-01T00:00:00Z",
+          revoked: false,
+        },
+      ],
+    });
+    mockRenewToken.mockResolvedValue({
+      id: "tok-1",
+      name: "shop-api",
+      environment: "staging",
+      created_at: "2026-05-01T00:00:00Z",
+      revoked: false,
+      plaintext: "rotated-secret",
+    });
+    const { unmount } = renderPage();
+    await screen.findByText("shop-api");
+
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    const revokeDialog = await screen.findByRole("alertdialog");
+    expect(revokeDialog).not.toHaveTextContent("This cannot be undone.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Renew" }));
+    expect(mockRenewToken).not.toHaveBeenCalled();
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Renew Token" }));
+    await waitFor(() => expect(mockRenewToken).toHaveBeenCalledWith(DEFAULT_TENANT_ID, "tok-1"));
+
+    unmount();
+    mockListTokens.mockRejectedValueOnce(new Error("tokens unavailable"));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load tokens/i);
   });
 });

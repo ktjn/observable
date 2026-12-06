@@ -242,3 +242,78 @@ test("renders an empty reliability state when the report has no data", async () 
 
   expect(await screen.findByText("No reliability data yet.")).toBeInTheDocument();
 });
+
+test("formats latency SLO target in milliseconds instead of percent", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "alice@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "member" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/tenants/") && url.includes("/environments")) {
+        return new Response(JSON.stringify({ items: [{ environment: "prod" }] }), { status: 200 });
+      }
+      if (url.includes("/v1/tenants")) {
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
+      }
+      if (url.includes("/v1/services/checkout/summary")) {
+        return new Response(
+          JSON.stringify({
+            service: {
+              service_name: "checkout",
+              request_rate: 12.5,
+              error_rate: 0.025,
+              p95_latency_ms: 245,
+              slo_breaching: false,
+              active_alert_count: 0,
+              latest_deployment: null,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/services/checkout/reliability-report")) {
+        return new Response(
+          JSON.stringify(
+            buildReportResponse({
+              slos: [
+                {
+                  slo_id: "slo-lat",
+                  service_name: "checkout",
+                  environment: "prod",
+                  sli_type: "latency",
+                  target: 250,
+                  window_days: 30,
+                  burn_rate_fast_threshold: 14.4,
+                  burn_rate_slow_threshold: 1,
+                  description: "Checkout P95 Latency",
+                  firing: false,
+                  created_at: "2026-05-21T00:00:00.000Z",
+                  updated_at: "2026-05-22T12:00:00.000Z",
+                },
+              ],
+            }),
+          ),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByText("Checkout P95 Latency");
+  expect(screen.getByText("250ms")).toBeInTheDocument();
+  expect(screen.queryByText("25000.0%")).not.toBeInTheDocument();
+});

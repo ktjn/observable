@@ -146,7 +146,7 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
                           tone={
                             incident.severity === "critical"
                               ? "bad"
-                              : incident.severity === "warning"
+                              : incident.severity === "warning" || incident.severity === "high"
                                 ? "warn"
                                 : "info"
                           }
@@ -200,7 +200,8 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
                 </thead>
                 <tbody>
                   {slos.map((slo) => {
-                    const sloRecord = slo as typeof slo & {
+                    const sloRecord = slo as Omit<typeof slo, "sli_type"> & {
+                      sli_type?: string;
                       commitment_tier?: string;
                       approval_status?: string;
                       approved_by?: string | null;
@@ -208,6 +209,10 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
                       sli_scope?: string;
                     };
                     const approved = isSloApproved(sloRecord);
+                    const isLatency = sloRecord.sli_type === "latency" || slo.target > 1;
+                    const targetDisplay = isLatency
+                      ? `${Math.round(slo.target)}ms`
+                      : `${(slo.target * 100).toFixed(1)}%`;
                     return (
                       <tr key={slo.slo_id} className="modern-table-row">
                         <td className="py-2 pr-4 font-medium">
@@ -229,7 +234,7 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
                             {slo.firing ? "Firing" : "Not firing"}
                           </Badge>
                         </td>
-                        <td className="py-2 pr-4 text-[var(--muted)]">{(slo.target * 100).toFixed(1)}%</td>
+                        <td className="py-2 pr-4 text-[var(--muted)]">{targetDisplay}</td>
                         <td className="py-2 pr-4 text-[var(--muted)]">{slo.window_days}d</td>
                       </tr>
                     );

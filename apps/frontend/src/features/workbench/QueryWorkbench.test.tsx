@@ -262,6 +262,38 @@ describe("QueryWorkbench", () => {
     expect(mockSubmit.mock.calls[0]?.[1].question).toBeUndefined();
   });
 
+  test("raw mode preserves user-specified operation, signals, and time_range", async () => {
+    mockSubmit.mockResolvedValue(FRAME_RESPONSE);
+    renderWorkbench();
+
+    const metricsBlock = screen.getByTestId("workbench-block-metrics");
+    fireEvent.click(within(metricsBlock).getByRole("button", { name: "Raw" }));
+    fireEvent.change(within(metricsBlock).getByLabelText("Raw IR editor"), {
+      target: {
+        value: JSON.stringify({
+          operation: "timeseries",
+          signals: ["traces"],
+          time_range: { from: "now-6h", to: "now" },
+          metric: "duration_ms",
+        }),
+      },
+    });
+    fireEvent.click(within(metricsBlock).getByTestId("workbench-run-metrics"));
+
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    expect(mockSubmit).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({
+        base_ir: expect.objectContaining({
+          operation: "timeseries",
+          signals: ["traces"],
+          time_range: { from: "now-6h", to: "now" },
+          metric: "duration_ms",
+        }),
+      }),
+    );
+  });
+
   test("invalid raw JSON blocks submission and shows a validation message", async () => {
     renderWorkbench();
 

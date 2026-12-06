@@ -162,7 +162,7 @@ test("advances to API key step after language selection", async () => {
   expect(screen.getByRole("button", { name: "Create API key" })).toBeInTheDocument();
 });
 
-test("creates token and shows waiting step", async () => {
+test("creates token, displays key and populated SDK command on step 2, then advances to waiting step", async () => {
   stubFetch({
     "/v1/tokens": (init) => {
       if (init?.method === "POST") {
@@ -191,6 +191,14 @@ test("creates token and shows waiting step", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
 
   await waitFor(() => expect(screen.getByText("secret-token-abc")).toBeInTheDocument());
+  expect(screen.getByRole("button", { name: "Copy API key" })).toBeInTheDocument();
+  expect(screen.getByText(/OTEL_SERVICE_NAME=/)).toBeInTheDocument();
+  expect(screen.getByText(/deployment\.environment=production/)).toBeInTheDocument();
+
+  const nextBtn = screen.getByRole("button", { name: "My SDK is configured →" });
+  expect(nextBtn).toBeEnabled();
+  fireEvent.click(nextBtn);
+
   await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
   expect(screen.getByRole("status").className).toContain("motion-safe:animate-pulse");
 });
@@ -224,10 +232,27 @@ test("shows success state when signals detected", async () => {
   fireEvent.click(screen.getByText("Node.js"));
   fireEvent.click(screen.getByRole("button", { name: "Next →" }));
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "My SDK is configured →" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "My SDK is configured →" }));
 
   await waitFor(() => expect(screen.getByText(/first signal arrived/i)).toBeInTheDocument(), {
     timeout: 10000,
   });
+});
+
+test("reload on done step without cached counts still renders StepDone and Start over action", async () => {
+  window.localStorage.setItem(
+    "observable_onboarding",
+    JSON.stringify({ step: "done", language: "nodejs", complete: false }),
+  );
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+  expect(await screen.findByRole("heading", { name: /first signal arrived/i })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Go to Services →" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Start over" })).toBeInTheDocument();
 });
 
 test("skip wizard sets complete flag", async () => {

@@ -156,11 +156,13 @@ vi.mock("@tanstack/react-router", () => ({
     params,
     search,
     children,
+    ...rest
   }: {
     to: string;
     params?: Record<string, string>;
     search?: Record<string, string>;
     children: ReactNode;
+    [k: string]: unknown;
   }) => {
     let href = to;
     for (const [key, value] of Object.entries(params ?? {})) {
@@ -174,7 +176,11 @@ vi.mock("@tanstack/react-router", () => ({
           }, {}),
         ).toString()}`
       : "";
-    return <a href={`${href}${query}`}>{children}</a>;
+    return (
+      <a href={`${href}${query}`} {...rest}>
+        {children}
+      </a>
+    );
   },
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
@@ -514,4 +520,58 @@ test("histogram renders visible bars when API returns non-zero severity counts",
   const errorBar = histogram.querySelector("[title*='ERROR: 2']");
   expect(infoBar).toBeInTheDocument();
   expect(errorBar).toBeInTheDocument();
+});
+
+test("initialService filters log rows and passes service_name filter to NLQ execute", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  renderLogSearch(<LogExplorer initialService="checkout" />);
+
+  await waitFor(() =>
+    expect(submitNlqQuery).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        base_ir: expect.objectContaining({
+          filters: expect.arrayContaining([{ field: "service_name", op: "=", value: "checkout" }]),
+        }),
+      }),
+    ),
+  );
+  expect(await screen.findByText("checkout completed")).toBeInTheDocument();
+  expect(screen.queryByText("payment failed")).not.toBeInTheDocument();
+});
+
+test("shows capped banner at exactly 500 rows and Retry button on query error", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  const fiveHundredLogs: LogRecord[] = Array.from({ length: 500 }, (_, idx) => ({
+    ...logs[0],
+    log_id: `log-${idx}`,
+    body: `row ${idx}`,
+  }));
+  vi.mocked(submitNlqQuery).mockResolvedValueOnce({
+    type: "frame",
+    frame: {
+      frame_type: "table",
+      x_field: null,
+      y_field: null,
+      series_field: null,
+      unit: null,
+      suggested_visualization: "table",
+      field_roles: [],
+      data: fiveHundredLogs as unknown as Record<string, unknown>[],
+      nlq_ir: {} as never,
+      source_sql: "",
+      time_range: { from: "now-1h", to: "now" },
+      signal_types: ["logs"],
+      sample_rate: null,
+      approximation_statement: "",
+    },
+  });
+
+  renderLogSearch();
+  expect(await screen.findByText(/Showing 500 results/)).toBeInTheDocument();
+
+  vi.mocked(submitNlqQuery).mockRejectedValueOnce(new Error("log query timeout"));
+  renderLogSearch();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load logs/i);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });

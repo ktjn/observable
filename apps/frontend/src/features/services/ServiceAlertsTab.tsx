@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import type { AlertRuleItem } from "../../api/alerts";
 import type { IncidentItem } from "../../api/incidents";
 import { Badge } from "../../components/ui/badge";
+import { ErrorState } from "../../components/ui/error-state";
+import { LoadingState } from "../../components/ui/loading-state";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useRuntime } from "../../hooks/useRuntime";
 import { useTimeDisplay } from "../../lib/timeDisplay";
@@ -12,6 +14,7 @@ function severityTone(severity: string): "bad" | "warn" | "neutral" {
   switch (severity) {
     case "critical":
       return "bad";
+    case "high":
     case "warning":
       return "warn";
     default:
@@ -24,6 +27,7 @@ function statusTone(status: string): "bad" | "warn" | "good" | "neutral" {
     case "triggered":
       return "bad";
     case "acknowledged":
+    case "investigating":
       return "warn";
     case "resolved":
       return "good";
@@ -32,29 +36,91 @@ function statusTone(status: string): "bad" | "warn" | "good" | "neutral" {
   }
 }
 
-export function ServiceAlertsTab() {
+function ruleMatchesService(rule: AlertRuleItem, targetService: string): boolean {
+  const lower = targetService.toLowerCase();
+  if (rule.service_name) {
+    return rule.service_name.toLowerCase() === lower;
+  }
+  return rule.name.toLowerCase().includes(lower) || rule.metric_name.toLowerCase().includes(lower);
+}
+
+function incidentMatchesService(
+  incident: IncidentItem,
+  targetService: string,
+  matchingRuleIds: Set<string>,
+): boolean {
+  const lower = targetService.toLowerCase();
+  const extended = incident as IncidentItem & {
+    service_name?: string;
+    impacted_service?: string;
+    affected_services?: string[];
+  };
+  if (extended.service_name) {
+    return extended.service_name.toLowerCase() === lower;
+  }
+  if (extended.impacted_service) {
+    return extended.impacted_service.toLowerCase() === lower;
+  }
+  if (extended.affected_services?.length) {
+    return extended.affected_services.some((s) => s.toLowerCase() === lower);
+  }
+  if (incident.triggered_by_rule_id && matchingRuleIds.has(incident.triggered_by_rule_id)) {
+    return true;
+  }
+  return incident.title.toLowerCase().includes(lower);
+}
+
+export function ServiceAlertsTab({ serviceName }: { serviceName?: string }) {
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
   const { format } = useTimeDisplay();
 
-  const { data: rulesData } = useQuery({
+  const {
+    data: rulesData,
+    isLoading: rulesLoading,
+    isError: rulesError,
+    error: rulesErr,
+    refetch: refetchRules,
+  } = useQuery({
     queryKey: ["alert-rules", tenantId],
     queryFn: () => runtime.alerts.list(tenantId),
   });
 
-  const { data: incidentsData } = useQuery({
+  const {
+    data: incidentsData,
+    isLoading: incidentsLoading,
+    isError: incidentsError,
+    error: incidentsErr,
+    refetch: refetchIncidents,
+  } = useQuery({
     queryKey: ["incidents", tenantId],
     queryFn: () => runtime.incidents.list(tenantId),
   });
 
-  const firingRules = (rulesData?.items ?? []).filter((r: AlertRuleItem) => r.firing || r.state === "active");
-  const openIncidents = (incidentsData?.items ?? []).filter((i: IncidentItem) => i.status !== "resolved");
+  const allRules = rulesData?.items ?? [];
+  const scopedRules = serviceName ? allRules.filter((r) => ruleMatchesService(r, serviceName)) : allRules;
+  const matchingRuleIds = new Set(scopedRules.map((r) => r.rule_id));
+  const firingRules = scopedRules.filter((r: AlertRuleItem) => r.firing || r.state === "active");
+
+  const allIncidents = incidentsData?.items ?? [];
+  const openIncidents = allIncidents.filter((i: IncidentItem) => {
+    if (i.status === "resolved") return false;
+    return serviceName ? incidentMatchesService(i, serviceName, matchingRuleIds) : true;
+  });
 
   return (
     <div className="space-y-6 p-4">
       <section aria-label="Firing alert rules">
         <h3 className="mb-3 text-sm font-semibold">Firing Alert Rules</h3>
-        {firingRules.length === 0 ? (
+        {rulesLoading ? (
+          <LoadingState>Loading alert rules…</LoadingState>
+        ) : rulesError ? (
+          <ErrorState
+            title="Failed to load alert rules"
+            description={rulesErr instanceof Error ? rulesErr.message : undefined}
+            onRetry={() => refetchRules()}
+          />
+        ) : firingRules.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">No firing rules.</p>
         ) : (
           <table className="w-full text-sm" aria-label="Firing alert rules table">
@@ -69,7 +135,11 @@ export function ServiceAlertsTab() {
             <tbody>
               {firingRules.map((rule) => (
                 <tr key={rule.rule_id} className="modern-table-row border-l-2 border-l-[var(--bad)]">
-                  <td className="py-2 pr-4 font-medium">{rule.name}</td>
+                  <td className="py-2 pr-4 font-medium">
+                    <Link to="/alerts/$ruleId" params={{ ruleId: rule.rule_id }} className="hover:underline">
+                      {rule.name}
+                    </Link>
+                  </td>
                   <td className="py-2 pr-4 font-mono text-xs text-[var(--muted)]">{rule.metric_name}</td>
                   <td className="py-2 pr-4">
                     <Badge tone={severityTone(rule.severity)}>{rule.severity}</Badge>
@@ -88,7 +158,15 @@ export function ServiceAlertsTab() {
 
       <section aria-label="Open incidents">
         <h3 className="mb-3 text-sm font-semibold">Open Incidents</h3>
-        {openIncidents.length === 0 ? (
+        {incidentsLoading ? (
+          <LoadingState>Loading incidents…</LoadingState>
+        ) : incidentsError ? (
+          <ErrorState
+            title="Failed to load incidents"
+            description={incidentsErr instanceof Error ? incidentsErr.message : undefined}
+            onRetry={() => refetchIncidents()}
+          />
+        ) : openIncidents.length === 0 ? (
           <p className="text-sm text-[var(--muted)]">No open incidents.</p>
         ) : (
           <table className="w-full text-sm" aria-label="Open incidents table">

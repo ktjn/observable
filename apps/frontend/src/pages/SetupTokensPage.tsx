@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
+import { ErrorState } from "../components/ui/error-state";
 import { Panel } from "../components/ui/panel";
 import { CopyButton } from "../components/ui/copy-button";
 import type { TokenRecord, CreateTokenRequest } from "../api/tokens";
@@ -13,7 +14,7 @@ export default function SetupTokensPage() {
   const qc = useQueryClient();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["tokens", tenantId],
     queryFn: () => runtime.tokens.list(tenantId),
   });
@@ -23,8 +24,9 @@ export default function SetupTokensPage() {
   const [environment, setEnvironment] = useState("");
   const [newPlaintext, setNewPlaintext] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
-    type: "revoke" | "delete";
+    type: "revoke" | "delete" | "renew";
     token: TokenRecord;
   } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -54,29 +56,51 @@ export default function SetupTokensPage() {
   const revokeMutation = useMutation({
     mutationFn: (id: string) => runtime.tokens.revoke(tenantId, id),
     onSuccess: () => {
+      setActionError(null);
       setConfirmAction(null);
       void qc.invalidateQueries({ queryKey: ["tokens", tenantId] });
+    },
+    onError: (err) => {
+      setConfirmAction(null);
+      setActionError(err instanceof Error ? err.message : "Failed to revoke token.");
     },
   });
 
   const renewMutation = useMutation({
     mutationFn: (id: string) => runtime.tokens.renew(tenantId, id),
     onSuccess: (res) => {
+      setActionError(null);
+      setConfirmAction(null);
       void qc.invalidateQueries({ queryKey: ["tokens", tenantId] });
       setNewPlaintext(res.plaintext);
+    },
+    onError: (err) => {
+      setConfirmAction(null);
+      setActionError(err instanceof Error ? err.message : "Failed to renew token.");
     },
   });
 
   const restoreMutation = useMutation({
     mutationFn: (id: string) => runtime.tokens.restore(tenantId, id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["tokens", tenantId] }),
+    onSuccess: () => {
+      setActionError(null);
+      void qc.invalidateQueries({ queryKey: ["tokens", tenantId] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : "Failed to restore token.");
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => runtime.tokens.delete(tenantId, id),
     onSuccess: () => {
+      setActionError(null);
       setConfirmAction(null);
       void qc.invalidateQueries({ queryKey: ["tokens", tenantId] });
+    },
+    onError: (err) => {
+      setConfirmAction(null);
+      setActionError(err instanceof Error ? err.message : "Failed to delete token.");
     },
   });
 
@@ -186,14 +210,26 @@ export default function SetupTokensPage() {
           </Button>
         )}
 
+        {actionError && (
+          <div role="alert" className="mb-4 text-sm font-semibold text-[var(--bad)]">
+            {actionError}
+          </div>
+        )}
+
         {isLoading ? (
           <p className="text-sm text-[var(--text-muted)]">Loading tokens…</p>
+        ) : isError ? (
+          <ErrorState
+            title="Failed to load tokens"
+            description={error instanceof Error ? error.message : undefined}
+            onRetry={() => refetch()}
+          />
         ) : (
           <TokenTable
             tokens={data?.tokens ?? []}
             onRevoke={(token) => setConfirmAction({ type: "revoke", token })}
             revoking={revokeMutation.isPending ? revokeMutation.variables : undefined}
-            onRenew={(id) => renewMutation.mutate(id)}
+            onRenew={(token) => setConfirmAction({ type: "renew", token })}
             renewing={renewMutation.isPending ? renewMutation.variables : undefined}
             onRestore={(id) => restoreMutation.mutate(id)}
             restoring={restoreMutation.isPending ? restoreMutation.variables : undefined}
@@ -205,20 +241,42 @@ export default function SetupTokensPage() {
 
       <ConfirmDialog
         open={confirmAction !== null}
-        title={confirmAction?.type === "delete" ? "Delete Token" : "Revoke Token"}
+        title={
+          confirmAction?.type === "delete"
+            ? "Delete Token"
+            : confirmAction?.type === "renew"
+              ? "Renew Token"
+              : "Revoke Token"
+        }
         description={
           confirmAction?.type === "delete"
             ? `Permanently delete token "${confirmAction.token.name}"? This cannot be undone.`
-            : `Revoke token "${confirmAction?.token.name}"? This cannot be undone.`
+            : confirmAction?.type === "renew"
+              ? `Rotate token "${confirmAction.token.name}"? The current token will stop working immediately and a new secret will be generated.`
+              : `Revoke token "${confirmAction?.token.name}"? You can restore it later from the token table.`
         }
-        confirmLabel={confirmAction?.type === "delete" ? "Delete Token" : "Revoke Token"}
+        confirmLabel={
+          confirmAction?.type === "delete"
+            ? "Delete Token"
+            : confirmAction?.type === "renew"
+              ? "Renew Token"
+              : "Revoke Token"
+        }
         cancelLabel="Cancel"
         variant="destructive"
-        isPending={confirmAction?.type === "delete" ? deleteMutation.isPending : revokeMutation.isPending}
+        isPending={
+          confirmAction?.type === "delete"
+            ? deleteMutation.isPending
+            : confirmAction?.type === "renew"
+              ? renewMutation.isPending
+              : revokeMutation.isPending
+        }
         onConfirm={() => {
           if (!confirmAction) return;
           if (confirmAction.type === "delete") {
             deleteMutation.mutate(confirmAction.token.id);
+          } else if (confirmAction.type === "renew") {
+            renewMutation.mutate(confirmAction.token.id);
           } else {
             revokeMutation.mutate(confirmAction.token.id);
           }
@@ -233,7 +291,7 @@ interface TokenTableProps {
   tokens: TokenRecord[];
   onRevoke: (token: TokenRecord) => void;
   revoking?: string;
-  onRenew: (id: string) => void;
+  onRenew: (token: TokenRecord) => void;
   renewing?: string;
   onRestore: (id: string) => void;
   restoring?: string;
@@ -270,7 +328,7 @@ function TokenTable({
         </thead>
         <tbody>
           {tokens.map((t) => (
-            <tr key={t.id} className="border-b border-[var(--border-subtle)]">
+            <tr key={t.id} className="border-b border-[var(--border)]">
               <td className="py-2 pr-4 font-medium">{t.name}</td>
               <td className="py-2 pr-4">
                 <code className="text-xs">
@@ -286,7 +344,7 @@ function TokenTable({
               <td className="py-2">
                 {!t.revoked ? (
                   <div className="flex gap-1">
-                    <Button variant="ghost" disabled={renewing === t.id} onClick={() => onRenew(t.id)}>
+                    <Button variant="ghost" disabled={renewing === t.id} onClick={() => onRenew(t)}>
                       {renewing === t.id ? "Renewing…" : "Renew"}
                     </Button>
                     <Button variant="ghost" disabled={revoking === t.id} onClick={() => onRevoke(t)}>

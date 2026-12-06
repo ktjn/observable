@@ -7,7 +7,13 @@ import { Badge } from "../../components/ui/badge";
 import { CopyButton } from "../../components/ui/copy-button";
 import { useRuntime } from "../../hooks/useRuntime";
 import { useTenantContext } from "../../hooks/useTenantContext";
-import { type Language, type WizardStep, readOnboardingState, writeOnboardingState } from "./onboardingState";
+import {
+  type Language,
+  type WizardStep,
+  clearOnboardingState,
+  readOnboardingState,
+  writeOnboardingState,
+} from "./onboardingState";
 
 // ── SDK install snippets ──────────────────────────────────────────────────────
 
@@ -30,7 +36,7 @@ export function getInstallCommand(language: Language): string {
     case "java":
       return "curl -OL https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/latest/download/opentelemetry-javaagent.jar";
     case "go":
-      return "go get go.opentelemetry.io/otel go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc";
+      return "go get go.opentelemetry.io/otel go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp";
     case "ruby":
       return "gem install opentelemetry-sdk opentelemetry-exporter-otlp opentelemetry-instrumentation-all";
     case "dotnet":
@@ -40,8 +46,14 @@ export function getInstallCommand(language: Language): string {
   }
 }
 
-export function getRunCommand(language: Language, endpoint: string, apiKey: string): string {
-  const envBlock = `OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}\nOTEL_EXPORTER_OTLP_HEADERS="x-api-key=${apiKey}"`;
+export function getRunCommand(
+  language: Language,
+  endpoint: string,
+  apiKey: string,
+  envName = "production",
+): string {
+  const safeEnv = envName.trim() || "production";
+  const envBlock = `OTEL_SERVICE_NAME=my-service\nOTEL_RESOURCE_ATTRIBUTES="deployment.environment=${safeEnv}"\nOTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}\nOTEL_EXPORTER_OTLP_HEADERS="x-api-key=${apiKey}"`;
   switch (language) {
     case "nodejs":
       return `${envBlock} \\\nnode -r @opentelemetry/auto-instrumentations-node/register your-app.js`;
@@ -54,9 +66,9 @@ export function getRunCommand(language: Language, endpoint: string, apiKey: stri
     case "ruby":
       return `${envBlock} \\\nbundle exec opentelemetry-instrument ruby your_app.rb`;
     case "dotnet":
-      return `# In appsettings.json:\n# "Otlp": { "Endpoint": "${endpoint}", "Headers": "x-api-key=${apiKey}" }`;
+      return `# Set environment variables or configure appsettings.json:\n# ServiceName: my-service, Environment: ${safeEnv}\n# "Otlp": { "Endpoint": "${endpoint}", "Headers": "x-api-key=${apiKey}" }`;
     case "other":
-      return `# Configure your SDK with:\n# Endpoint: ${endpoint}\n# Header:   x-api-key: ${apiKey}`;
+      return `# Configure your SDK with:\n# Service:     my-service\n# Environment: ${safeEnv}\n# Endpoint:    ${endpoint}\n# Header:      x-api-key: ${apiKey}`;
   }
 }
 
@@ -73,7 +85,7 @@ function StepLanguage({ onSelect }: StepLanguageProps) {
 
   return (
     <div>
-      <p className="mb-4 text-sm text-[var(--text-muted)]">
+      <p className="mb-4 text-sm text-[var(--muted)]">
         Choose your service's language or framework so we can show you the right install command.
       </p>
       <div className="mb-6 flex flex-wrap gap-2">
@@ -84,8 +96,8 @@ function StepLanguage({ onSelect }: StepLanguageProps) {
             aria-pressed={selected === lang}
             className={`rounded border px-3 py-1.5 text-sm transition-colors ${
               selected === lang
-                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                ? "border-[var(--brand)] bg-[var(--brand)] text-white"
+                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--brand)]"
             }`}
             onClick={() => setSelected(lang)}
           >
@@ -102,21 +114,35 @@ function StepLanguage({ onSelect }: StepLanguageProps) {
 
 // ── Step 2: API key generation ────────────────────────────────────────────────
 
-const OTLP_HTTP_ENDPOINT = "http://localhost:4318";
+function resolveOtlpHttpEndpoint(): string {
+  const configured = import.meta.env.VITE_OTLP_HTTP_ENDPOINT;
+  if (typeof configured === "string" && configured.trim()) {
+    return configured.trim().replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const { protocol, hostname } = window.location;
+    if (hostname && hostname !== "localhost" && hostname !== "127.0.0.1") {
+      return `${protocol}//${hostname}:4318`;
+    }
+  }
+  return "http://localhost:4318";
+}
 
 interface StepApiKeyProps {
   language: Language;
   tenantId: string;
+  initialPlaintext: string | null;
   onKeyReady: (tokenId: string, plaintext: string) => void;
+  onBack: () => void;
   onNext: () => void;
 }
 
-function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps) {
+function StepApiKey({ language, tenantId, initialPlaintext, onKeyReady, onBack, onNext }: StepApiKeyProps) {
   const qc = useQueryClient();
   const runtime = useRuntime();
   const [envName, setEnvName] = useState("production");
   const [formError, setFormError] = useState<string | null>(null);
-  const [plaintext, setPlaintext] = useState<string | null>(null);
+  const [plaintext, setPlaintext] = useState<string | null>(initialPlaintext);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -129,14 +155,15 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
     onError: () => setFormError("Failed to create API key. Please try again."),
   });
 
+  const otlpEndpoint = resolveOtlpHttpEndpoint();
   const installCmd = getInstallCommand(language);
   const runCmd = plaintext
-    ? getRunCommand(language, OTLP_HTTP_ENDPOINT, plaintext)
-    : getRunCommand(language, OTLP_HTTP_ENDPOINT, "<your-api-key>");
+    ? getRunCommand(language, otlpEndpoint, plaintext, envName)
+    : getRunCommand(language, otlpEndpoint, "<your-api-key>", envName);
 
   return (
     <div>
-      <p className="mb-4 text-sm text-[var(--text-muted)]">
+      <p className="mb-4 text-sm text-[var(--muted)]">
         Create an API key that binds your service to this tenant. The key will be shown once — copy it now.
       </p>
 
@@ -167,14 +194,14 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
           >
             {createMutation.isPending ? "Creating…" : "Create API key"}
           </Button>
-          {formError && <p className="w-full text-xs text-[var(--status-danger)]">{formError}</p>}
+          {formError && <p className="w-full text-xs text-[var(--bad)]">{formError}</p>}
         </div>
       ) : (
         <div
           className="mb-4 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3"
           role="alert"
         >
-          <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+          <p className="mb-1 text-xs font-semibold text-[var(--muted)]">
             Your API key — copy it now. It will not be shown again.
           </p>
           <div className="flex items-center gap-2">
@@ -185,7 +212,7 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
       )}
 
       <div className="mb-4">
-        <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">1. Install the SDK</p>
+        <p className="mb-1 text-xs font-semibold text-[var(--muted)]">1. Install the SDK</p>
         <div className="relative rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3">
           <pre className="overflow-x-auto text-xs">{installCmd}</pre>
           <CopyButton
@@ -198,9 +225,7 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
       </div>
 
       <div className="mb-6">
-        <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
-          2. Configure and run your service
-        </p>
+        <p className="mb-1 text-xs font-semibold text-[var(--muted)]">2. Configure and run your service</p>
         <div className="relative rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3">
           <pre className="overflow-x-auto text-xs">{runCmd}</pre>
           <CopyButton
@@ -212,9 +237,14 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
         </div>
       </div>
 
-      <Button disabled={!plaintext} onClick={onNext}>
-        My SDK is configured →
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" onClick={onBack}>
+          ← Back
+        </Button>
+        <Button disabled={!plaintext} onClick={onNext}>
+          My SDK is configured →
+        </Button>
+      </div>
     </div>
   );
 }
@@ -224,10 +254,11 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
 interface StepWaitingProps {
   tenantId: string;
   plaintext?: string | null;
+  onBack: () => void;
   onDetected: (counts: { traces: number; logs: number; metrics: number }) => void;
 }
 
-function StepWaiting({ tenantId, plaintext, onDetected }: StepWaitingProps) {
+function StepWaiting({ tenantId, plaintext, onBack, onDetected }: StepWaitingProps) {
   const runtime = useRuntime();
   const { data } = useQuery({
     queryKey: ["onboarding-signal", tenantId],
@@ -248,21 +279,27 @@ function StepWaiting({ tenantId, plaintext, onDetected }: StepWaitingProps) {
           className="w-full rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-left"
           role="alert"
         >
-          <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+          <p className="mb-1 text-xs font-semibold text-[var(--muted)]">
             Your API key — copy it now. It will not be shown again.
           </p>
-          <code className="block break-all text-xs">{plaintext}</code>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 break-all text-xs">{plaintext}</code>
+            <CopyButton value={plaintext} label="Copy API key" visibility="always" size="sm" />
+          </div>
         </div>
       )}
       <div
-        className="h-8 w-8 motion-safe:animate-pulse rounded-full bg-[var(--accent)]"
+        className="h-8 w-8 motion-safe:animate-pulse rounded-full bg-[var(--brand)]"
         aria-label="Waiting for signal"
         role="status"
       />
-      <p className="text-sm text-[var(--text-muted)]">Waiting for your first telemetry signal…</p>
-      <p className="text-xs text-[var(--text-muted)]">
+      <p className="text-sm text-[var(--muted)]">Waiting for your first telemetry signal…</p>
+      <p className="text-xs text-[var(--muted)]">
         Start your instrumented service and send a request. We'll detect it automatically.
       </p>
+      <Button variant="secondary" onClick={onBack}>
+        ← Back
+      </Button>
     </div>
   );
 }
@@ -270,35 +307,45 @@ function StepWaiting({ tenantId, plaintext, onDetected }: StepWaitingProps) {
 // ── Step 4: Success ───────────────────────────────────────────────────────────
 
 interface StepDoneProps {
-  counts: { traces: number; logs: number; metrics: number };
+  counts: { traces: number; logs: number; metrics: number } | null;
   onFinish: () => void;
+  onReset: () => void;
 }
 
-function StepDone({ counts, onFinish }: StepDoneProps) {
+function StepDone({ counts, onFinish, onReset }: StepDoneProps) {
   return (
     <div className="flex flex-col items-center gap-4 py-8 text-center">
       <div className="text-4xl" aria-hidden="true">
         🎉
       </div>
       <h2 className="text-lg font-semibold">Your first signal arrived!</h2>
-      <div className="flex gap-4">
-        {counts.traces > 0 && (
-          <Badge tone="good">
-            {counts.traces} trace{counts.traces !== 1 ? "s" : ""}
-          </Badge>
-        )}
-        {counts.logs > 0 && (
-          <Badge tone="good">
-            {counts.logs} log{counts.logs !== 1 ? "s" : ""}
-          </Badge>
-        )}
-        {counts.metrics > 0 && (
-          <Badge tone="good">
-            {counts.metrics} metric{counts.metrics !== 1 ? "s" : ""}
-          </Badge>
-        )}
+      {counts ? (
+        <div className="flex gap-4">
+          {counts.traces > 0 && (
+            <Badge tone="good">
+              {counts.traces} trace{counts.traces !== 1 ? "s" : ""}
+            </Badge>
+          )}
+          {counts.logs > 0 && (
+            <Badge tone="good">
+              {counts.logs} log{counts.logs !== 1 ? "s" : ""}
+            </Badge>
+          )}
+          {counts.metrics > 0 && (
+            <Badge tone="good">
+              {counts.metrics} metric{counts.metrics !== 1 ? "s" : ""}
+            </Badge>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm text-[var(--muted)]">Telemetry signals were detected for your tenant.</p>
+      )}
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" onClick={onReset}>
+          Start over
+        </Button>
+        <Button onClick={onFinish}>Go to Services →</Button>
       </div>
-      <Button onClick={onFinish}>Go to Services →</Button>
     </div>
   );
 }
@@ -357,7 +404,14 @@ export function OnboardingWizard() {
   function handleKeyReady(tokenId: string, plaintext: string) {
     writeOnboardingState({ tokenId });
     setTokenPlaintext(plaintext);
-    goTo("waiting");
+  }
+
+  function handleResetWizard() {
+    clearOnboardingState();
+    setLanguage(null);
+    setTokenPlaintext(null);
+    setSignalCounts(null);
+    setStep("language");
   }
 
   function handleDetected(counts: { traces: number; logs: number; metrics: number }) {
@@ -410,16 +464,16 @@ export function OnboardingWizard() {
             <div
               className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${
                 i < currentIndex
-                  ? "bg-[var(--accent)] text-white"
+                  ? "bg-[var(--brand)] text-white"
                   : i === currentIndex
-                    ? "border-2 border-[var(--accent)] text-[var(--accent)]"
-                    : "border border-[var(--border)] text-[var(--text-muted)]"
+                    ? "border-2 border-[var(--brand)] text-[var(--brand)]"
+                    : "border border-[var(--border)] text-[var(--muted)]"
               }`}
               aria-current={i === currentIndex ? "step" : undefined}
             >
               {i < currentIndex ? "✓" : i + 1}
             </div>
-            <span className={`text-xs ${i === currentIndex ? "font-semibold" : "text-[var(--text-muted)]"}`}>
+            <span className={`text-xs ${i === currentIndex ? "font-semibold" : "text-[var(--muted)]"}`}>
               {STEP_LABELS[s]}
             </span>
             {i < STEP_ORDER.length - 1 && (
@@ -430,19 +484,30 @@ export function OnboardingWizard() {
       </section>
 
       <Panel eyebrow={`Step ${currentIndex + 1} of ${STEP_ORDER.length}`} title={STEP_LABELS[step]}>
-        {step === "language" && <StepLanguage onSelect={handleLanguageSelected} />}
+        {(step === "language" || (step === "apikey" && !language)) && (
+          <StepLanguage onSelect={handleLanguageSelected} />
+        )}
         {step === "apikey" && language && (
           <StepApiKey
             language={language}
             tenantId={tenantId}
+            initialPlaintext={tokenPlaintext}
             onKeyReady={handleKeyReady}
+            onBack={() => goTo("language")}
             onNext={() => goTo("waiting")}
           />
         )}
         {step === "waiting" && (
-          <StepWaiting tenantId={tenantId} plaintext={tokenPlaintext} onDetected={handleDetected} />
+          <StepWaiting
+            tenantId={tenantId}
+            plaintext={tokenPlaintext}
+            onBack={() => goTo(language ? "apikey" : "language")}
+            onDetected={handleDetected}
+          />
         )}
-        {step === "done" && signalCounts && <StepDone counts={signalCounts} onFinish={handleFinish} />}
+        {step === "done" && (
+          <StepDone counts={signalCounts} onFinish={handleFinish} onReset={handleResetWizard} />
+        )}
       </Panel>
     </section>
   );

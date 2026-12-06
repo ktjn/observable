@@ -18,6 +18,7 @@ import { Input } from "../../components/ui/input";
 import { Select, SelectOption } from "../../components/ui/select";
 import { Badge } from "../../components/ui/badge";
 import { EmptyState } from "../../components/ui/empty-state";
+import { ErrorState } from "../../components/ui/error-state";
 import { MetricCard } from "../../components/ui/metric-card";
 import { Panel } from "../../components/ui/panel";
 import { Toolbar } from "../../components/ui/toolbar";
@@ -59,14 +60,27 @@ export function AlertsPage() {
   const [sloCommitmentTier, setSloCommitmentTier] = useState<CommitmentTier>("internal_slo");
   const [sloApprovalStatus, setSloApprovalStatus] = useState<SloApprovalStatus>("draft");
   const [sloFormError, setSloFormError] = useState<string | null>(null);
+  const [silenceError, setSilenceError] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const {
+    data,
+    isLoading,
+    isError: rulesError,
+    error: rulesErr,
+    refetch: refetchRules,
+  } = useQuery({
     queryKey: ["alert-rules", tenantId],
     queryFn: () => runtime.alerts.list(tenantId),
     ...liveViewQueryOptions,
   });
 
-  const { data: sloData, isLoading: isLoadingSlos } = useQuery({
+  const {
+    data: sloData,
+    isLoading: isLoadingSlos,
+    isError: slosError,
+    error: slosErr,
+    refetch: refetchSlos,
+  } = useQuery({
     queryKey: ["slos", tenantId],
     queryFn: () => runtime.slos.list(tenantId),
     ...liveViewQueryOptions,
@@ -80,7 +94,13 @@ export function AlertsPage() {
   const silenceMutation = useMutation({
     mutationFn: ({ ruleId, silenced }: { ruleId: string; silenced: boolean }) =>
       runtime.alerts.silence(tenantId, ruleId, silenced),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["alert-rules", tenantId] }),
+    onSuccess: () => {
+      setSilenceError(null);
+      queryClient.invalidateQueries({ queryKey: ["alert-rules", tenantId] });
+    },
+    onError: (err) => {
+      setSilenceError(err instanceof Error ? err.message : "Failed to update silence state.");
+    },
   });
 
   const createMutation = useMutation<CreateRuleResponse, Error, CreateRuleRequest>({
@@ -115,6 +135,10 @@ export function AlertsPage() {
       setSloEnvironment("");
       setSloTarget("99.9");
       setSloDescription("");
+      setSloSliOutcome("");
+      setSloSliScope("");
+      setSloCommitmentTier("internal_slo");
+      setSloApprovalStatus("draft");
       setSloFormError(null);
     },
     onError: (e: Error) => setSloFormError(e.message),
@@ -122,6 +146,7 @@ export function AlertsPage() {
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const serviceName = formServiceName.trim() || undefined;
     if (formAlertType === "change_detection") {
       const windowSecs = parseInt(formWindowSecs, 10);
       const baselineOffsetSecs = parseInt(formBaselineOffsetSecs, 10);
@@ -152,6 +177,7 @@ export function AlertsPage() {
         auto_trigger_incident: autoTriggerIncident,
         runbook_url: formRunbookUrl || undefined,
         alert_type: "change_detection",
+        service_name: serviceName,
         window_secs: windowSecs,
         baseline_offset_secs: baselineOffsetSecs,
         threshold_percent: thresholdPercent,
@@ -196,6 +222,7 @@ export function AlertsPage() {
       auto_trigger_incident: autoTriggerIncident,
       runbook_url: formRunbookUrl || undefined,
       alert_type: "threshold",
+      service_name: serviceName,
     });
   };
 
@@ -314,7 +341,16 @@ export function AlertsPage() {
           </div>
 
           {isCreating && (
-            <Panel title="Create Threshold Rule" eyebrow="Configuration">
+            <Panel
+              title={
+                formAlertType === "deadman"
+                  ? "Create No-Data Rule"
+                  : formAlertType === "change_detection"
+                    ? "Create Change Detection Rule"
+                    : "Create Threshold Rule"
+              }
+              eyebrow="Configuration"
+            >
               <form
                 onSubmit={handleCreateSubmit}
                 aria-label="Create alert rule"
@@ -590,10 +626,22 @@ export function AlertsPage() {
             </Panel>
           )}
 
+          {silenceError && (
+            <div role="alert" className="text-sm font-semibold text-[var(--bad)]">
+              {silenceError}
+            </div>
+          )}
+
           {isLoading ? (
             <Panel>
               <div className="py-8 text-center text-[var(--muted)]">Loading alert rules…</div>
             </Panel>
+          ) : rulesError ? (
+            <ErrorState
+              title="Failed to load alert rules"
+              description={rulesErr instanceof Error ? rulesErr.message : undefined}
+              onRetry={() => refetchRules()}
+            />
           ) : rules.length === 0 ? (
             <EmptyState
               title="No alert rules"
@@ -808,6 +856,12 @@ export function AlertsPage() {
             <Panel>
               <div className="py-8 text-center text-[var(--muted)]">Loading SLOs…</div>
             </Panel>
+          ) : slosError ? (
+            <ErrorState
+              title="Failed to load SLOs"
+              description={slosErr instanceof Error ? slosErr.message : undefined}
+              onRetry={() => refetchSlos()}
+            />
           ) : slos.length > 0 ? (
             <Panel title="SLO health" eyebrow="Error budget">
               <div className="grid gap-3 lg:grid-cols-2">
@@ -833,7 +887,6 @@ export function AlertsPage() {
 }
 
 function SloHealthCard({ slo }: { slo: SloDefinitionItem }) {
-  const targetPct = slo.target * 100;
   const target = formatPercent(slo.target);
   const approved = isSloApproved(slo);
   const tierLabel = formatCommitmentTier(slo.commitment_tier);
@@ -850,13 +903,10 @@ function SloHealthCard({ slo }: { slo: SloDefinitionItem }) {
     slo.firing || budget.breached
       ? { label: "Burning", tone: "bad" as const }
       : { label: "Within budget", tone: "good" as const };
-  const barColor = slo.firing
-    ? "var(--bad)"
-    : targetPct >= 99.9
-      ? "var(--good)"
-      : targetPct >= 95
-        ? "var(--warn)"
-        : "var(--bad)";
+  const hasAttainment = budget.attainmentPct !== null;
+  const progressPct = hasAttainment ? Math.max(0, Math.min(100, budget.attainmentPct ?? 0)) : 0;
+  const barColor =
+    slo.firing || budget.breached ? "var(--bad)" : hasAttainment ? "var(--good)" : "var(--border-strong)";
 
   return (
     <article className="border border-[var(--border)] bg-[var(--surface)] p-3">
@@ -904,17 +954,24 @@ function SloHealthCard({ slo }: { slo: SloDefinitionItem }) {
           className="h-1.5 flex-1 overflow-hidden rounded-full"
           style={{ backgroundColor: "var(--border)" }}
           role="progressbar"
-          aria-valuenow={targetPct}
+          aria-valuenow={progressPct}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label={`SLO target ${target}`}
+          aria-label={
+            hasAttainment
+              ? `SLO attainment ${PCT_2_FORMAT.format(progressPct)}% (target ${target})`
+              : `SLO target ${target} (unassessed)`
+          }
         >
           <div
             className="h-full rounded-full"
-            style={{ width: `${targetPct}%`, backgroundColor: barColor }}
+            style={{ width: `${progressPct}%`, backgroundColor: barColor }}
           />
         </div>
-        <span className="text-xs tabular-nums font-bold" style={{ color: barColor }}>
+        <span
+          className="text-xs tabular-nums font-bold"
+          style={{ color: hasAttainment || slo.firing ? barColor : "var(--muted)" }}
+        >
           {target}
         </span>
       </div>

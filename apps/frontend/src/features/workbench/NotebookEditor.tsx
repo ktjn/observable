@@ -2,6 +2,7 @@ import Editor from "@monaco-editor/react";
 import { useId } from "react";
 import type { WorkbenchMode } from "./workbenchState";
 import { ShorthandHint } from "../nlq/ShorthandHint";
+import { useTheme } from "../../lib/theme";
 
 interface Props {
   value: string;
@@ -12,6 +13,7 @@ interface Props {
 
 export function NotebookEditor({ value, mode, onChange, disabled = false }: Props) {
   const labelId = useId();
+  const { resolvedTheme } = useTheme();
   const language = mode === "raw" ? "json" : "plaintext";
 
   const editor = (
@@ -19,6 +21,7 @@ export function NotebookEditor({ value, mode, onChange, disabled = false }: Prop
       <Editor
         value={value}
         language={language}
+        theme={resolvedTheme === "dark" ? "vs-dark" : "vs"}
         onChange={(next) => onChange(next ?? "")}
         height="180px"
         options={{

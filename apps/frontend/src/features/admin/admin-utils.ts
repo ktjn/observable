@@ -7,13 +7,6 @@ export function formatInterval(fromMs: number, toMs: number, format: TimeFormat)
   return `${formatTimestamp(fromMs * 1_000_000, format)} to ${formatTimestamp(toMs * 1_000_000, format)}`;
 }
 
-export function countTone(value: number): "good" | "warn" | "bad" | "info" {
-  if (value === 0) return "good";
-  if (value > 1000) return "bad";
-  if (value > 100) return "warn";
-  return "info";
-}
-
 export function roleLabel(role?: string): string {
   switch (role) {
     case "tenant_admin":

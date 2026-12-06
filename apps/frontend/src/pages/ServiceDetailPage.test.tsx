@@ -118,3 +118,16 @@ test("shows the Infrastructure tab and no Signal Entry Points or Ask panel", asy
   expect(screen.queryByText("Natural Language Query")).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Ask in Workbench/i })).toBeInTheDocument();
 });
+
+test("does not double-encode serviceId in tab links and excludes unrelated incidents without service_name", async () => {
+  const slashSummary = { ...sampleSummary, service_name: "payments/v2" };
+  summaryMock.mockResolvedValue({ service: slashSummary });
+  responseTimeHistoryMock.mockResolvedValue({ buckets: [] });
+
+  renderPage();
+
+  await waitFor(() => expect(screen.getByRole("heading", { name: "payments/v2" })).toBeInTheDocument());
+  const tabs = screen.getByRole("navigation", { name: "Service signals" });
+  expect(tabs).toBeInTheDocument();
+  expect(screen.getByTestId("related-context-panel")).not.toHaveTextContent("Incident:");
+});

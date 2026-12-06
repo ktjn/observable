@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "@tanstack/react-router";
 import type { ServiceSummary } from "../api/services";
@@ -242,18 +242,21 @@ function ServiceDetailView({
       runtime.incidents ? runtime.incidents.list(tenantId, "open") : Promise.resolve({ items: [] }),
   });
   const relatedIncidents = (openIncidentsData?.items ?? []).filter((inc) => {
-    const incService = (inc as { service_name?: string }).service_name;
-    return (
-      !incService ||
-      incService.toLowerCase() === service.service_name.toLowerCase() ||
-      inc.title.toLowerCase().includes(service.service_name.toLowerCase())
-    );
+    const incService =
+      (inc as { service_name?: string; impacted_service?: string }).service_name ??
+      (inc as { impacted_service?: string }).impacted_service;
+    if (incService) {
+      return incService.toLowerCase() === service.service_name.toLowerCase();
+    }
+    return inc.title.toLowerCase().includes(service.service_name.toLowerCase());
   });
-  recordRecentEntry({
-    pathAndSearch: `/services/${encodeURIComponent(service.service_name)}`,
-    label: `Service: ${service.service_name}`,
-    kind: "service",
-  });
+  useEffect(() => {
+    recordRecentEntry({
+      pathAndSearch: `/services/${encodeURIComponent(service.service_name)}`,
+      label: `Service: ${service.service_name}`,
+      kind: "service",
+    });
+  }, [service.service_name]);
 
   const latencyTargetSlo = (reliabilityData?.slos ?? []).find(
     (slo) => (slo as { sli_type?: string }).sli_type === "latency",
@@ -287,7 +290,7 @@ function ServiceDetailView({
         </div>
         <div className="flex items-center gap-3">
           <DataFreshness
-            dataUpdatedAt={Math.max(dataUpdatedAt || Date.now(), subscriptionLastUpdatedAt ?? 0)}
+            dataUpdatedAt={Math.max(dataUpdatedAt, subscriptionLastUpdatedAt ?? 0)}
             viewMode={subscriptionStatusValue === "paused" ? "historical" : "live"}
             subscriptionStatus={subscriptionStatusValue}
           />
@@ -358,7 +361,7 @@ function ServiceDetailView({
               <span aria-hidden="true">·</span>
               <Link
                 to="/services/$serviceId/reliability"
-                params={{ serviceId: encodeURIComponent(service.service_name) }}
+                params={{ serviceId: service.service_name }}
                 className="text-[var(--brand)] hover:underline"
               >
                 SLOs ({reliabilityData?.slos?.length ?? 0}) —{" "}
@@ -367,7 +370,7 @@ function ServiceDetailView({
               <span aria-hidden="true">·</span>
               <Link
                 to="/services/$serviceId/deployments"
-                params={{ serviceId: encodeURIComponent(service.service_name) }}
+                params={{ serviceId: service.service_name }}
                 className="text-[var(--brand)] hover:underline"
               >
                 Recent changes
@@ -448,7 +451,6 @@ function signalTabFromPath(pathname: string): ServiceSignalTab {
 }
 
 function ServiceSignalTabs({ serviceName, activeTab }: { serviceName: string; activeTab: ServiceSignalTab }) {
-  const encodedService = encodeURIComponent(serviceName);
   const tabLinks = [
     { tab: "reliability" as const, label: "Reliability", to: "/services/$serviceId/reliability" },
     { tab: "logs" as const, label: "Logs", to: "/services/$serviceId/logs" },
@@ -466,7 +468,7 @@ function ServiceSignalTabs({ serviceName, activeTab }: { serviceName: string; ac
           <Link
             key={link.tab}
             to={link.to}
-            params={{ serviceId: encodedService }}
+            params={{ serviceId: serviceName }}
             className={activeTab === link.tab ? "modern-signal-tab active" : "modern-signal-tab"}
             aria-current={activeTab === link.tab ? "page" : undefined}
           >
@@ -482,7 +484,7 @@ function ServiceSignalTabs({ serviceName, activeTab }: { serviceName: string; ac
       {activeTab === "infrastructure" && <ServiceInfraPanel serviceName={serviceName} />}
       {activeTab === "deployments" && <ServiceDeploymentsTab serviceName={serviceName} />}
       {activeTab === "reliability" && <ServiceReliabilityTab serviceName={serviceName} />}
-      {activeTab === "alerts" && <ServiceAlertsTab />}
+      {activeTab === "alerts" && <ServiceAlertsTab serviceName={serviceName} />}
     </Panel>
   );
 }

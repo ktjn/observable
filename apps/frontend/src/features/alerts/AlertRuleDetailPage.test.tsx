@@ -22,6 +22,38 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   return {
     ...actual,
     useParams: () => ({ ruleId: "rule-1" }),
+    Link: ({
+      children,
+      to,
+      params,
+      search,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      search?: Record<string, unknown>;
+      children?: import("react").ReactNode;
+    }) => {
+      let href = to ?? "#";
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          href = href.replace(`$${k}`, encodeURIComponent(v));
+        }
+      }
+      if (search && Object.keys(search).length > 0) {
+        const qs = new URLSearchParams(
+          Object.entries(search)
+            .filter(([, v]) => v !== undefined)
+            .map(([k, v]) => [k, String(v)]),
+        ).toString();
+        if (qs) href = `${href}?${qs}`;
+      }
+      return (
+        <a href={href} {...props}>
+          {children}
+        </a>
+      );
+    },
   };
 });
 
@@ -147,4 +179,32 @@ test("renders dash when runbook URL is null", async () => {
   renderPage();
   await waitFor(() => screen.getByRole("heading", { level: 1, name: "High CPU Alert" }));
   expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
+});
+
+test("uses firings[0].occurred_at for scoped target window and formats deadman condition", async () => {
+  mockRule({
+    ...sampleRule,
+    alert_type: "deadman",
+    condition: { service_name: "checkout", window_secs: 300 },
+  });
+  renderPage();
+  await waitFor(() => screen.getByText(/No data for 300s from checkout/));
+  const scopedLink = screen.getByTestId("alert-scoped-target-link");
+  const expectedToMs = Date.parse("2026-05-18T10:00:05Z");
+  expect(scopedLink.getAttribute("href")).toContain(`to=${expectedToMs}`);
+});
+
+test("renders ErrorState with Retry when rule fetch fails", async () => {
+  vi.mocked(useRuntime).mockReturnValue({
+    alerts: {
+      get: vi.fn(async () => {
+        throw new Error("rule fetch failed");
+      }),
+      setRunbook: vi.fn(),
+      silence: vi.fn(),
+    },
+  } as unknown as RuntimeApi);
+  renderPage();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load alert rule/i);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });

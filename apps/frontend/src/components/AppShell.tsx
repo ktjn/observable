@@ -198,6 +198,14 @@ export function AppShell() {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  if (isAuthRoute) {
+    return (
+      <main className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+        <Outlet />
+      </main>
+    );
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Application sidebar">
