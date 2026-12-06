@@ -25,6 +25,7 @@ import { useTenantContext } from "../../hooks/useTenantContext";
 import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../../runtime/viewSubscriptionProtocol";
 import { QueryInput } from "../nlq/QueryInput";
 import { deriveViewFiltersFromIr, type NlqIrLike } from "../nlq/queryFilters";
+import { downloadCsv } from "../../utils/csv";
 import { SavedViewsControl } from "../signals/components/SavedViewsControl";
 import { createStarterWorkbenchState, encodeWorkbenchState } from "../workbench/workbenchState";
 import {
@@ -65,7 +66,7 @@ export function ServiceMetricsWorkspace({
   lockedService?: boolean;
   showHeader?: boolean;
 }) {
-  const { fromMs, toMs, preset, setCustomRange, clearCustomRange } = useGlobalDateRange();
+  const { fromMs, toMs, preset, setPreset, setCustomRange, clearCustomRange } = useGlobalDateRange();
   const { tenantId, environment: globalEnvironment } = useTenantContext();
   const runtime = useRuntime();
   const [serviceName, setServiceName] = useState(initialService);
@@ -242,9 +243,10 @@ export function ServiceMetricsWorkspace({
   const pointQueries = useQueries({
     queries: activeMetrics.map((metric) => {
       const id = metricIdentity(metric);
+      const windowKey = preset !== null ? `preset:${preset}` : `${fromMs}:${toMs}`;
       return {
-        queryKey: ["metric-group-points", tenantId, id] as const,
-        queryFn: () => runtime.metrics.points(tenantId, metric),
+        queryKey: ["metric-group-points", tenantId, id, windowKey] as const,
+        queryFn: () => runtime.metrics.points(tenantId, metric, { fromMs, toMs }),
         refetchInterval: preset !== null ? LIVE_VIEW_REFRESH_INTERVAL_MS : false,
         refetchIntervalInBackground: false,
       };
@@ -404,7 +406,11 @@ export function ServiceMetricsWorkspace({
       setAggregation(config.aggregation);
     }
     if (config.time_range.mode === "preset") {
-      clearCustomRange();
+      if (config.time_range.preset) {
+        setPreset(config.time_range.preset as Parameters<typeof setPreset>[0]);
+      } else {
+        clearCustomRange();
+      }
     } else {
       setCustomRange(config.time_range.from_ms, config.time_range.to_ms);
     }
@@ -805,6 +811,28 @@ function MetricChartSection({
             Changes
           </Button>
           <Button
+            variant="secondary"
+            className="min-h-7 px-2 text-xs"
+            onClick={() => {
+              const rows: string[][] = [];
+              for (const entry of entries) {
+                for (const pt of entry.transformed.seriesPoints) {
+                  rows.push([
+                    entry.metric.metric_name,
+                    entry.metric.service_name,
+                    new Date(pt.timestampMs).toISOString(),
+                    String(pt.value ?? ""),
+                    entry.transformed.effectiveUnit ?? "",
+                  ]);
+                }
+              }
+              downloadCsv("metrics.csv", ["metric", "service", "timestamp", "value", "unit"], rows);
+            }}
+            disabled={!anyPointsInWindow}
+          >
+            Export CSV
+          </Button>
+          <Button
             variant={inspectorOpen ? "primary" : "secondary"}
             className="min-h-7 px-2 text-xs"
             aria-expanded={inspectorOpen}
@@ -814,6 +842,19 @@ function MetricChartSection({
           </Button>
         </div>
       </div>
+
+      {!primaryError && pinnedEntries.some((e) => e.isError) && (
+        <div
+          role="alert"
+          className="rounded border border-[var(--bad)] bg-[var(--bad-bg,transparent)] px-3 py-1.5 text-xs text-[var(--bad)]"
+        >
+          Failed to load comparison metric(s):{" "}
+          {pinnedEntries
+            .filter((e) => e.isError)
+            .map((e) => e.metric.metric_name)
+            .join(", ")}
+        </div>
+      )}
 
       {primaryLoading ? (
         <LoadingState variant="skeleton" className="h-[244px]" />
@@ -853,7 +894,7 @@ function MetricChartSection({
             changeEvents={changeEvents}
             rangeStartMs={fromMs}
             rangeEndMs={toMs}
-            height={148}
+            height={220}
             onRangeSelect={onRangeSelect}
             isZoomed={isZoomed}
             onResetZoom={onResetZoom}

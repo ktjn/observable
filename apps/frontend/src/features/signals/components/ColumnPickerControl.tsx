@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { GripVertical, ChevronUp, ChevronDown } from "lucide-react";
 import { Button } from "../../../components/ui/button";
 
@@ -22,7 +22,26 @@ export function ColumnPickerControl<T extends string>({
 }: ColumnPickerControlProps<T>) {
   const [isOpen, setIsOpen] = useState(false);
   const [dragKey, setDragKey] = useState<T | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const listId = useId();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setIsOpen(false);
+    }
+    function handleMouseDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleMouseDown);
+    };
+  }, [isOpen]);
 
   function handleDrop(targetKey: T) {
     if (dragKey === null || dragKey === targetKey) {
@@ -49,7 +68,7 @@ export function ColumnPickerControl<T extends string>({
   }
 
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <Button
         variant="secondary"
         aria-expanded={isOpen}

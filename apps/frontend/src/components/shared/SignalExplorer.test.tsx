@@ -151,3 +151,34 @@ test("query input calls onQuerySubmit with the raw text", async () => {
 
   await waitFor(() => expect(onQuerySubmit).toHaveBeenCalledWith("checkout"));
 });
+
+test("renders collapsible left sidebar slot and keeps QueryInput visible when lockedService is true", () => {
+  const baseIr = {
+    operation: "table",
+    signals: ["logs"],
+    filters: [],
+    time_range: { from: "now-1h", to: "now" },
+  };
+  render(
+    <SignalExplorer
+      {...makeProps({
+        lockedService: true,
+        service: "checkout",
+        baseIr,
+        onQuerySubmit: vi.fn(),
+        sidebar: <div data-testid="facet-slot">Facet body</div>,
+        sidebarLabel: "Facets",
+      })}
+    />,
+    { wrapper },
+  );
+
+  expect(screen.getByRole("textbox")).toBeInTheDocument();
+  expect(screen.getByTestId("facet-slot")).toBeInTheDocument();
+
+  const toggleBtn = screen.getByRole("button", { name: /Facets/i });
+  expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(toggleBtn);
+  expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByTestId("facet-slot")).not.toBeInTheDocument();
+});

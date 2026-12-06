@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { LogRecord } from "../api/logs";
 import { LogContextView } from "./LogContextView";
+import { Badge } from "./ui/badge";
 import { LogList } from "./shared/LogList";
 import { useTimeDisplay } from "../lib/timeDisplay";
 import { useTenantContext } from "../hooks/useTenantContext";
@@ -32,6 +33,7 @@ export function LogCorrelatedList({ traceId, spanId }: Props) {
         emptyMessage="No correlated logs found."
         onRowClick={(log) => setFocusedLogId(log.log_id)}
         showTraceLink
+        renderBadge={(log) => <Badge tone={log.span_id ? "info" : "neutral"}>{correlationLabel(log)}</Badge>}
         timeFormat={format}
       />
       {focusedLogId && <LogContextView logId={focusedLogId} onClose={() => setFocusedLogId(undefined)} />}

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import { TimeDisplayProvider } from "../lib/timeDisplay";
@@ -237,4 +237,38 @@ test("renders the empty prompt when trace IDs are missing", () => {
 
   expect(screen.getByText("Enter two trace IDs")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Compare" })).toBeDisabled();
+});
+
+test("computes envelope duration, avoids keystroke fetches, renders ErrorState on failure, and shows operation diff", async () => {
+  const envelopeTrace: TraceResponse = {
+    ...leftTrace,
+    spans: [
+      leftTrace.spans[0],
+      {
+        ...leftTrace.spans[1],
+        end_time_unix_nano: 11_000_000,
+        duration_ns: 9_000_000,
+      },
+    ],
+  };
+  expect(summarizeTrace(envelopeTrace).durationMs).toBeCloseTo(10, 2);
+
+  const getSpy = vi.fn(async (_tenantId: string, traceId: string) =>
+    traceId === "trace-left" ? leftTrace : rightTrace,
+  );
+  vi.mocked(useRuntime).mockReturnValue({
+    traces: { get: getSpy },
+  } as unknown as RuntimeApi);
+
+  render(<TraceCompare initialLeftTraceId="trace-left" initialRightTraceId="trace-right" />, { wrapper });
+  await screen.findByText("Operation duration diff");
+
+  const callsBeforeType = getSpy.mock.calls.length;
+  fireEvent.change(screen.getByLabelText("Right trace id"), { target: { value: "trace-typed" } });
+  expect(getSpy.mock.calls.length).toBe(callsBeforeType);
+
+  getSpy.mockRejectedValueOnce(new Error("trace load failed"));
+  fireEvent.change(screen.getByLabelText("Left trace id"), { target: { value: "trace-bad" } });
+  fireEvent.submit(screen.getByRole("button", { name: "Compare" }).closest("form") as HTMLFormElement);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Trace comparison unavailable/i);
 });

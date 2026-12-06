@@ -100,3 +100,28 @@ test("dropping a row onto itself does not call onReorder", () => {
 
   expect(onReorder).not.toHaveBeenCalled();
 });
+
+test("closes column picker on Escape key and outside click", () => {
+  render(
+    <div>
+      <button type="button">Outside</button>
+      <ColumnPickerControl
+        columns={LOG_COLUMNS}
+        visibleColumns={["level", "service"]}
+        onToggle={vi.fn()}
+        onReorder={vi.fn()}
+      />
+    </div>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: /columns/i }));
+  expect(screen.getByLabelText("Level")).toBeInTheDocument();
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByLabelText("Level")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /columns/i }));
+  expect(screen.getByLabelText("Level")).toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole("button", { name: "Outside" }));
+  expect(screen.queryByLabelText("Level")).not.toBeInTheDocument();
+});

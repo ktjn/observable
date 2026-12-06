@@ -155,7 +155,11 @@ export interface RuntimeApi {
   };
   metrics: {
     list(tenantId: string, params: { service?: string }): Promise<MetricCatalogResponse>;
-    points(tenantId: string, metric: MetricCatalogEntry): Promise<MetricPointsResponse>;
+    points(
+      tenantId: string,
+      metric: MetricCatalogEntry,
+      range?: { fromMs?: number; toMs?: number },
+    ): Promise<MetricPointsResponse>;
   };
   changeEvents: {
     list(tenantId: string, params: ListChangeEventsParams): Promise<ListChangeEventsResponse>;

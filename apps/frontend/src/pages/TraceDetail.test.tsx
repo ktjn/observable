@@ -19,6 +19,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   return {
     ...actual,
     useParams: () => ({ traceId: "abc" }),
+    useSearch: () => ({}),
     Link: ({
       children,
       to,
@@ -345,4 +346,51 @@ test("TraceDetailPage renders ErrorState with Retry when fetch fails", async () 
   render(<TraceDetailPage />, { wrapper });
   expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load trace/i);
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+});
+
+test("supports span search, collapse/expand, flamegraph, critical path, OTel v1.21+ semconv, parent link, and initialSpanId", () => {
+  const root: Span = {
+    ...baseSpan,
+    span_id: "root-1",
+    operation_name: "GET /api",
+    start_time_unix_nano: 0,
+    end_time_unix_nano: 10_000_000,
+    duration_ns: 10_000_000,
+  };
+  const child: Span = {
+    ...baseSpan,
+    span_id: "child-1",
+    parent_span_id: "root-1",
+    service_name: "db",
+    operation_name: "SELECT orders",
+    start_time_unix_nano: 2_000_000,
+    end_time_unix_nano: 9_000_000,
+    duration_ns: 7_000_000,
+    attributes: {
+      "db.system.name": "postgresql",
+      "db.query.text": "SELECT * FROM orders",
+    },
+  };
+
+  render(<TraceDetail traceId="abc" spans={[root, child]} initialSpanId="child-1" />, { wrapper });
+
+  const panel = screen.getByRole("complementary", { name: "Selected span context" });
+  expect(panel).toHaveTextContent("postgresql");
+  expect(panel).toHaveTextContent("SELECT * FROM orders");
+  expect(screen.getByRole("button", { name: /Select parent span root-1/i })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Critical path" }));
+  expect(screen.getByRole("button", { name: "Critical path" })).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.click(screen.getByRole("button", { name: "Flamegraph" }));
+  expect(screen.getByTestId("trace-flamegraph")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Waterfall view" }));
+  fireEvent.click(screen.getByRole("button", { name: /Collapse children of root-1/i }));
+  expect(screen.queryByRole("button", { name: /db: SELECT orders/ })).not.toBeInTheDocument();
+  expect(screen.getByText("+1")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
+  fireEvent.change(screen.getByLabelText("Search spans"), { target: { value: "SELECT" } });
+  expect(screen.getByTestId("span-search-count")).toHaveTextContent("1 / 2");
 });

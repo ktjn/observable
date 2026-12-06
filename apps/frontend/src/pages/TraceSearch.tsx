@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useGlobalServiceFilter } from "../hooks/useGlobalServiceFilter";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -27,8 +27,9 @@ import { DataFreshness } from "../components/ui/data-freshness";
 import { useReadonlyViewSubscription } from "../hooks/useReadonlyViewSubscription";
 import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import { formatBucketLabel } from "../utils/formatBucketLabel";
-import { infraLinks } from "../utils/infraLinks";
-import { DEFAULT_TRACE_COLUMNS, traceContextEntries } from "../utils/traceContext";
+import { infraLinks, parseInfraLinkParams } from "../utils/infraLinks";
+import { downloadCsv } from "../utils/csv";
+import { DEFAULT_TRACE_COLUMNS, getTraceFieldValue, traceContextEntries } from "../utils/traceContext";
 import { useColumnPreferences } from "../hooks/useColumnPreferences";
 import { SignalExplorer, type SaveStatus } from "../components/shared/SignalExplorer";
 import { TraceResultsTable } from "../features/signals/components/TraceResultsTable";
@@ -46,6 +47,13 @@ const TRACE_BASE_IR: NlqIrLike = {
 const ROW_LIMIT = 500;
 
 type StatusFilter = "all" | "ok" | "error";
+type TraceSortKey = "time_desc" | "duration_desc" | "duration_asc" | "service_asc";
+
+function computePercentileMs(sortedMs: number[], p: number): number {
+  if (sortedMs.length === 0) return 0;
+  const idx = Math.min(sortedMs.length - 1, Math.max(0, Math.ceil(sortedMs.length * p) - 1));
+  return sortedMs[idx];
+}
 
 const STATUS_PILLS: { key: StatusFilter; label: string; test: (status: string) => boolean }[] = [
   { key: "all", label: "All", test: () => true },
@@ -142,7 +150,7 @@ export function TraceExplorer({
 }: TraceExplorerProps) {
   const { format } = useTimeDisplay();
   const { fromMs, toMs, preset, setPreset, setCustomRange, clearCustomRange } = useGlobalDateRange();
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
 
   const initialQuery = serviceName
@@ -155,6 +163,12 @@ export function TraceExplorer({
   const [userQuery, setUserQuery] = useState<string | null>(initialQuery);
   const [service, setService] = useState(initialService);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sortBy, setSortBy] = useState<TraceSortKey>("time_desc");
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setService(initialService);
+  }, [initialService]);
   const {
     columnOrder,
     visibleColumns,
@@ -177,10 +191,24 @@ export function TraceExplorer({
     typeof window !== "undefined" ? findRestrictedFilterParam(window.location.search) : null;
 
   const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({
-    queryKey: ["traces", "nlq", tenantId, userQuery, fromMs, toMs],
+    queryKey: [
+      "traces",
+      "nlq",
+      tenantId,
+      environment ?? "all",
+      service,
+      statusFilter,
+      userQuery,
+      fromMs,
+      toMs,
+    ],
     queryFn: async () => {
+      const filters: NlqIrLike["filters"] = [];
+      if (service) filters.push({ field: "service_name", op: "=", value: service });
+      if (environment) filters.push({ field: "environment", op: "=", value: environment });
+      if (statusFilter === "error") filters.push({ field: "status_code", op: "=", value: "ERROR" });
       const response = await runtime.nlq.execute(tenantId, {
-        base_ir: { ...TRACE_BASE_IR, time_range: { from, to } },
+        base_ir: { ...TRACE_BASE_IR, filters, time_range: { from, to } },
         question: userQuery ?? undefined,
         mode: "execute",
       });
@@ -278,6 +306,11 @@ export function TraceExplorer({
     if (service) {
       list = list.filter((t) => t.spans.some((s) => s.service_name === service));
     }
+    if (environment) {
+      list = list.filter((t) =>
+        t.spans.some((s) => !s.environment || s.environment.toLowerCase() === environment.toLowerCase()),
+      );
+    }
     if (channelFilter) {
       list = list.filter((t) =>
         t.spans.some(
@@ -286,15 +319,69 @@ export function TraceExplorer({
         ),
       );
     }
-    if (statusFilter === "all") return list;
-    const pill = STATUS_PILLS.find((p) => p.key === statusFilter);
-    return pill
-      ? list.filter((t) => {
+    if (statusFilter !== "all") {
+      const pill = STATUS_PILLS.find((p) => p.key === statusFilter);
+      if (pill) {
+        list = list.filter((t) => {
           const root = t.spans[0];
           return root ? pill.test(root.status_code) : false;
-        })
-      : list;
-  }, [traces, statusFilter, service, channelFilter]);
+        });
+      }
+    }
+    const copy = [...list];
+    copy.sort((a, b) => {
+      const ra = a.spans[0];
+      const rb = b.spans[0];
+      if (!ra || !rb) return 0;
+      switch (sortBy) {
+        case "duration_desc":
+          return rb.duration_ns - ra.duration_ns;
+        case "duration_asc":
+          return ra.duration_ns - rb.duration_ns;
+        case "service_asc":
+          return ra.service_name.localeCompare(rb.service_name);
+        default:
+          return Number(rb.start_time_unix_nano) - Number(ra.start_time_unix_nano);
+      }
+    });
+    return copy;
+  }, [traces, statusFilter, service, environment, channelFilter, sortBy]);
+
+  const filteredCounts = useMemo(() => {
+    let ok = 0;
+    let err = 0;
+    const durationsMs: number[] = [];
+    for (const t of displayedTraces) {
+      const root = t.spans[0];
+      if (!root) continue;
+      if (root.status_code === "ERROR") err++;
+      else ok++;
+      durationsMs.push(root.duration_ns / 1_000_000);
+    }
+    durationsMs.sort((a, b) => a - b);
+    return {
+      all: displayedTraces.length,
+      ok,
+      error: err,
+      p50: computePercentileMs(durationsMs, 0.5),
+      p95: computePercentileMs(durationsMs, 0.95),
+      p99: computePercentileMs(durationsMs, 0.99),
+    };
+  }, [displayedTraces]);
+
+  function handleToggleCompare(traceId: string) {
+    setCompareIds((prev) => {
+      if (prev.includes(traceId)) return prev.filter((id) => id !== traceId);
+      if (prev.length >= 2) return [prev[1], traceId];
+      return [...prev, traceId];
+    });
+  }
+
+  function handleExportCsv() {
+    const cols = [...visibleColumns];
+    const rows = displayedTraces.map((trace) => cols.map((col) => getTraceFieldValue(trace, col, format)));
+    downloadCsv("traces.csv", cols, rows);
+  }
 
   const authorizedFacets = useMemo(() => {
     const serviceCounts = new Map<string, number>();
@@ -429,6 +516,19 @@ export function TraceExplorer({
           <p className="text-xs text-[var(--muted)]">Histogram unavailable</p>
         )
       }
+      sidebar={
+        showFacets ? (
+          <FacetSidebar
+            facets={authorizedFacets}
+            onFacetClick={(field, value) => {
+              if (field === "service") setService(value);
+              else if (field === "status") setStatusFilter(value === "ERROR" ? "error" : "ok");
+              else if (field === "channel") setChannelFilter(value);
+            }}
+            ariaLabel="Trace facets"
+          />
+        ) : undefined
+      }
       renderTable={(selectedId, onSelect) => (
         <div className="flex flex-col flex-1 min-h-0 gap-2 overflow-y-auto">
           {restrictedDim && (
@@ -465,18 +565,12 @@ export function TraceExplorer({
                 </>
               )}
             </span>
+            <span data-testid="trace-latency-percentiles">
+              P50 <strong className="text-[var(--text)]">{filteredCounts.p50.toFixed(1)}ms</strong> · P95{" "}
+              <strong className="text-[var(--text)]">{filteredCounts.p95.toFixed(1)}ms</strong> · P99{" "}
+              <strong className="text-[var(--text)]">{filteredCounts.p99.toFixed(1)}ms</strong>
+            </span>
           </div>
-          {showFacets && (
-            <FacetSidebar
-              facets={authorizedFacets}
-              onFacetClick={(field, value) => {
-                if (field === "service") setService(value);
-                else if (field === "status") setStatusFilter(value === "ERROR" ? "error" : "ok");
-                else if (field === "channel") setChannelFilter(value);
-              }}
-              ariaLabel="Trace facets"
-            />
-          )}
 
           <section
             className="grid gap-3"
@@ -488,27 +582,29 @@ export function TraceExplorer({
               value={
                 isCapped
                   ? histogramTotal !== null
-                    ? `${statusCounts.all} of ~${histogramTotal}`
-                    : `${statusCounts.all}+`
-                  : String(statusCounts.all)
+                    ? `${filteredCounts.all} of ~${histogramTotal}`
+                    : `${filteredCounts.all}+`
+                  : String(filteredCounts.all)
               }
               tone="info"
             />
-            <MetricCard label="OK" value={String(statusCounts.ok)} tone="good" />
+            <MetricCard label="OK" value={String(filteredCounts.ok)} tone="good" />
             <MetricCard
               label="Errors"
-              value={String(statusCounts.error)}
-              tone={statusCounts.error > 0 ? "bad" : "good"}
+              value={String(filteredCounts.error)}
+              tone={filteredCounts.error > 0 ? "bad" : "good"}
             />
             <MetricCard
               label="Error Rate"
               value={
-                statusCounts.all > 0 ? `${((statusCounts.error / statusCounts.all) * 100).toFixed(1)}%` : "—"
+                filteredCounts.all > 0
+                  ? `${((filteredCounts.error / filteredCounts.all) * 100).toFixed(1)}%`
+                  : "—"
               }
               tone={
-                statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.05
+                filteredCounts.all > 0 && filteredCounts.error / filteredCounts.all >= 0.05
                   ? "bad"
-                  : statusCounts.all > 0 && statusCounts.error / statusCounts.all >= 0.01
+                  : filteredCounts.all > 0 && filteredCounts.error / filteredCounts.all >= 0.01
                     ? "warn"
                     : "good"
               }
@@ -522,17 +618,44 @@ export function TraceExplorer({
           )}
 
           {/* Status pills */}
-          <PillFilter
-            pills={STATUS_PILLS.map((pill) => ({
-              key: pill.key,
-              label: pill.label,
-              count: statusCounts[pill.key],
-              activeColor: STATUS_PILL_ACTIVE_COLOR[pill.key],
-            }))}
-            activeKey={statusFilter}
-            onSelect={(key) => setStatusFilter(key as StatusFilter)}
-            ariaLabel="Filter by status"
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PillFilter
+              pills={STATUS_PILLS.map((pill) => ({
+                key: pill.key,
+                label: pill.label,
+                count: statusCounts[pill.key],
+                activeColor: STATUS_PILL_ACTIVE_COLOR[pill.key],
+              }))}
+              activeKey={statusFilter}
+              onSelect={(key) => setStatusFilter(key as StatusFilter)}
+              ariaLabel="Filter by status"
+            />
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {compareIds.length === 2 && (
+                <Link
+                  to="/traces/compare"
+                  search={{ left: compareIds[0], right: compareIds[1] }}
+                  className="rounded border border-[var(--brand)] px-2.5 py-1 font-semibold text-[var(--brand)] no-underline hover:bg-[var(--surface-subtle)]"
+                >
+                  Compare selected (2)
+                </Link>
+              )}
+              <select
+                aria-label="Sort traces"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as TraceSortKey)}
+                className="context-pill themed-select"
+              >
+                <option value="time_desc">Newest first</option>
+                <option value="duration_desc">Duration (slowest)</option>
+                <option value="duration_asc">Duration (fastest)</option>
+                <option value="service_asc">Service (A–Z)</option>
+              </select>
+              <Button variant="secondary" onClick={handleExportCsv} disabled={displayedTraces.length === 0}>
+                Export CSV
+              </Button>
+            </div>
+          </div>
 
           <TablePanel className="flex-1 min-h-[200px] flex flex-col">
             {isLoading ? (
@@ -571,6 +694,8 @@ export function TraceExplorer({
                   visibleColumns={visibleColumns}
                   timeFormat={format}
                   ariaLabel={tableAriaLabel}
+                  compareIds={compareIds}
+                  onToggleCompare={handleToggleCompare}
                 />
                 {isCapped && (
                   <p className="px-3 py-2 text-xs text-[var(--muted)] border-t border-[var(--border)]">
@@ -664,15 +789,19 @@ export function TraceContextSidebar({
 
       {badges.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-1.5">
-          {badges.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="text-[11px] px-1.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline whitespace-nowrap hover:border-[var(--brand)] hover:text-[var(--brand)]"
-            >
-              {link.label}
-            </a>
-          ))}
+          {badges.map((link) => {
+            const { entityType, entityId } = parseInfraLinkParams(link.href);
+            return (
+              <Link
+                key={link.href}
+                to="/infrastructure/$entityType/$entityId"
+                params={{ entityType, entityId }}
+                className="text-[11px] px-1.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline whitespace-nowrap hover:border-[var(--brand)] hover:text-[var(--brand)]"
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </div>
       )}
     </aside>

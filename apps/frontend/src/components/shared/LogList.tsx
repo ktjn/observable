@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { LogRecord } from "../../api/logs";
 import { formatTimestamp } from "../../utils/formatTimestamp";
@@ -13,6 +14,7 @@ export interface LogListProps {
   pivotId?: string;
   onRowClick?: (log: LogRecord) => void;
   showTraceLink?: boolean;
+  renderBadge?: (log: LogRecord) => ReactNode;
   timeFormat: TimeFormat;
 }
 
@@ -23,6 +25,7 @@ export function LogList({
   pivotId,
   onRowClick,
   showTraceLink = false,
+  renderBadge,
   timeFormat,
 }: LogListProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -95,14 +98,18 @@ export function LogList({
                 <span className="min-w-0 break-all">{formatLogMessage(log.body)}</span>
                 <CopyButton value={formatLogMessage(log.body)} label="Copy message" />
               </span>
+              {renderBadge?.(log)}
               {showTraceLink && log.trace_id && (
-                <a
-                  href={`/traces/${log.trace_id}`}
+                <Link
+                  to="/traces/$traceId"
+                  params={{ traceId: log.trace_id }}
+                  search={log.span_id ? { spanId: log.span_id } : undefined}
+                  onClick={(e) => e.stopPropagation()}
                   className="shrink-0 text-[var(--brand)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   aria-label={log.span_id ? `View span ${log.span_id}` : `View trace ${log.trace_id}`}
                 >
                   trace
-                </a>
+                </Link>
               )}
               {isPivot && <span className="text-[var(--warn)] text-[10px] shrink-0">[PIVOT]</span>}
             </div>

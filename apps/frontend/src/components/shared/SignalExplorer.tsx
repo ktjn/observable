@@ -29,6 +29,8 @@ export interface SignalExplorerProps {
   headerExtra?: ReactNode;
   explorerControls?: ReactNode;
   histogram: ReactNode;
+  sidebar?: ReactNode;
+  sidebarLabel?: string;
   renderTable: (selectedId: string | null, onSelect: (id: string | null) => void) => ReactNode;
   renderPanel: (selectedId: string, onClose: () => void) => ReactNode;
   selectedId?: string | null;
@@ -50,12 +52,15 @@ export function SignalExplorer({
   headerExtra,
   explorerControls,
   histogram,
+  sidebar,
+  sidebarLabel = "Facets",
   renderTable,
   renderPanel,
   selectedId: controlledId,
   onSelect: onControlledSelect,
 }: SignalExplorerProps) {
   const [internalId, setInternalId] = useState<string | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const selectedId = controlledId !== undefined ? controlledId : internalId;
 
   function handleSelect(id: string | null) {
@@ -77,7 +82,9 @@ export function SignalExplorer({
   }
 
   function handleClear() {
-    handleServiceChange("");
+    if (!lockedService) {
+      handleServiceChange("");
+    }
     onQuerySubmit?.("");
   }
 
@@ -96,12 +103,22 @@ export function SignalExplorer({
       )}
 
       <div className="toolbar-row">
-        {!lockedService && baseIr && onQuerySubmit && (
+        {baseIr && onQuerySubmit && (
           <QueryInput
             baseIr={baseIr}
+            serviceName={lockedService ? service : undefined}
             placeholder={`Filter ${title.toLowerCase()}, e.g. "checkout errors in prod"`}
             onSubmit={onQuerySubmit}
           />
+        )}
+        {sidebar && (
+          <Button
+            variant="secondary"
+            aria-pressed={sidebarOpen}
+            onClick={() => setSidebarOpen((open) => !open)}
+          >
+            {sidebarOpen ? `Hide ${sidebarLabel}` : `Show ${sidebarLabel}`}
+          </Button>
         )}
         {hasActiveFilter && !lockedService && (
           <Button variant="secondary" onClick={handleClear}>
@@ -129,6 +146,9 @@ export function SignalExplorer({
       {histogram}
 
       <div className="flex flex-1 min-h-0 gap-3 overflow-hidden max-[900px]:flex-col">
+        {sidebar && sidebarOpen && (
+          <div className="w-[220px] shrink-0 overflow-y-auto max-[900px]:w-full">{sidebar}</div>
+        )}
         <div className="flex flex-1 min-h-0 min-w-0">{renderTable(selectedId, handleSelect)}</div>
         {selectedId !== null && (
           <div className="w-1/4 shrink-0 min-h-0 max-[900px]:w-full">

@@ -93,7 +93,7 @@ function LogResultsRow({
         columns.map((key) => {
           const value = getLogFieldValue(log, key, timeFormat);
           return (
-            <td key={key} className="whitespace-normal break-all">
+            <td key={key} className="whitespace-normal break-words">
               {key === "severity_number" ? (
                 <span
                   className={`text-[9px] font-bold uppercase tracking-wide ${severityTextClass(Number(value))}`}
@@ -102,7 +102,7 @@ function LogResultsRow({
                 </span>
               ) : key === "message" ? (
                 <span className="inline-flex min-w-0 max-w-full items-start gap-1">
-                  <span className="min-w-0 break-all">{value}</span>
+                  <span className="min-w-0 break-words">{value}</span>
                   <CopyButton value={value} label="Copy message" />
                 </span>
               ) : (

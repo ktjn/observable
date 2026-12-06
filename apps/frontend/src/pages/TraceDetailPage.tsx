@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { TraceDetail } from "./TraceDetail";
 import { EmptyState } from "../components/ui/empty-state";
@@ -9,6 +9,7 @@ import { useRuntime } from "../hooks/useRuntime";
 
 export default function TraceDetailPage() {
   const { traceId } = useParams({ from: "/traces/$traceId" });
+  const { spanId } = useSearch({ from: "/traces/$traceId" });
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -26,5 +27,7 @@ export default function TraceDetailPage() {
     );
   }
   if (!data) return <EmptyState title="Trace not found." />;
-  return <TraceDetail traceId={data.trace_id} spans={data.spans} events={data.events} />;
+  return (
+    <TraceDetail traceId={data.trace_id} spans={data.spans} events={data.events} initialSpanId={spanId} />
+  );
 }

@@ -79,14 +79,26 @@ vi.mock("../api/dashboards", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, params, children }: { to: string; params?: Record<string, string>; children: ReactNode }) => {
+  Link: ({
+    to,
+    params,
+    search,
+    children,
+  }: {
+    to: string;
+    params?: Record<string, string>;
+    search?: Record<string, string | undefined>;
+    children: ReactNode;
+  }) => {
     let href = to;
     if (params) {
       for (const [k, v] of Object.entries(params)) {
         href = href.replace(`$${k}`, v);
       }
     }
-    return <a href={href}>{children}</a>;
+    const entries = Object.entries(search ?? {}).filter(([, v]) => v !== undefined) as [string, string][];
+    const qs = entries.length > 0 ? `?${new URLSearchParams(entries).toString()}` : "";
+    return <a href={`${href}${qs}`}>{children}</a>;
   },
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
@@ -376,4 +388,42 @@ test("renders saved views control in trace explorer", async () => {
   renderTraceSearch();
 
   expect(await screen.findByRole("button", { name: /saved views/i })).toBeInTheDocument();
+});
+
+test("renders left facet sidebar, P50/P95/P99 latency summary, sort control, Export CSV, and multi-select compare link", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  vi.mocked(submitNlqQuery).mockResolvedValueOnce(
+    nlqFrameWith([
+      {
+        ...nlqTraceRows[0],
+        trace_id: "trace-fast",
+        root_service: "auth",
+        duration_ms: 12,
+      },
+      {
+        ...nlqTraceRows[0],
+        trace_id: "trace-slow",
+        root_service: "checkout",
+        duration_ms: 250,
+      },
+    ]),
+  );
+
+  renderTraceSearch();
+
+  await screen.findByText("trace-fast");
+  expect(screen.getByRole("complementary", { name: "Trace facets" })).toBeInTheDocument();
+  expect(screen.getByTestId("trace-latency-percentiles")).toHaveTextContent(/P95/i);
+  expect(screen.getByRole("button", { name: /Export CSV/i })).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Sort traces"), { target: { value: "duration_desc" } });
+  const rows = within(screen.getByRole("table", { name: "Trace results" })).getAllByRole("row");
+  expect(rows[1]).toHaveTextContent("trace-slow");
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select trace-fast for compare" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select trace-slow for compare" }));
+  expect(screen.getByRole("link", { name: /Compare selected \(2\)/i })).toHaveAttribute(
+    "href",
+    expect.stringMatching(/\/traces\/compare\?/),
+  );
 });

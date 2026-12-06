@@ -49,7 +49,7 @@ export function SignalQueryForm({
             placeholder={placeholder}
             title={placeholder}
             disabled={isLoading}
-            className="w-full"
+            className={badge ? "w-full pr-14" : "w-full"}
             data-testid={inputTestId}
           />
           {badge && (

@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../../components/ui/button";
 import { CopyableText } from "../../../components/ui/copy-button";
@@ -20,6 +20,8 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
 }: SavedViewsControlProps<T>) {
   const runtime = useRuntime();
   const [isOpen, setIsOpen] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const listId = useId();
   const [isSaving, setIsSaving] = useState(false);
   const [newViewName, setNewViewName] = useState("");
@@ -28,7 +30,31 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
   const [newGrantRelation, setNewGrantRelation] = useState<"owner" | "editor" | "viewer">("viewer");
   const queryClient = useQueryClient();
 
-  const { data } = useQuery({
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        setManagingViewId(null);
+        setConfirmDeleteId(null);
+      }
+    }
+    function handleMouseDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+        setManagingViewId(null);
+        setConfirmDeleteId(null);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handleMouseDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handleMouseDown);
+    };
+  }, [isOpen]);
+
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["saved-views", tenantId, signalKind],
     queryFn: () => runtime.savedViews.list(tenantId, signalKind),
     enabled: isOpen,
@@ -94,15 +120,25 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
     },
   });
 
+  const mutationError =
+    createMutation.error ??
+    deleteMutation.error ??
+    visibilityMutation.error ??
+    addGrantMutation.error ??
+    revokeGrantMutation.error;
+
   return (
-    <div className="relative">
+    <div ref={containerRef} className="relative">
       <Button
         variant="secondary"
         aria-expanded={isOpen}
         aria-haspopup="true"
         aria-controls={listId}
         onClick={() => {
-          if (isOpen) setManagingViewId(null);
+          if (isOpen) {
+            setManagingViewId(null);
+            setConfirmDeleteId(null);
+          }
           setIsOpen((v) => !v);
         }}
       >
@@ -113,6 +149,16 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
           id={listId}
           className="absolute z-10 mt-1 w-80 border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg"
         >
+          {isError && (
+            <div role="alert" className="mb-2 text-xs text-[var(--bad)]">
+              {error instanceof Error ? error.message : "Failed to load saved views."}
+            </div>
+          )}
+          {mutationError && (
+            <div role="alert" className="mb-2 text-xs text-[var(--bad)]">
+              {mutationError instanceof Error ? mutationError.message : "Saved view update failed."}
+            </div>
+          )}
           <ul className="max-h-72 overflow-y-auto">
             {views.map((view) => (
               <li
@@ -142,14 +188,38 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
                   >
                     Manage
                   </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${view.name}`}
-                    className="text-xs text-[var(--muted)] hover:text-[var(--bad)]"
-                    onClick={() => deleteMutation.mutate(view.saved_view_id)}
-                  >
-                    Delete
-                  </button>
+                  {confirmDeleteId === view.saved_view_id ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={`Confirm delete ${view.name}`}
+                        className="text-xs font-semibold text-[var(--bad)] hover:underline"
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          deleteMutation.mutate(view.saved_view_id);
+                        }}
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Cancel delete ${view.name}`}
+                        className="text-xs text-[var(--muted)] hover:underline"
+                        onClick={() => setConfirmDeleteId(null)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${view.name}`}
+                      className="text-xs text-[var(--muted)] hover:text-[var(--bad)]"
+                      onClick={() => setConfirmDeleteId(view.saved_view_id)}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </div>
                 {managingViewId === view.saved_view_id && managingView && (
                   <div className="ml-2 flex flex-col gap-2 border-l border-[var(--border)] py-1 pl-2">
@@ -209,7 +279,10 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
                 )}
               </li>
             ))}
-            {views.length === 0 && <li className="py-1 text-xs text-[var(--muted)]">No saved views yet.</li>}
+            {isLoading && <li className="py-1 text-xs text-[var(--muted)]">Loading saved views…</li>}
+            {!isLoading && !isError && views.length === 0 && (
+              <li className="py-1 text-xs text-[var(--muted)]">No saved views yet.</li>
+            )}
           </ul>
           <div className="mt-2 border-t border-[var(--border)] pt-2">
             {isSaving ? (
