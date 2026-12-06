@@ -159,6 +159,26 @@ test("renders ordered canonical built-in and attribute columns through the share
   expect(within(table).getByText("/checkout")).toBeInTheDocument();
 });
 
+test("supports multi-select checkboxes without triggering row selection", () => {
+  const onSelect = vi.fn();
+  const onToggleCompare = vi.fn();
+
+  render(
+    <TraceResultsTable
+      traces={traces}
+      selectedTraceId={undefined}
+      onSelectTrace={onSelect}
+      compareIds={[]}
+      onToggleCompare={onToggleCompare}
+    />,
+  );
+
+  const cb = screen.getByRole("checkbox", { name: "Select trace-abc-1234567890 for compare" });
+  fireEvent.click(cb);
+  expect(onToggleCompare).toHaveBeenCalledWith("trace-abc-1234567890");
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 test("keeps heterogeneous rows aligned when a dynamic field is missing", () => {
   const first = structuredClone(traces[0]);
   first.spans[0].attributes = { "http.route": "/checkout" };

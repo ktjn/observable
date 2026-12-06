@@ -157,3 +157,43 @@ test("supports traces signal kind for listing and saving", async () => {
     }),
   );
 });
+
+test("closes popover on Escape or outside click, surfaces load error, and confirms delete", async () => {
+  mockRuntime();
+  render(
+    <div>
+      <button type="button">Outside target</button>
+      <SavedViewsControl tenantId="tenant-1" currentConfig={baseConfig} onLoad={vi.fn()} />
+    </div>,
+    { wrapper },
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: /saved views/i }));
+  await waitFor(() => screen.getByText("Errors in checkout"));
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByText("Errors in checkout")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /saved views/i }));
+  await waitFor(() => screen.getByText("Errors in checkout"));
+  fireEvent.mouseDown(screen.getByRole("button", { name: "Outside target" }));
+  expect(screen.queryByText("Errors in checkout")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /saved views/i }));
+  await waitFor(() => screen.getByText("Errors in checkout"));
+  fireEvent.click(screen.getByRole("button", { name: /delete errors in checkout/i }));
+  expect(deleteMock).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /confirm delete errors in checkout/i }));
+  await waitFor(() => expect(deleteMock).toHaveBeenCalledWith("tenant-1", savedView.saved_view_id));
+
+  listMock.mockRejectedValueOnce(new Error("Saved views unavailable"));
+  const freshQc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={freshQc}>
+      <SavedViewsControl tenantId="tenant-2" currentConfig={baseConfig} onLoad={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  const buttons = screen.getAllByRole("button", { name: /saved views/i });
+  fireEvent.click(buttons[buttons.length - 1]);
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/Saved views unavailable/));
+});

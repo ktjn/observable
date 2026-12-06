@@ -413,7 +413,7 @@ test("span_id in log context sidebar links to the parent trace", async () => {
 
   const sidebar = screen.getByRole("complementary", { name: "Selected log context" });
   const spanLink = within(sidebar).getByRole("link", { name: "span-1" });
-  expect(spanLink).toHaveAttribute("href", "/traces/trace-1");
+  expect(spanLink).toHaveAttribute("href", "/traces/trace-1?spanId=span-1");
   expect(spanLink).toHaveAttribute("title", "View parent trace");
 });
 
@@ -574,4 +574,34 @@ test("shows capped banner at exactly 500 rows and Retry button on query error", 
   renderLogSearch();
   expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load logs/i);
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+});
+
+test("renders left facet sidebar, include/exclude attribute chips, surrounding logs, JSON viewer, Patterns mode, Export CSV, and tail pause", async () => {
+  renderLogSearch();
+  await screen.findByText("checkout completed");
+
+  expect(screen.getByRole("complementary", { name: "Log facets" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Export CSV/i })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("row", { name: "Open log context for checkout completed" }));
+  const sidebar = screen.getByRole("complementary", { name: "Selected log context" });
+
+  fireEvent.click(within(sidebar).getByRole("button", { name: "View surrounding logs" }));
+  expect(within(sidebar).getByText("Surrounding Logs")).toBeInTheDocument();
+
+  expect(within(sidebar).getByText("JSON / Structured")).toBeInTheDocument();
+
+  fireEvent.click(within(sidebar).getByRole("button", { name: /Include service\.name = checkout/i }));
+  expect(screen.getByTestId("log-attr-filter-chips")).toHaveTextContent("service.name=checkout");
+  expect(screen.queryByText("payment failed")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /Remove filter service\.name=checkout/i }));
+  expect(screen.getByText("payment failed")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Patterns" }));
+  expect(screen.getByTestId("log-patterns-view")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Logs list" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Start tail mode" }));
+  expect(screen.getByRole("button", { name: "Pause tail" })).toBeInTheDocument();
 });

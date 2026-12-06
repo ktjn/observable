@@ -267,6 +267,9 @@ const traceDetailRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/traces/$traceId",
   component: TraceDetailPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    spanId: typeof search.spanId === "string" && search.spanId.trim() ? search.spanId.trim() : undefined,
+  }),
 });
 const logSearchRoute = createRoute({
   getParentRoute: () => rootRoute,

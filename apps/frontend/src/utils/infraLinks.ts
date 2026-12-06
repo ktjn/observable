@@ -41,3 +41,14 @@ export function infraLinks(attrs: Record<string, unknown>): InfraLink[] {
 
   return results;
 }
+
+export function parseInfraLinkParams(href: string): { entityType: string; entityId: string } {
+  const parts = href.replace(/^\/infrastructure\//, "").split("/");
+  const entityType = parts[0] ?? "";
+  const rawId = parts.slice(1).join("/");
+  try {
+    return { entityType, entityId: decodeURIComponent(rawId) };
+  } catch {
+    return { entityType, entityId: rawId };
+  }
+}

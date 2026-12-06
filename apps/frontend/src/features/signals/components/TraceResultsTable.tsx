@@ -26,6 +26,8 @@ export function TraceResultsTable({
   visibleColumns,
   timeFormat = "iso-local-ms",
   ariaLabel = showServiceColumn ? "Trace results" : "Service traces",
+  compareIds,
+  onToggleCompare,
 }: {
   traces: TraceResponse[];
   selectedTraceId: string | undefined;
@@ -35,7 +37,10 @@ export function TraceResultsTable({
   visibleColumns?: readonly TraceTableColumn[];
   timeFormat?: TimeFormat;
   ariaLabel?: string;
+  compareIds?: string[];
+  onToggleCompare?: (traceId: string) => void;
 }) {
+  const showCompare = compareIds !== undefined && onToggleCompare !== undefined;
   const columns =
     visibleColumns ?? DEFAULT_TRACE_COLUMNS.filter((key) => showServiceColumn || key !== "service.name");
   return (
@@ -49,6 +54,7 @@ export function TraceResultsTable({
           ) : (
             columns.map((key) => <th key={key}>{COLUMN_LABELS[key] ?? key}</th>)
           )}
+          {showCompare && <th className="w-8" aria-label="Compare" />}
         </tr>
       )}
       renderRow={(trace, ref, index) => (
@@ -62,6 +68,9 @@ export function TraceResultsTable({
           timeFormat={timeFormat}
           measureRef={ref}
           index={index}
+          showCompare={showCompare}
+          isCompared={compareIds?.includes(trace.trace_id) ?? false}
+          onToggleCompare={onToggleCompare}
         />
       )}
     />
@@ -77,6 +86,9 @@ function TraceResultsRow({
   timeFormat,
   measureRef,
   index,
+  showCompare,
+  isCompared,
+  onToggleCompare,
 }: {
   trace: TraceResponse;
   selected: boolean;
@@ -86,6 +98,9 @@ function TraceResultsRow({
   timeFormat: TimeFormat;
   measureRef: (el: Element | null) => void;
   index: number;
+  showCompare: boolean;
+  isCompared: boolean;
+  onToggleCompare?: (traceId: string) => void;
 }) {
   const root = trace.spans[0];
   if (!root) return null;
@@ -138,6 +153,16 @@ function TraceResultsRow({
             </td>
           );
         })
+      )}
+      {showCompare && (
+        <td onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            aria-label={`Select ${trace.trace_id} for compare`}
+            checked={isCompared}
+            onChange={() => onToggleCompare?.(trace.trace_id)}
+          />
+        </td>
       )}
     </tr>
   );

@@ -40,6 +40,7 @@ export async function listMetrics(
 export async function getMetricGroupPoints(
   _tenantId: string,
   metric: MetricCatalogEntry,
+  range?: { fromMs?: number; toMs?: number },
 ): Promise<MetricPointsResponse> {
   return dispatch<MetricPointsResponse>({
     method: "GET",
@@ -50,6 +51,8 @@ export async function getMetricGroupPoints(
       environment: metric.environment || "default",
       metric_type: metric.metric_type,
       unit: metric.unit || "",
+      ...(range?.fromMs != null ? { from: String(BigInt(Math.floor(range.fromMs)) * 1_000_000n) } : {}),
+      ...(range?.toMs != null ? { to: String(BigInt(Math.floor(range.toMs)) * 1_000_000n) } : {}),
     },
   });
 }

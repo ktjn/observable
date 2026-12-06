@@ -6,6 +6,7 @@ import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { TenantContextProvider } from "../../hooks/useTenantContext";
 import { ServiceMetricsWorkspace } from "./ServiceMetricsWorkspace";
 
+const setPresetMock = vi.fn();
 const setCustomRangeMock = vi.fn();
 const clearCustomRangeMock = vi.fn();
 
@@ -68,9 +69,16 @@ const metrics: MetricCatalogEntry[] = [
 ];
 
 const listMock = vi.fn(async () => ({ metrics }));
-const pointsMock = vi.fn(async (_tenantId: string, _metric: { metric_name: string }) => ({
-  points: [] as { time_unix_nano: string; value_double: number }[],
-}));
+const savedViewsListMock = vi.fn(async () => ({ items: [] as unknown[] }));
+const pointsMock = vi.fn(
+  async (
+    _tenantId: string,
+    _metric: { metric_name: string },
+    _range?: { fromMs?: number; toMs?: number },
+  ) => ({
+    points: [] as { time_unix_nano: string; value_double: number }[],
+  }),
+);
 
 vi.mock("../../hooks/useRuntime", () => ({
   useRuntime: () => ({
@@ -78,7 +86,7 @@ vi.mock("../../hooks/useRuntime", () => ({
     metrics: { list: listMock, points: pointsMock },
     dashboards: { create: vi.fn() },
     savedViews: {
-      list: vi.fn(async () => ({ items: [] })),
+      list: savedViewsListMock,
       create: vi.fn(),
       update: vi.fn(),
       delete: vi.fn(),
@@ -98,12 +106,13 @@ beforeEach(() => {
     toMs: 1_700_100_000_000,
     compare: null,
     compareRange: null,
-    setPreset: vi.fn(),
+    setPreset: setPresetMock,
     setCustomRange: setCustomRangeMock,
     clearCustomRange: clearCustomRangeMock,
     setCompare: vi.fn(),
   });
   listMock.mockImplementation(async () => ({ metrics }));
+  savedViewsListMock.mockImplementation(async () => ({ items: [] }));
   pointsMock.mockImplementation(async () => ({ points: [] }));
 });
 
@@ -406,4 +415,51 @@ test("keeps primary metric chart visible while loading a newly pinned comparison
 
   expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111");
   expect(screen.getByLabelText("Graph for a.rarely_reported")).toBeInTheDocument();
+});
+
+test("forwards time range to metrics.points, preserves preset on Saved View load, surfaces secondary compare errors, and renders Export CSV", async () => {
+  savedViewsListMock.mockResolvedValue({
+    items: [
+      {
+        saved_view_id: "mv-1",
+        name: "Six Hour View",
+        signal_kind: "metrics",
+        visibility: "private",
+        config: {
+          service: "checkout",
+          selected_metric: null,
+          pinned_metrics: [],
+          aggregation: "auto",
+          time_range: { mode: "preset", preset: "6h" },
+        },
+        created_at: "2026-12-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ],
+  });
+  pointsMock.mockImplementation(async (_tenantId: string, metric: { metric_name: string }) => {
+    if (metric.metric_name === "b.request_latency") {
+      throw new Error("secondary series timeout");
+    }
+    return {
+      points: [{ time_unix_nano: String(1_700_097_000_000 * 1_000_000), value_double: 42 }],
+    };
+  });
+
+  renderWorkspace();
+  await waitFor(() => expect(pointsMock).toHaveBeenCalled());
+  expect(pointsMock).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.anything(),
+    expect.objectContaining({ fromMs: 1_700_096_400_000, toMs: 1_700_100_000_000 }),
+  );
+  expect(screen.getByRole("button", { name: /Export CSV/i })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Compare b.request_latency" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/b\.request_latency/);
+
+  fireEvent.click(screen.getByRole("button", { name: /Saved Views/i }));
+  fireEvent.click(await screen.findByText("Six Hour View"));
+  expect(setPresetMock).toHaveBeenCalledWith("6h");
+  expect(clearCustomRangeMock).not.toHaveBeenCalled();
 });

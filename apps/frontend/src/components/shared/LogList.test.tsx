@@ -3,6 +3,40 @@ import { vi, expect, test } from "vitest";
 import type { LogRecord } from "../../api/logs";
 import { LogList } from "./LogList";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({
+      children,
+      to,
+      params,
+      search,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      search?: Record<string, string | undefined>;
+      children?: React.ReactNode;
+    }) => {
+      const resolvedTo = Object.entries(params ?? {}).reduce(
+        (href, [key, value]) => href.replace(`$${key}`, value),
+        to ?? "",
+      );
+      const entries = Object.entries(search ?? {}).filter(([, value]) => value !== undefined) as [
+        string,
+        string,
+      ][];
+      const qs = entries.length > 0 ? `?${new URLSearchParams(entries).toString()}` : "";
+      return (
+        <a href={`${resolvedTo}${qs}`} {...props}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
+
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
     getVirtualItems: () =>
@@ -71,4 +105,21 @@ test("renders trace link when showTraceLink=true and log has trace_id", () => {
 test("does not render trace link when showTraceLink is omitted", () => {
   render(<LogList logs={[log]} timeFormat="iso-utc-ms" />);
   expect(screen.queryByRole("link", { name: /View trace/ })).not.toBeInTheDocument();
+});
+
+test("preserves spanId search param on trace link and supports renderBadge", () => {
+  const spanLog: LogRecord = { ...log, span_id: "span-xyz" };
+  render(
+    <LogList
+      logs={[spanLog]}
+      showTraceLink
+      timeFormat="iso-utc-ms"
+      renderBadge={(item) => <span>{item.span_id ? "Exact span" : "Trace-level"}</span>}
+    />,
+  );
+  expect(screen.getByRole("link", { name: "View span span-xyz" })).toHaveAttribute(
+    "href",
+    "/traces/trace-abc?spanId=span-xyz",
+  );
+  expect(screen.getByText("Exact span")).toBeInTheDocument();
 });

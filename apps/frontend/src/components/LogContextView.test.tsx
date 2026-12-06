@@ -25,6 +25,33 @@ vi.mock("../hooks/useRuntime", () => ({
   useRuntime: vi.fn(),
 }));
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({
+      children,
+      to,
+      params,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      children?: React.ReactNode;
+    }) => {
+      const resolvedTo = Object.entries(params ?? {}).reduce(
+        (href, [key, value]) => href.replace(`$${key}`, value),
+        to ?? "",
+      );
+      return (
+        <a href={resolvedTo} {...props}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
+
 import { useRuntime } from "../hooks/useRuntime";
 
 function mockLogContext(response: Promise<LogListResponse>) {

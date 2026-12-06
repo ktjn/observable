@@ -10,6 +10,7 @@ import { formatStatusLabel } from "../utils/traceStatus";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { EmptyState } from "../components/ui/empty-state";
+import { ErrorState } from "../components/ui/error-state";
 import { Input } from "../components/ui/input";
 import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
@@ -40,6 +41,15 @@ export interface TracePathDiff {
   rightOnly: string[];
 }
 
+export interface OperationDiffRow {
+  signature: string;
+  leftCount: number;
+  rightCount: number;
+  leftTotalMs: number;
+  rightTotalMs: number;
+  deltaMs: number;
+}
+
 function sortedSpans(trace: TraceResponse): Span[] {
   return [...trace.spans].sort(
     (a, b) =>
@@ -68,7 +78,20 @@ export function collectTracePath(trace: TraceResponse): string[] {
 export function summarizeTrace(trace: TraceResponse): TraceSummary {
   const spans = sortedSpans(trace);
   const root = spans[0] ?? trace.spans[0];
-  const durationNs = root ? Number(root.end_time_unix_nano) - Number(root.start_time_unix_nano) : 0;
+  let durationNs = 0;
+  if (spans.length > 0) {
+    let minStart = Number.POSITIVE_INFINITY;
+    let maxEnd = Number.NEGATIVE_INFINITY;
+    for (const s of spans) {
+      const st = Number(s.start_time_unix_nano);
+      const en = Number(s.end_time_unix_nano);
+      if (Number.isFinite(st) && st < minStart) minStart = st;
+      if (Number.isFinite(en) && en > maxEnd) maxEnd = en;
+    }
+    if (Number.isFinite(minStart) && Number.isFinite(maxEnd)) {
+      durationNs = Math.max(0, maxEnd - minStart);
+    }
+  }
   return {
     traceId: trace.trace_id,
     spanCount: trace.spans.length,
@@ -80,6 +103,41 @@ export function summarizeTrace(trace: TraceResponse): TraceSummary {
     startTimeNs: root ? Number(root.start_time_unix_nano) : 0,
     path: collectTracePath(trace),
   };
+}
+
+export function compareOperationDiff(left: TraceResponse, right: TraceResponse): OperationDiffRow[] {
+  const byOp = new Map<
+    string,
+    { leftCount: number; rightCount: number; leftTotalNs: number; rightTotalNs: number }
+  >();
+  for (const s of left.spans) {
+    const sig = spanSignature(s);
+    const cur = byOp.get(sig) ?? { leftCount: 0, rightCount: 0, leftTotalNs: 0, rightTotalNs: 0 };
+    cur.leftCount += 1;
+    cur.leftTotalNs += Number(s.duration_ns) || 0;
+    byOp.set(sig, cur);
+  }
+  for (const s of right.spans) {
+    const sig = spanSignature(s);
+    const cur = byOp.get(sig) ?? { leftCount: 0, rightCount: 0, leftTotalNs: 0, rightTotalNs: 0 };
+    cur.rightCount += 1;
+    cur.rightTotalNs += Number(s.duration_ns) || 0;
+    byOp.set(sig, cur);
+  }
+  return [...byOp.entries()]
+    .map(([signature, stats]) => {
+      const leftTotalMs = stats.leftTotalNs / 1e6;
+      const rightTotalMs = stats.rightTotalNs / 1e6;
+      return {
+        signature,
+        leftCount: stats.leftCount,
+        rightCount: stats.rightCount,
+        leftTotalMs,
+        rightTotalMs,
+        deltaMs: rightTotalMs - leftTotalMs,
+      };
+    })
+    .sort((a, b) => Math.abs(b.deltaMs) - Math.abs(a.deltaMs));
 }
 
 export function compareTracePaths(left: TraceResponse, right: TraceResponse): TracePathDiff {
@@ -117,24 +175,28 @@ export default function TraceCompare({
   const { format } = useTimeDisplay();
   const [leftTraceId, setLeftTraceId] = useState(initialLeftTraceId);
   const [rightTraceId, setRightTraceId] = useState(initialRightTraceId);
+  const [submittedLeftId, setSubmittedLeftId] = useState(initialLeftTraceId.trim());
+  const [submittedRightId, setSubmittedRightId] = useState(initialRightTraceId.trim());
 
   useEffect(() => {
     setLeftTraceId(initialLeftTraceId);
     setRightTraceId(initialRightTraceId);
+    setSubmittedLeftId(initialLeftTraceId.trim());
+    setSubmittedRightId(initialRightTraceId.trim());
   }, [initialLeftTraceId, initialRightTraceId]);
 
   const leftId = leftTraceId.trim();
   const rightId = rightTraceId.trim();
 
   const leftQuery = useQuery({
-    queryKey: ["trace-compare", tenantId, "left", leftId],
-    queryFn: () => runtime.traces.get(tenantId, leftId),
-    enabled: Boolean(leftId),
+    queryKey: ["trace-compare", tenantId, "left", submittedLeftId],
+    queryFn: () => runtime.traces.get(tenantId, submittedLeftId),
+    enabled: Boolean(submittedLeftId),
   });
   const rightQuery = useQuery({
-    queryKey: ["trace-compare", tenantId, "right", rightId],
-    queryFn: () => runtime.traces.get(tenantId, rightId),
-    enabled: Boolean(rightId),
+    queryKey: ["trace-compare", tenantId, "right", submittedRightId],
+    queryFn: () => runtime.traces.get(tenantId, submittedRightId),
+    enabled: Boolean(submittedRightId),
   });
 
   const leftTrace = leftQuery.data;
@@ -145,9 +207,15 @@ export default function TraceCompare({
     () => (leftTrace && rightTrace ? compareTracePaths(leftTrace, rightTrace) : null),
     [leftTrace, rightTrace],
   );
+  const operationDiff = useMemo(
+    () => (leftTrace && rightTrace ? compareOperationDiff(leftTrace, rightTrace) : []),
+    [leftTrace, rightTrace],
+  );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setSubmittedLeftId(leftId);
+    setSubmittedRightId(rightId);
     void navigate({
       to: "/traces/compare",
       search: {
@@ -160,6 +228,8 @@ export default function TraceCompare({
   const handleSwap = () => {
     setLeftTraceId(rightTraceId);
     setRightTraceId(leftTraceId);
+    setSubmittedLeftId(rightId);
+    setSubmittedRightId(leftId);
     void navigate({
       to: "/traces/compare",
       search: {
@@ -212,7 +282,7 @@ export default function TraceCompare({
         </form>
       </Panel>
 
-      {!leftId || !rightId ? (
+      {!submittedLeftId || !submittedRightId ? (
         <EmptyState
           title="Enter two trace IDs"
           description="Paste a baseline trace on the left and the candidate trace on the right to see the diff."
@@ -220,9 +290,13 @@ export default function TraceCompare({
       ) : leftQuery.isLoading || rightQuery.isLoading ? (
         <LoadingState>Loading trace comparison…</LoadingState>
       ) : leftQuery.error || rightQuery.error ? (
-        <EmptyState
+        <ErrorState
           title="Trace comparison unavailable"
           description="One of the traces could not be loaded. Check both trace IDs and try again."
+          onRetry={() => {
+            void leftQuery.refetch();
+            void rightQuery.refetch();
+          }}
         />
       ) : leftTrace && rightTrace ? (
         <>
@@ -268,6 +342,45 @@ export default function TraceCompare({
                 <p className="m-0 text-xs text-[var(--text)]">{diffListLabel(comparison?.rightOnly ?? [])}</p>
               </div>
             </div>
+            {operationDiff.length > 0 && (
+              <div className="mt-4 overflow-x-auto">
+                <div className="field-label mb-2">Operation duration diff</div>
+                <table className="w-full text-xs" aria-label="Operation duration diff">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-left text-[var(--muted)]">
+                      <th className="py-1 pr-3">Operation</th>
+                      <th className="py-1 pr-3">Left (ms)</th>
+                      <th className="py-1 pr-3">Right (ms)</th>
+                      <th className="py-1">Delta</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {operationDiff.map((row) => (
+                      <tr key={row.signature} className="border-b border-[var(--border)] last:border-0">
+                        <td className="py-1.5 pr-3 font-mono">{row.signature}</td>
+                        <td className="py-1.5 pr-3 tabular-nums">
+                          {row.leftTotalMs.toFixed(2)} ({row.leftCount})
+                        </td>
+                        <td className="py-1.5 pr-3 tabular-nums">
+                          {row.rightTotalMs.toFixed(2)} ({row.rightCount})
+                        </td>
+                        <td
+                          className={`py-1.5 tabular-nums font-semibold ${
+                            row.deltaMs > 0
+                              ? "text-[var(--bad)]"
+                              : row.deltaMs < 0
+                                ? "text-[var(--good)]"
+                                : "text-[var(--muted)]"
+                          }`}
+                        >
+                          {formatSignedDuration(row.deltaMs)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </Panel>
 
           <div className="grid gap-3 lg:grid-cols-2">

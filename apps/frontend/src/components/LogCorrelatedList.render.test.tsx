@@ -25,6 +25,40 @@ vi.mock("../hooks/useRuntime", () => ({
   useRuntime: vi.fn(),
 }));
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({
+      children,
+      to,
+      params,
+      search,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      search?: Record<string, string | undefined>;
+      children?: React.ReactNode;
+    }) => {
+      const resolvedTo = Object.entries(params ?? {}).reduce(
+        (href, [key, value]) => href.replace(`$${key}`, value),
+        to ?? "",
+      );
+      const entries = Object.entries(search ?? {}).filter(([, value]) => value !== undefined) as [
+        string,
+        string,
+      ][];
+      const qs = entries.length > 0 ? `?${new URLSearchParams(entries).toString()}` : "";
+      return (
+        <a href={`${resolvedTo}${qs}`} {...props}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
+
 import { useRuntime } from "../hooks/useRuntime";
 
 function mockLogs({
@@ -147,7 +181,8 @@ test("span-linked log renders trace link with span aria-label", async () => {
     expect(screen.getByRole("link", { name: `View span ${spanLog.span_id}` })).toBeInTheDocument(),
   );
   const link = screen.getByRole("link", { name: `View span ${spanLog.span_id}` });
-  expect(link).toHaveAttribute("href", "/traces/trace-abc");
+  expect(link).toHaveAttribute("href", "/traces/trace-abc?spanId=span-111");
+  expect(screen.getByText("Exact span")).toBeInTheDocument();
 });
 
 test("trace-level log renders trace link with trace aria-label", async () => {

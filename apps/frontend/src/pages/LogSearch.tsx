@@ -5,10 +5,18 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import type { LogRecord, LogHistogramBucket as ApiHistogramBucket, LogHistogramResponse } from "../api/logs";
 import type { NlqIrLike } from "../features/nlq/queryFilters";
 import { useRuntime } from "../hooks/useRuntime";
-import { infraLinks } from "../utils/infraLinks";
+import { downloadCsv } from "../utils/csv";
+import { infraLinks, parseInfraLinkParams } from "../utils/infraLinks";
 import { formatBucketLabel } from "../utils/formatBucketLabel";
-import { type OTelLevel, otelSeverity } from "../utils/logFormatting";
-import { DEFAULT_LOG_COLUMNS, logContextEntries, normalizeLogColumnKeys } from "../utils/logContext";
+import { type OTelLevel, otelSeverity, formatLogMessage } from "../utils/logFormatting";
+import {
+  DEFAULT_LOG_COLUMNS,
+  getLogFieldValue,
+  logContextEntries,
+  normalizeLogColumnKeys,
+} from "../utils/logContext";
+import { FacetSidebar, filterAuthorizedFacets } from "../components/FacetSidebar";
+import { LogContextView } from "../components/LogContextView";
 import { useColumnPreferences } from "../hooks/useColumnPreferences";
 import { useTimeDisplay } from "../lib/timeDisplay";
 import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
@@ -69,12 +77,75 @@ const SEVERITY_PILL_ACTIVE_COLOR: Record<SeverityFilter, string> = {
   debug: "var(--muted)",
 };
 
+export type LogAttrFilter = {
+  field: string;
+  value: string;
+  exclude: boolean;
+};
+
+export interface LogPatternCluster {
+  key: string;
+  pattern: string;
+  count: number;
+  percentage: number;
+  severityNumber: number;
+  fingerprint?: string | number | null;
+}
+
+export function normalizeBodyPattern(text: string): string {
+  return text
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<uuid>")
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "<ip>")
+    .replace(/\b0x[0-9a-f]+\b/gi, "<hex>")
+    .replace(/\b\d+\b/g, "<num>");
+}
+
+export function clusterLogPatterns(logs: LogRecord[]): LogPatternCluster[] {
+  const total = Math.max(1, logs.length);
+  const clusters = new Map<string, LogPatternCluster>();
+  for (const log of logs) {
+    const msg = formatLogMessage(log.body);
+    const hasFp = log.fingerprint !== null && log.fingerprint !== undefined;
+    const key = hasFp ? `fp:${log.fingerprint}` : `pat:${normalizeBodyPattern(msg)}`;
+    const existing = clusters.get(key);
+    if (existing) {
+      existing.count += 1;
+      existing.percentage = (existing.count / total) * 100;
+    } else {
+      clusters.set(key, {
+        key,
+        pattern: normalizeBodyPattern(msg),
+        count: 1,
+        percentage: (1 / total) * 100,
+        severityNumber: log.severity_number,
+        fingerprint: log.fingerprint,
+      });
+    }
+  }
+  return [...clusters.values()].sort((a, b) => b.count - a.count);
+}
+
+function matchesLogAttrFilter(
+  log: LogRecord,
+  filter: LogAttrFilter,
+  format: import("../lib/timeDisplay").TimeFormat,
+) {
+  let candidate = getLogFieldValue(log, filter.field, format);
+  if (!candidate && !filter.field.startsWith("log.") && !filter.field.startsWith("resource.")) {
+    const attrVal = log.attributes?.[filter.field] ?? log.resource_attributes?.[filter.field];
+    if (attrVal !== undefined) candidate = String(attrVal);
+  }
+  const matched = candidate.toLowerCase() === filter.value.toLowerCase();
+  return filter.exclude ? !matched : matched;
+}
+
 export type LogExplorerProps = {
   initialService?: string;
   lockedService?: boolean;
   showHeader?: boolean;
   showServiceColumn?: boolean;
   showPromote?: boolean;
+  showFacets?: boolean;
   tableAriaLabel?: string;
   /** When set, pre-filters logs to this service. */
   serviceName?: string;
@@ -82,7 +153,7 @@ export type LogExplorerProps = {
 
 export default function LogSearch() {
   const { service } = useGlobalServiceFilter();
-  return <LogExplorer initialService={service ?? ""} />;
+  return <LogExplorer initialService={service ?? ""} showFacets />;
 }
 
 export function LogExplorer({
@@ -91,12 +162,13 @@ export function LogExplorer({
   showHeader = true,
   showServiceColumn = true,
   showPromote = true,
+  showFacets = false,
   tableAriaLabel,
   serviceName,
 }: LogExplorerProps) {
   const { format } = useTimeDisplay();
   const { preset, fromMs, toMs, setPreset, setCustomRange, clearCustomRange } = useGlobalDateRange();
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
 
   // userQuery is the raw text (NLQ or raw IR JSON) submitted by the user.
@@ -111,6 +183,8 @@ export function LogExplorer({
   const [userQuery, setUserQuery] = useState<string | null>(initialQuery);
   const [service, setService] = useState(initialService);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
+  const [attrFilters, setAttrFilters] = useState<LogAttrFilter[]>([]);
+  const [viewMode, setViewMode] = useState<"list" | "patterns">("list");
 
   useEffect(() => {
     setService(initialService);
@@ -121,6 +195,9 @@ export function LogExplorer({
   const [bucketCount, setBucketCount] = useState(60);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [isLive, setIsLive] = useState(false);
+  const [isTailPaused, setIsTailPaused] = useState(false);
+  const [pausedTailLogs, setPausedTailLogs] = useState<LogRecord[] | null>(null);
+  const [scrolledAway, setScrolledAway] = useState(false);
   const { columnOrder, visibleColumns, toggleColumn, reorderColumns, applyColumns } = useColumnPreferences(
     "observable.log-columns",
     showServiceColumn ? DEFAULT_LOG_COLUMNS : DEFAULT_LOG_COLUMNS.filter((key) => key !== "service.name"),
@@ -146,6 +223,7 @@ export function LogExplorer({
     const onScroll = () => {
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
       userScrolledUp.current = !atBottom;
+      setScrolledAway(!atBottom);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
@@ -153,12 +231,15 @@ export function LogExplorer({
 
   const queryClient = useQueryClient();
   const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({
-    queryKey: ["logs", "nlq", tenantId, service, userQuery, fromMs, toMs],
+    queryKey: ["logs", "nlq", tenantId, environment ?? "all", service, userQuery, fromMs, toMs],
     queryFn: async () => {
+      const filters: NlqIrLike["filters"] = [];
+      if (service) filters.push({ field: "service_name", op: "=", value: service });
+      if (environment) filters.push({ field: "environment", op: "=", value: environment });
       const response = await runtime.nlq.execute(tenantId, {
         base_ir: {
           ...LOG_BASE_IR,
-          filters: service ? [{ field: "service_name", op: "=", value: service }] : [],
+          filters,
           time_range: { from, to },
         },
         question: userQuery ?? undefined,
@@ -258,19 +339,43 @@ export function LogExplorer({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: logs.length is the trigger that autoscrolls when new rows land; the body only touches refs
   useEffect(() => {
-    if (!isLive || userScrolledUp.current) return;
+    if (!isLive || isTailPaused || userScrolledUp.current) return;
     const el = scrollContainerRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [liveTail.logs.length, isLive]);
+  }, [liveTail.logs.length, isLive, isTailPaused]);
 
   const rawLogs = useMemo(() => {
-    if (isLive) return liveTail.logs;
-    const rows = data ?? [];
-    if (!service) return rows;
-    return rows.filter((log) => !log.service_name || log.service_name === service);
-  }, [isLive, liveTail.logs, data, service]);
-  const logs = isLive ? liveTail.logs : rawLogs.slice(0, ROW_LIMIT);
+    if (isLive) return isTailPaused && pausedTailLogs ? pausedTailLogs : liveTail.logs;
+    let rows = data ?? [];
+    if (service) {
+      rows = rows.filter((log) => !log.service_name || log.service_name === service);
+    }
+    if (environment) {
+      rows = rows.filter(
+        (log) => !log.environment || log.environment.toLowerCase() === environment.toLowerCase(),
+      );
+    }
+    return rows;
+  }, [isLive, isTailPaused, pausedTailLogs, liveTail.logs, data, service, environment]);
+  const logs = isLive ? rawLogs : rawLogs.slice(0, ROW_LIMIT);
   const isCapped = !isLive && rawLogs.length >= ROW_LIMIT;
+
+  const authorizedFacets = useMemo(() => {
+    const svcCounts = new Map<string, number>();
+    const envCounts = new Map<string, number>();
+    const lvlCounts = new Map<string, number>();
+    for (const log of logs) {
+      if (log.service_name) svcCounts.set(log.service_name, (svcCounts.get(log.service_name) ?? 0) + 1);
+      if (log.environment) envCounts.set(log.environment, (envCounts.get(log.environment) ?? 0) + 1);
+      const lvl = otelSeverity(log.severity_number).label;
+      lvlCounts.set(lvl, (lvlCounts.get(lvl) ?? 0) + 1);
+    }
+    return filterAuthorizedFacets({
+      service: [...svcCounts.entries()].map(([value, count]) => ({ value, count })),
+      level: [...lvlCounts.entries()].map(([value, count]) => ({ value, count })),
+      environment: [...envCounts.entries()].map(([value, count]) => ({ value, count })),
+    });
+  }, [logs]);
 
   const severityCounts = useMemo(() => {
     const counts: Record<SeverityFilter, number> = { all: logs.length, error: 0, warn: 0, info: 0, debug: 0 };
@@ -286,10 +391,46 @@ export function LogExplorer({
   }, [logs]);
 
   const displayedLogs = useMemo(() => {
-    if (severityFilter === "all") return logs;
-    const pill = SEVERITY_PILLS.find((p) => p.key === severityFilter);
-    return pill ? logs.filter((l) => pill.test(l.severity_number)) : logs;
-  }, [logs, severityFilter]);
+    let list = logs;
+    if (severityFilter !== "all") {
+      const pill = SEVERITY_PILLS.find((p) => p.key === severityFilter);
+      if (pill) list = list.filter((l) => pill.test(l.severity_number));
+    }
+    if (attrFilters.length > 0) {
+      list = list.filter((log) => attrFilters.every((f) => matchesLogAttrFilter(log, f, format)));
+    }
+    return list;
+  }, [logs, severityFilter, attrFilters, format]);
+
+  const patternClusters = useMemo(() => clusterLogPatterns(displayedLogs), [displayedLogs]);
+
+  function addAttrFilter(field: string, value: string, exclude: boolean) {
+    setAttrFilters((prev) => {
+      if (prev.some((f) => f.field === field && f.value === value && f.exclude === exclude)) {
+        return prev;
+      }
+      return [...prev, { field, value, exclude }];
+    });
+  }
+
+  function removeAttrFilter(idx: number) {
+    setAttrFilters((prev) => prev.filter((_, i) => i !== idx));
+  }
+
+  function handleExportCsv() {
+    const cols = [...visibleColumns];
+    const rows = displayedLogs.map((log) => cols.map((col) => getLogFieldValue(log, col, format)));
+    downloadCsv("logs.csv", cols, rows);
+  }
+
+  function jumpToLatestTail() {
+    setIsTailPaused(false);
+    setPausedTailLogs(null);
+    userScrolledUp.current = false;
+    setScrolledAway(false);
+    const el = scrollContainerRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }
 
   const histogram = useMemo(
     () =>
@@ -396,6 +537,28 @@ export function LogExplorer({
           <p className="text-xs text-[var(--muted)]">Histogram unavailable</p>
         )
       }
+      sidebar={
+        showFacets ? (
+          <FacetSidebar
+            facets={authorizedFacets}
+            onFacetClick={(field, value) => {
+              if (field === "service") {
+                setService(value);
+              } else if (field === "level") {
+                const lower = value.toLowerCase();
+                if (lower === "error" || lower === "fatal") setSeverityFilter("error");
+                else if (lower === "warn") setSeverityFilter("warn");
+                else if (lower === "info") setSeverityFilter("info");
+                else setSeverityFilter("debug");
+              } else {
+                addAttrFilter(field, value, false);
+              }
+            }}
+            onCustomAttributeFilter={(field, value) => addAttrFilter(field, value, false)}
+            ariaLabel="Log facets"
+          />
+        ) : undefined
+      }
       renderTable={(selectedId, onSelect) => (
         <div className="flex flex-col flex-1 min-h-0 gap-2 overflow-y-auto">
           <section
@@ -417,39 +580,107 @@ export function LogExplorer({
             <MetricCard label="Info" value={String(severityCounts.info)} tone="info" />
           </section>
 
-          {/* Severity pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            <PillFilter
-              pills={SEVERITY_PILLS.map((pill) => ({
-                key: pill.key,
-                label: pill.label,
-                count: severityCounts[pill.key],
-                activeColor: SEVERITY_PILL_ACTIVE_COLOR[pill.key],
-              }))}
-              activeKey={severityFilter}
-              onSelect={(key) => setSeverityFilter(key as SeverityFilter)}
-              ariaLabel="Filter by severity"
-            />
-            <button
-              type="button"
-              onClick={() => setIsLive((v) => !v)}
-              className={[
-                "flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold border transition-colors",
-                isLive
-                  ? "border-[var(--bad)] text-[var(--bad)]"
-                  : "border-[var(--border)] text-[var(--muted)] hover:border-[var(--brand)] hover:text-[var(--text)]",
-              ].join(" ")}
-              aria-pressed={isLive}
-              aria-label={isLive ? "Stop tail mode" : "Start tail mode"}
-            >
-              {isLive && (
+          {attrFilters.length > 0 && (
+            <div data-testid="log-attr-filter-chips" className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-[var(--muted)]">Attribute filters:</span>
+              {attrFilters.map((f, idx) => (
                 <span
-                  className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--bad)] motion-safe:animate-pulse"
-                  aria-hidden="true"
-                />
+                  key={`${f.exclude ? "not" : "eq"}-${f.field}-${f.value}`}
+                  className="inline-flex items-center gap-1 rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-0.5"
+                >
+                  <span>{f.exclude ? `NOT ${f.field}=${f.value}` : `${f.field}=${f.value}`}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove filter ${f.field}=${f.value}`}
+                    onClick={() => removeAttrFilter(idx)}
+                    className="text-[var(--muted)] hover:text-[var(--text)]"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Severity pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <PillFilter
+                pills={SEVERITY_PILLS.map((pill) => ({
+                  key: pill.key,
+                  label: pill.label,
+                  count: severityCounts[pill.key],
+                  activeColor: SEVERITY_PILL_ACTIVE_COLOR[pill.key],
+                }))}
+                activeKey={severityFilter}
+                onSelect={(key) => setSeverityFilter(key as SeverityFilter)}
+                ariaLabel="Filter by severity"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLive((v) => !v);
+                  setIsTailPaused(false);
+                  setPausedTailLogs(null);
+                }}
+                className={[
+                  "flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold border transition-colors",
+                  isLive
+                    ? "border-[var(--bad)] text-[var(--bad)]"
+                    : "border-[var(--border)] text-[var(--muted)] hover:border-[var(--brand)] hover:text-[var(--text)]",
+                ].join(" ")}
+                aria-pressed={isLive}
+                aria-label={isLive ? "Stop tail mode" : "Start tail mode"}
+              >
+                {isLive && (
+                  <span
+                    className="inline-block w-1.5 h-1.5 rounded-full bg-[var(--bad)] motion-safe:animate-pulse"
+                    aria-hidden="true"
+                  />
+                )}
+                {isLive ? "Stop" : "Tail"}
+              </button>
+              {isLive && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    if (isTailPaused) {
+                      setIsTailPaused(false);
+                      setPausedTailLogs(null);
+                    } else {
+                      setPausedTailLogs([...liveTail.logs]);
+                      setIsTailPaused(true);
+                    }
+                  }}
+                >
+                  {isTailPaused ? "Resume tail" : "Pause tail"}
+                </Button>
               )}
-              {isLive ? "Stop" : "Tail"}
-            </button>
+              {isLive && (isTailPaused || scrolledAway) && (
+                <Button variant="secondary" onClick={jumpToLatestTail}>
+                  Jump to latest
+                </Button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <Button
+                variant={viewMode === "list" ? "primary" : "secondary"}
+                aria-pressed={viewMode === "list"}
+                onClick={() => setViewMode("list")}
+              >
+                Logs list
+              </Button>
+              <Button
+                variant={viewMode === "patterns" ? "primary" : "secondary"}
+                aria-pressed={viewMode === "patterns"}
+                onClick={() => setViewMode("patterns")}
+              >
+                Patterns
+              </Button>
+              <Button variant="secondary" onClick={handleExportCsv} disabled={displayedLogs.length === 0}>
+                Export CSV
+              </Button>
+            </div>
           </div>
 
           {isLive && userQuery?.trim() && (
@@ -480,6 +711,29 @@ export function LogExplorer({
                         : "No logs in the selected time range. Try widening the time window or checking your service filter."
                   }
                 />
+              ) : viewMode === "patterns" ? (
+                <div data-testid="log-patterns-view" className="p-2">
+                  <table className="data-table" aria-label="Log patterns">
+                    <thead>
+                      <tr>
+                        <th>Count</th>
+                        <th>Share</th>
+                        <th>Severity</th>
+                        <th>Pattern</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {patternClusters.map((cluster) => (
+                        <tr key={cluster.key} className="modern-table-row">
+                          <td className="tabular-nums font-mono">{cluster.count}</td>
+                          <td className="tabular-nums font-mono">{cluster.percentage.toFixed(1)}%</td>
+                          <td>{otelSeverity(cluster.severityNumber).label}</td>
+                          <td className="font-mono text-xs">{cluster.pattern}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               ) : (
                 <>
                   <LogResultsTable
@@ -515,6 +769,7 @@ export function LogExplorer({
             onClose={onClose}
             visibleColumns={visibleColumns}
             onToggleColumn={toggleColumn}
+            onAddFilter={addAttrFilter}
           />
         ) : null;
       }}
@@ -528,15 +783,27 @@ function LogContextSidebar({
   onClose,
   visibleColumns,
   onToggleColumn,
+  onAddFilter,
 }: {
   log: LogRecord;
   format: import("../lib/timeDisplay").TimeFormat;
   onClose: () => void;
   visibleColumns: string[];
   onToggleColumn: (key: string) => void;
+  onAddFilter: (field: string, value: string, exclude: boolean) => void;
 }) {
+  const [showSurrounding, setShowSurrounding] = useState(false);
   const entries = logContextEntries(log, format);
   const badges = infraLinks(log.resource_attributes ?? {});
+  const structuredJson = JSON.stringify(
+    {
+      body: log.body,
+      attributes: log.attributes ?? {},
+      resource_attributes: log.resource_attributes ?? {},
+    },
+    null,
+    2,
+  );
 
   return (
     <aside
@@ -552,6 +819,20 @@ function LogContextSidebar({
           Close
         </Button>
       </div>
+      <div className="mb-3">
+        <Button
+          variant="secondary"
+          aria-expanded={showSurrounding}
+          onClick={() => setShowSurrounding((v) => !v)}
+        >
+          View surrounding logs
+        </Button>
+      </div>
+      {showSurrounding && (
+        <div className="mb-3">
+          <LogContextView logId={log.log_id} onClose={() => setShowSurrounding(false)} />
+        </div>
+      )}
       <dl className="grid grid-cols-[minmax(88px,45%)_1fr] gap-x-3 gap-y-2 text-xs">
         {entries.map(([key, value]) => (
           <DlRow
@@ -572,6 +853,7 @@ function LogContextSidebar({
               <Link
                 to="/traces/$traceId"
                 params={{ traceId: log.trace_id }}
+                search={log.span_id ? { spanId: log.span_id } : undefined}
                 title="View parent trace"
                 className="text-[var(--brand)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
@@ -581,15 +863,46 @@ function LogContextSidebar({
               value
             )}
             <CopyButton value={value} label={`Copy ${key}`} />
+            {value && (
+              <>
+                <button
+                  type="button"
+                  aria-label={`Include ${key} = ${value}`}
+                  onClick={() => onAddFilter(key, value, false)}
+                  className="ml-1 text-[10px] font-bold text-[var(--muted)] hover:text-[var(--brand)]"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Exclude ${key} = ${value}`}
+                  onClick={() => onAddFilter(key, value, true)}
+                  className="ml-0.5 text-[10px] font-bold text-[var(--muted)] hover:text-[var(--bad)]"
+                >
+                  −
+                </button>
+              </>
+            )}
           </DlRow>
         ))}
       </dl>
+      <details className="mt-4 text-xs">
+        <summary className="cursor-pointer font-semibold text-[var(--text)]">JSON / Structured</summary>
+        <div className="relative mt-2">
+          <pre className="max-h-60 overflow-auto border border-[var(--border)] bg-[var(--surface-inset)] p-2 pr-6 font-mono text-[11px]">
+            {structuredJson}
+          </pre>
+          <CopyButton
+            value={structuredJson}
+            label="Copy structured JSON"
+            className="absolute right-1 top-1"
+          />
+        </div>
+      </details>
       {badges.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-1.5">
           {badges.map((link) => {
-            const parts = link.href.replace(/^\/infrastructure\//, "").split("/");
-            const entityType = parts[0] ?? "";
-            const entityId = decodeURIComponent(parts.slice(1).join("/"));
+            const { entityType, entityId } = parseInfraLinkParams(link.href);
             return (
               <Link
                 key={link.href}
