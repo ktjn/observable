@@ -53,7 +53,7 @@ async fn alert_evaluator_readyz_returns_200_when_dependencies_reachable() {
     use testcontainers_modules::{clickhouse::ClickHouse, postgres::Postgres};
 
     let pg = Postgres::default()
-        .with_tag("17")
+        .with_tag("19")
         .start()
         .await
         .expect("postgres started");
@@ -63,7 +63,7 @@ async fn alert_evaluator_readyz_returns_200_when_dependencies_reachable() {
     ));
 
     let ch = ClickHouse::default()
-        .with_tag("26.9")
+        .with_tag("26.11")
         .start()
         .await
         .expect("clickhouse started");

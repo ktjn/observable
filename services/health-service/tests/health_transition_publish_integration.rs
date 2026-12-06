@@ -76,7 +76,7 @@ impl Broker {
                 let host_port = pick_free_port();
                 let advertise_addr = format!("127.0.0.1:{host_port}");
                 let container: ContainerAsync<GenericImage> =
-                    GenericImage::new("redpandadata/redpanda", "v26.2.4")
+                    GenericImage::new("redpandadata/redpanda", "v26.3.1")
                         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda!"))
                         .with_cmd(vec![
                             "redpanda".to_string(),

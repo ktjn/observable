@@ -69,7 +69,7 @@ async fn redpanda_container_preserves_tenant_id_and_payload_across_queue_boundar
             let brokers = advertise_addr.clone();
 
             let container: ContainerAsync<GenericImage> =
-                GenericImage::new("redpandadata/redpanda", "v26.2.4")
+                GenericImage::new("redpandadata/redpanda", "v26.3.1")
                     .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda!"))
                     .with_cmd(vec![
                         "redpanda".to_string(),
@@ -158,7 +158,7 @@ async fn redpanda_container_preserves_tenant_id_and_payload_across_queue_boundar
 async fn queue_consumer_survives_broker_transport_loss_and_resumes_delivery() {
     let host_port = pick_free_port();
     let brokers = format!("127.0.0.1:{host_port}");
-    let broker = GenericImage::new("redpandadata/redpanda", "v26.2.4")
+    let broker = GenericImage::new("redpandadata/redpanda", "v26.3.1")
         .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda!"))
         .with_cmd(vec![
             "redpanda".to_string(),
@@ -269,7 +269,7 @@ async fn normalized_producer_splits_batch_larger_than_broker_message_limit() {
         None => {
             let host_port = pick_free_port();
             let brokers = format!("127.0.0.1:{host_port}");
-            let container = GenericImage::new("redpandadata/redpanda", "v26.2.4")
+            let container = GenericImage::new("redpandadata/redpanda", "v26.3.1")
                 .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda!"))
                 .with_cmd(vec![
                     "redpanda".to_string(),

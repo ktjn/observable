@@ -26,7 +26,7 @@ use tokio::sync::OnceCell;
 pub const EXTERNAL_URL_ENV: &str = "OBSERVABLE_TEST_POSTGRES_URL";
 
 /// Matches the `postgres` service in docker-compose.yml.
-const IMAGE_TAG: &str = "18";
+const IMAGE_TAG: &str = "19";
 
 /// Arbitrary constant key serializing template creation across processes.
 const TEMPLATE_LOCK_KEY: i64 = 0x6f62_735f_7465_6d70;

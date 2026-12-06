@@ -46,7 +46,7 @@ DROP TABLE IF EXISTS control.context_handoff_outbox;
 
 -- Approved exchange targets. Registering a target is the tenant admin's approval;
 -- nothing is ever sent to a URL that is not a registered, active target.
-CREATE TABLE response.exchange_targets (
+CREATE TABLE IF NOT EXISTS response.exchange_targets (
     target_id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id             UUID NOT NULL,
     kind                  TEXT NOT NULL CHECK (kind IN ('incident_handoff', 'notification', 'status_page', 'external_consumer')),
@@ -62,7 +62,7 @@ CREATE TABLE response.exchange_targets (
 );
 
 -- Every hand-off attempt outcome, so a failed hand-off is never silently lost (OBS-16-01).
-CREATE TABLE response.handoff_outbox (
+CREATE TABLE IF NOT EXISTS response.handoff_outbox (
     handoff_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id    UUID NOT NULL,
     kind         TEXT NOT NULL CHECK (kind IN ('incident', 'investigation')),
@@ -75,10 +75,10 @@ CREATE TABLE response.handoff_outbox (
     requested_by UUID,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX handoff_outbox_tenant_idx ON response.handoff_outbox (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS handoff_outbox_tenant_idx ON response.handoff_outbox (tenant_id, created_at DESC);
 
 -- Notification deliveries to approved enterprise channels (OBS-16-04).
-CREATE TABLE response.notification_deliveries (
+CREATE TABLE IF NOT EXISTS response.notification_deliveries (
     delivery_id  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id    UUID NOT NULL,
     target_id    UUID NOT NULL REFERENCES response.exchange_targets (target_id) ON DELETE CASCADE,
@@ -89,11 +89,11 @@ CREATE TABLE response.notification_deliveries (
     requested_by UUID,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX notification_deliveries_tenant_idx ON response.notification_deliveries (tenant_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS notification_deliveries_tenant_idx ON response.notification_deliveries (tenant_id, created_at DESC);
 
 -- External incident communications (OBS-30-01..04): drafted, approved by a different
 -- person, then released to one approved audience.
-CREATE TABLE response.incident_communications (
+CREATE TABLE IF NOT EXISTS response.incident_communications (
     communication_id   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id          UUID NOT NULL,
     incident_id        UUID NOT NULL,
@@ -114,7 +114,7 @@ CREATE TABLE response.incident_communications (
     CHECK (state = 'draft' OR approved_by IS NOT NULL),
     CHECK (state <> 'released' OR released_by IS NOT NULL)
 );
-CREATE INDEX incident_communications_tenant_idx
+CREATE INDEX IF NOT EXISTS incident_communications_tenant_idx
     ON response.incident_communications (tenant_id, incident_id, drafted_at);
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA response TO observable_response_role;

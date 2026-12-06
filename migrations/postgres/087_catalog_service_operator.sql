@@ -7,8 +7,11 @@
 -- ============================================================================
 
 ALTER TABLE catalog.services
-    ADD COLUMN operated_by TEXT NOT NULL DEFAULT 'internal'
+    ADD COLUMN IF NOT EXISTS operated_by TEXT NOT NULL DEFAULT 'internal'
         CHECK (operated_by IN ('internal', 'third_party')),
-    ADD COLUMN operator_provider_id UUID REFERENCES catalog.providers(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS operator_provider_id UUID REFERENCES catalog.providers(id) ON DELETE SET NULL;
+
+ALTER TABLE catalog.services
+    DROP CONSTRAINT IF EXISTS catalog_services_operator_provider_ck,
     ADD CONSTRAINT catalog_services_operator_provider_ck
         CHECK (operated_by = 'third_party' OR operator_provider_id IS NULL);

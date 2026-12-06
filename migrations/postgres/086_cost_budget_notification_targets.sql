@@ -8,20 +8,30 @@
 -- removed because they have no approved destination.
 -- ============================================================================
 
-DELETE FROM control.cost_budget_alerts;
-DELETE FROM control.cost_budgets;
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'control'
+          AND table_name = 'cost_budgets'
+          AND column_name = 'primary_url'
+    ) THEN
+        DELETE FROM control.cost_budget_alerts;
+        DELETE FROM control.cost_budgets;
 
-ALTER TABLE control.cost_budgets
-    ADD COLUMN primary_url TEXT NOT NULL,
-    ADD COLUMN backup_url  TEXT NOT NULL,
-    ADD COLUMN updated_by  UUID;
+        ALTER TABLE control.cost_budgets
+            ADD COLUMN primary_url TEXT NOT NULL,
+            ADD COLUMN backup_url  TEXT NOT NULL,
+            ADD COLUMN updated_by  UUID;
+    END IF;
+END $$;
 
 ALTER TABLE control.service_cost_attribution
-    ADD COLUMN recorded_by UUID;
+    ADD COLUMN IF NOT EXISTS recorded_by UUID;
 
 ALTER TABLE control.cost_budget_alerts
-    ADD COLUMN last_error   TEXT,
-    ADD COLUMN requested_by UUID;
+    ADD COLUMN IF NOT EXISTS last_error   TEXT,
+    ADD COLUMN IF NOT EXISTS requested_by UUID;
 
 -- Migration 080 created these tables after 041's one-time grant, so the scoped
 -- observable_control login could not use them (the old tests ran as the owner).
