@@ -10,33 +10,25 @@ test("renders metric label and value", () => {
 // --- sparkline tests ---
 
 test("renders sparkline SVG when sparkline prop has ≥2 points", () => {
-  const { container } = render(
-    <MetricCard label="P95" value="100ms" sparkline={[10, 20, 30]} />,
-  );
+  const { container } = render(<MetricCard label="P95" value="100ms" sparkline={[10, 20, 30]} />);
   const svg = container.querySelector("svg[aria-hidden]");
   expect(svg).toBeInTheDocument();
 });
 
 test("does NOT render sparkline SVG when sparkline prop has <2 points", () => {
-  const { container } = render(
-    <MetricCard label="P95" value="100ms" sparkline={[10]} />,
-  );
+  const { container } = render(<MetricCard label="P95" value="100ms" sparkline={[10]} />);
   const svg = container.querySelector("svg[aria-hidden]");
   expect(svg).not.toBeInTheDocument();
 });
 
 test("does NOT render sparkline SVG when sparkline prop is empty", () => {
-  const { container } = render(
-    <MetricCard label="P95" value="100ms" sparkline={[]} />,
-  );
+  const { container } = render(<MetricCard label="P95" value="100ms" sparkline={[]} />);
   const svg = container.querySelector("svg[aria-hidden]");
   expect(svg).not.toBeInTheDocument();
 });
 
 test("sparkline SVG is aria-hidden", () => {
-  const { container } = render(
-    <MetricCard label="P95" value="100ms" sparkline={[5, 10, 8, 12]} />,
-  );
+  const { container } = render(<MetricCard label="P95" value="100ms" sparkline={[5, 10, 8, 12]} />);
   const svg = container.querySelector("svg");
   expect(svg).toHaveAttribute("aria-hidden", "true");
 });
@@ -63,17 +55,13 @@ test("renders 'No change' when delta is 0", () => {
 
 test("delta span has descriptive aria-label for positive delta", () => {
   render(<MetricCard label="P95" value="100ms" delta={0.05} />);
-  const deltaEl = screen.getByLabelText(
-    "increased 5.0 percent vs previous window",
-  );
+  const deltaEl = screen.getByLabelText("increased 5.0 percent vs previous window");
   expect(deltaEl).toBeInTheDocument();
 });
 
 test("delta span has descriptive aria-label for negative delta", () => {
   render(<MetricCard label="P95" value="100ms" delta={-0.03} />);
-  const deltaEl = screen.getByLabelText(
-    "decreased 3.0 percent vs previous window",
-  );
+  const deltaEl = screen.getByLabelText("decreased 3.0 percent vs previous window");
   expect(deltaEl).toBeInTheDocument();
 });
 

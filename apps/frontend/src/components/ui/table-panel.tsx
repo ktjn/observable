@@ -8,10 +8,7 @@ export interface TablePanelProps extends HTMLAttributes<HTMLDivElement> {
 export function TablePanel({ children, className, ...props }: TablePanelProps) {
   return (
     <div
-      className={cn(
-        "bg-[var(--surface)] border border-[var(--border)] overflow-x-auto",
-        className,
-      )}
+      className={cn("bg-[var(--surface)] border border-[var(--border)] overflow-x-auto", className)}
       {...props}
     >
       {children}

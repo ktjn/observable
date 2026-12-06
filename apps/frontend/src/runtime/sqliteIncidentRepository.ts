@@ -20,8 +20,9 @@ interface SqliteDb {
 }
 
 const TENANT = "00000000-0000-0000-0000-000000000001";
-const schema = "CREATE TABLE IF NOT EXISTS incidents (tenant_id TEXT NOT NULL, incident_id TEXT PRIMARY KEY, incident_json TEXT NOT NULL);";
-const rows = <T,>(db: SqliteDb, options: SqlOptions): T[] =>
+const schema =
+  "CREATE TABLE IF NOT EXISTS incidents (tenant_id TEXT NOT NULL, incident_id TEXT PRIMARY KEY, incident_json TEXT NOT NULL);";
+const rows = <T>(db: SqliteDb, options: SqlOptions): T[] =>
   (db.exec({ ...options, returnValue: "resultRows", rowMode: "object" }) as T[]) ?? [];
 
 export class SqliteIncidentRepository {
@@ -30,7 +31,9 @@ export class SqliteIncidentRepository {
   static async open(): Promise<SqliteIncidentRepository> {
     const { default: init } = await import("@sqlite.org/sqlite-wasm");
     const sqlite3 = await init();
-    const repository = new SqliteIncidentRepository(new sqlite3.oo1.DB(":memory:", "c") as unknown as SqliteDb);
+    const repository = new SqliteIncidentRepository(
+      new sqlite3.oo1.DB(":memory:", "c") as unknown as SqliteDb,
+    );
     repository.db.exec(schema);
     repository.seed();
     return repository;
@@ -69,31 +72,36 @@ export class SqliteIncidentRepository {
       resolved_at: incident.resolved_at ?? null,
       resolved_by: (incident as unknown as { resolved_by?: string }).resolved_by ?? null,
       triggered_by_rule_id: incident.triggered_by_rule_id ?? null,
-      related_deployment_id: (incident as unknown as { related_deployment_id?: string }).related_deployment_id ?? null,
+      related_deployment_id:
+        (incident as unknown as { related_deployment_id?: string }).related_deployment_id ?? null,
       runbook_url: null,
-      rule_name: incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.paymentErrorRate
-        ? "payment error rate > 5%"
-        : incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.checkoutLatency
-          ? "checkout p95 latency > 500ms"
-          : null,
-      timeline: (incident as unknown as { timeline?: IncidentDetailResponse["timeline"] }).timeline ?? [{
-        event_time: incident.triggered_at,
-        event_type: "triggered",
-        actor: "alert-evaluator",
-        message: `Incident triggered: ${incident.title}`,
-      }],
-      impacted_service: incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.paymentErrorRate
-        ? "payment"
-        : incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.checkoutLatency
-          ? "checkout"
-          : "inventory",
+      rule_name:
+        incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.paymentErrorRate
+          ? "payment error rate > 5%"
+          : incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.checkoutLatency
+            ? "checkout p95 latency > 500ms"
+            : null,
+      timeline: (incident as unknown as { timeline?: IncidentDetailResponse["timeline"] }).timeline ?? [
+        {
+          event_time: incident.triggered_at,
+          event_type: "triggered",
+          actor: "alert-evaluator",
+          message: `Incident triggered: ${incident.title}`,
+        },
+      ],
+      impacted_service:
+        incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.paymentErrorRate
+          ? "payment"
+          : incident.triggered_by_rule_id === DEMO_ALERT_RULE_IDS.checkoutLatency
+            ? "checkout"
+            : "inventory",
     };
   }
 
   acknowledge(
     tenantId: string,
     incidentId: string,
-    payload?: { actor?: string; message?: string }
+    payload?: { actor?: string; message?: string },
   ): IncidentDetailResponse {
     const detail = this.getDetail(tenantId, incidentId);
     if (!detail) throw new Error("Incident not found");
@@ -122,7 +130,7 @@ export class SqliteIncidentRepository {
     tenantId: string,
     incidentId: string,
     status: string,
-    payload?: { actor?: string; message?: string }
+    payload?: { actor?: string; message?: string },
   ): IncidentDetailResponse {
     const detail = this.getDetail(tenantId, incidentId);
     if (!detail) throw new Error("Incident not found");
@@ -152,7 +160,7 @@ export class SqliteIncidentRepository {
   resolve(
     tenantId: string,
     incidentId: string,
-    payload?: { actor?: string; message?: string }
+    payload?: { actor?: string; message?: string },
   ): IncidentDetailResponse {
     const detail = this.getDetail(tenantId, incidentId);
     if (!detail) throw new Error("Incident not found");
@@ -177,12 +185,7 @@ export class SqliteIncidentRepository {
     return updated;
   }
 
-  addComment(
-    tenantId: string,
-    incidentId: string,
-    message: string,
-    actor?: string
-  ): IncidentDetailResponse {
+  addComment(tenantId: string, incidentId: string, message: string, actor?: string): IncidentDetailResponse {
     const detail = this.getDetail(tenantId, incidentId);
     if (!detail) throw new Error("Incident not found");
     const now = new Date().toISOString();
@@ -207,7 +210,7 @@ export class SqliteIncidentRepository {
     tenantId: string,
     incidentId: string,
     deploymentId: string,
-    payload?: { actor?: string; message?: string }
+    payload?: { actor?: string; message?: string },
   ): IncidentDetailResponse {
     const detail = this.getDetail(tenantId, incidentId);
     if (!detail) throw new Error("Incident not found");

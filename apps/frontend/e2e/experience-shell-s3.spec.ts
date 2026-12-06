@@ -131,12 +131,14 @@ async function mockS3Api(page: Page, options: { unauthorizedTraces?: boolean } =
 }
 
 test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
-  test("OBS-22-01 & OBS-22-05 & UX-02: baseline comparison, period-length mismatch, units/aggregation, and pinned refresh", async ({ page }) => {
+  test("OBS-22-01 & OBS-22-05 & UX-02: baseline comparison, period-length mismatch, units/aggregation, and pinned refresh", async ({
+    page,
+  }) => {
     await mockS3Api(page);
     await page.goto("/services/checkout");
 
-    const responseTimeGraph = page.getByRole("group", { name: "Service response time graph" });
-    const throughputGraph = page.getByRole("group", { name: "Service throughput graph" });
+    const responseTimeGraph = page.getByRole("region", { name: "Service response time graph" });
+    const throughputGraph = page.getByRole("region", { name: "Service throughput graph" });
     await expect(responseTimeGraph).toBeVisible();
     await expect(throughputGraph).toBeVisible();
     await expect(responseTimeGraph).toContainText("P95 (p95 · ms)");
@@ -161,18 +163,22 @@ test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
 
     // Aggregation change on metrics workspace updates legend & never labels rate as count.
     await page.goto("/services/checkout/metrics");
-    const metricGraph = page.getByRole("group", { name: "Graph for http.server.request.count" });
+    const metricGraph = page.getByRole("region", { name: "Graph for http.server.request.count" });
     await expect(metricGraph).toContainText("http.server.request.count (raw · count)");
     await page.getByLabel("Metric aggregation").selectOption("rate");
     await expect(metricGraph).toContainText("http.server.request.count (rate · 1/s)");
     await expect(metricGraph).not.toContainText("(rate · count)");
   });
 
-  test("OBS-22-02, OBS-22-03 & OBS-22-11: authorized facets, URL manipulation guard, and withheld contributing evidence", async ({ page }) => {
+  test("OBS-22-02, OBS-22-03 & OBS-22-11: authorized facets, URL manipulation guard, and withheld contributing evidence", async ({
+    page,
+  }) => {
     await mockS3Api(page);
     await page.goto("/traces?dimension=secret_pii");
 
-    await expect(page.getByTestId("restricted-filter-notice")).toContainText('Restricted filter dimension "secret_pii"');
+    await expect(page.getByTestId("restricted-filter-notice")).toContainText(
+      'Restricted filter dimension "secret_pii"',
+    );
     await expect(page.getByTestId("trace-evidence-disclosure")).toContainText("Units: count");
 
     // Authorized facet refinement preserves time range.
@@ -185,5 +191,20 @@ test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
     await mockS3Api(page, { unauthorizedTraces: true });
     await page.goto("/traces");
     await expect(page.getByText("Contributing evidence withheld")).toBeVisible();
+  });
+
+  // Facet items are native <button>s, so Enter activation comes from the
+  // browser. jsdom cannot synthesise that, so it is asserted here instead.
+  test("activates a facet with the keyboard", async ({ page }) => {
+    await mockS3Api(page);
+    await page.goto("/traces");
+
+    const facets = page.getByRole("complementary", { name: "Trace facets" });
+    const webFacet = facets.getByRole("button", { name: /web/ });
+    await webFacet.focus();
+    await expect(webFacet).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByTestId("trace-evidence-disclosure")).toContainText("Channel: web");
   });
 });

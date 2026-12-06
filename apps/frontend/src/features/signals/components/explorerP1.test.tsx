@@ -2,11 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { FacetSidebar } from "../../../components/FacetSidebar";
-import {
-  ExplorerControlsBar,
-  buildSharedViewUrl,
-  type ExplorerRefinement,
-} from "./ExplorerControlsBar";
+import { ExplorerControlsBar, buildSharedViewUrl, type ExplorerRefinement } from "./ExplorerControlsBar";
 
 function ExplorerHarness() {
   const [visualMode, setVisualMode] = useState<"all" | "failures" | "latency" | "usage">("all");
@@ -35,9 +31,27 @@ function ExplorerHarness() {
         groupBy={groupBy}
         onGroupByChange={setGroupBy}
         comparisonSubjects={[
-          { id: "checkout-prev", label: "checkout (previous release)", errorRatePercent: 0.4, p95LatencyMs: 180, requestRateRps: 115 },
-          { id: "payment", label: "payment (incident window)", errorRatePercent: 6.2, p95LatencyMs: 740, requestRateRps: 98 },
-          { id: "checkout-curr", label: "checkout (current release)", errorRatePercent: 4.8, p95LatencyMs: 610, requestRateRps: 120 },
+          {
+            id: "checkout-prev",
+            label: "checkout (previous release)",
+            errorRatePercent: 0.4,
+            p95LatencyMs: 180,
+            requestRateRps: 115,
+          },
+          {
+            id: "payment",
+            label: "payment (incident window)",
+            errorRatePercent: 6.2,
+            p95LatencyMs: 740,
+            requestRateRps: 98,
+          },
+          {
+            id: "checkout-curr",
+            label: "checkout (current release)",
+            errorRatePercent: 4.8,
+            p95LatencyMs: 610,
+            requestRateRps: 120,
+          },
         ]}
         selectedCompareIds={compareIds}
         onCompareIdsChange={setCompareIds}
@@ -54,9 +68,7 @@ function ExplorerHarness() {
       <FacetSidebar
         facets={{ service: [{ value: "checkout", count: 42 }] }}
         onFacetClick={(field, value) => setRefinements((prev) => [...prev, { field, value }])}
-        onCustomAttributeFilter={(field, value) =>
-          setRefinements((prev) => [...prev, { field, value }])
-        }
+        onCustomAttributeFilter={(field, value) => setRefinements((prev) => [...prev, { field, value }])}
       />
       <div data-testid="harness-state">
         mode={visualMode};count={refinements.length};group={groupBy};syntax={appliedSyntax ?? "none"}

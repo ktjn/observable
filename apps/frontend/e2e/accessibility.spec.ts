@@ -12,10 +12,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -175,12 +177,8 @@ const FIXTURE_INFRASTRUCTURE_ENTITY = {
 test.describe("trace detail waterfall", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
-    await page.route(`**/v1/traces/${TRACE_ID}`, (route) =>
-      route.fulfill({ json: FIXTURE_TRACE })
-    );
-    await page.route("**/v1/logs**", (route) =>
-      route.fulfill({ json: EMPTY_LOGS })
-    );
+    await page.route(`**/v1/traces/${TRACE_ID}`, (route) => route.fulfill({ json: FIXTURE_TRACE }));
+    await page.route("**/v1/logs**", (route) => route.fulfill({ json: EMPTY_LOGS }));
   });
 
   test("has no axe violations", async ({ page }) => {
@@ -197,11 +195,9 @@ test.describe("log search", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
     await page.route("**/v1/nlq", (route) =>
-      route.fulfill({ json: { type: "frame", frame: { data: FIXTURE_LOGS.logs } } })
+      route.fulfill({ json: { type: "frame", frame: { data: FIXTURE_LOGS.logs } } }),
     );
-    await page.route("**/v1/logs/histogram**", (route) =>
-      route.fulfill({ json: EMPTY_LOG_HISTOGRAM })
-    );
+    await page.route("**/v1/logs/histogram**", (route) => route.fulfill({ json: EMPTY_LOG_HISTOGRAM }));
   });
 
   test("has no axe violations", async ({ page }) => {
@@ -233,11 +229,9 @@ test.describe("log search (dark mode)", () => {
       window.localStorage.setItem("observable.contrast", "default");
     });
     await page.route("**/v1/nlq", (route) =>
-      route.fulfill({ json: { type: "frame", frame: { data: FIXTURE_LOGS.logs } } })
+      route.fulfill({ json: { type: "frame", frame: { data: FIXTURE_LOGS.logs } } }),
     );
-    await page.route("**/v1/logs/histogram**", (route) =>
-      route.fulfill({ json: EMPTY_LOG_HISTOGRAM })
-    );
+    await page.route("**/v1/logs/histogram**", (route) => route.fulfill({ json: EMPTY_LOG_HISTOGRAM }));
   });
 
   test("has no color-contrast violations", async ({ page }) => {
@@ -253,12 +247,8 @@ test.describe("log search (dark mode)", () => {
 test.describe("services catalog", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
-    await page.route("**/v1/environments**", (route) =>
-      route.fulfill({ json: FIXTURE_ENVIRONMENTS })
-    );
-    await page.route("**/v1/services**", (route) =>
-      route.fulfill({ json: FIXTURE_SERVICES })
-    );
+    await page.route("**/v1/environments**", (route) => route.fulfill({ json: FIXTURE_ENVIRONMENTS }));
+    await page.route("**/v1/services**", (route) => route.fulfill({ json: FIXTURE_SERVICES }));
   });
 
   test("has no axe violations", async ({ page }) => {
@@ -277,12 +267,8 @@ test.describe("services catalog (dark mode)", () => {
       window.localStorage.setItem("observable.theme", "dark");
       window.localStorage.setItem("observable.contrast", "default");
     });
-    await page.route("**/v1/environments**", (route) =>
-      route.fulfill({ json: FIXTURE_ENVIRONMENTS })
-    );
-    await page.route("**/v1/services**", (route) =>
-      route.fulfill({ json: FIXTURE_SERVICES })
-    );
+    await page.route("**/v1/environments**", (route) => route.fulfill({ json: FIXTURE_ENVIRONMENTS }));
+    await page.route("**/v1/services**", (route) => route.fulfill({ json: FIXTURE_SERVICES }));
   });
 
   // Covers the "service review" inline link specifically -- it's the one
@@ -321,13 +307,11 @@ test.describe("service and infrastructure detail", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
     await page.route("**/v1/services/checkout/summary**", (route) =>
-      route.fulfill({ json: FIXTURE_SERVICE_SUMMARY })
+      route.fulfill({ json: FIXTURE_SERVICE_SUMMARY }),
     );
-    await page.route("**/v1/deployments**", (route) =>
-      route.fulfill({ json: { items: [] } })
-    );
+    await page.route("**/v1/deployments**", (route) => route.fulfill({ json: { items: [] } }));
     await page.route("**/v1/infrastructure**", (route) =>
-      route.fulfill({ json: { items: [FIXTURE_INFRASTRUCTURE_ENTITY] } })
+      route.fulfill({ json: { items: [FIXTURE_INFRASTRUCTURE_ENTITY] } }),
     );
     await page.route("**/v1/infrastructure/pod/**", (route) =>
       route.fulfill({
@@ -339,14 +323,10 @@ test.describe("service and infrastructure detail", () => {
             metrics: "/services/checkout/metrics?resource_attr=k8s.pod.name:checkout-pod-1",
           },
         },
-      })
+      }),
     );
-    await page.route("**/v1/metrics**", (route) =>
-      route.fulfill({ json: FIXTURE_METRICS })
-    );
-    await page.route("**/v1/metrics/points**", (route) =>
-      route.fulfill({ json: FIXTURE_METRIC_POINTS })
-    );
+    await page.route("**/v1/metrics**", (route) => route.fulfill({ json: FIXTURE_METRICS }));
+    await page.route("**/v1/metrics/points**", (route) => route.fulfill({ json: FIXTURE_METRIC_POINTS }));
   });
 
   test("service detail has no axe violations", async ({ page }) => {
@@ -375,12 +355,8 @@ test.describe("service and infrastructure detail", () => {
 
 test("detects injected violation (harness proof)", async ({ page }) => {
   await mockAuth(page);
-  await page.route("**/v1/nlq", (route) =>
-    route.fulfill({ json: { type: "frame", frame: { data: [] } } })
-  );
-  await page.route("**/v1/logs/histogram**", (route) =>
-    route.fulfill({ json: EMPTY_LOG_HISTOGRAM })
-  );
+  await page.route("**/v1/nlq", (route) => route.fulfill({ json: { type: "frame", frame: { data: [] } } }));
+  await page.route("**/v1/logs/histogram**", (route) => route.fulfill({ json: EMPTY_LOG_HISTOGRAM }));
   await page.goto("/logs");
   await page.waitForSelector("text=No logs found");
   await page.evaluate(() => {

@@ -122,6 +122,7 @@ export default function DashboardsPage() {
                 aria-label="New dashboard name"
                 className="px-2.5 py-1 text-sm border border-[var(--border)] bg-transparent text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--brand)]"
                 onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+                // biome-ignore lint/a11y/noAutofocus: revealed on demand by "New dashboard", so moving focus here is the expected behaviour rather than a surprise on page load
                 autoFocus
               />
               <Button onClick={handleCreate} disabled={createSubmitting}>
@@ -130,9 +131,7 @@ export default function DashboardsPage() {
               <Button variant="secondary" onClick={handleCancelCreate}>
                 Cancel
               </Button>
-              {createError && (
-                <span className="text-sm text-[var(--bad)]">{createError}</span>
-              )}
+              {createError && <span className="text-sm text-[var(--bad)]">{createError}</span>}
             </>
           ) : (
             <>
@@ -169,7 +168,7 @@ export default function DashboardsPage() {
           description="Create your first dashboard by promoting a query from Logs, Traces, or Metrics."
         />
       ) : (
-        <div
+        <section
           className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
           aria-label="Dashboard cards"
         >
@@ -182,7 +181,7 @@ export default function DashboardsPage() {
               deletePending={deleteMutation.isPending}
             />
           ))}
-        </div>
+        </section>
       )}
 
       <ConfirmDialog

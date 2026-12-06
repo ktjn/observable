@@ -41,7 +41,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
             }, {}),
           ).toString()}`
         : "";
-      return <a href={`${resolvedTo}${query}`} {...props}>{children}</a>;
+      return (
+        <a href={`${resolvedTo}${query}`} {...props}>
+          {children}
+        </a>
+      );
     },
   };
 });
@@ -99,7 +103,7 @@ test("renders waterfall with spans", () => {
           <TraceDetail traceId="abc" spans={[baseSpan]} />
         </TimeDisplayProvider>
       </TenantContextProvider>
-    </QueryClientProvider>
+    </QueryClientProvider>,
   );
   expect(screen.getByText(/POST \/order/)).toBeInTheDocument();
   expect(screen.getAllByText("5.00ms").length).toBeGreaterThanOrEqual(1);
@@ -145,7 +149,7 @@ test("omits infra section entirely when no span has resource_attributes", () => 
           <TraceDetail traceId="abc" spans={[baseSpan]} />
         </TimeDisplayProvider>
       </TenantContextProvider>
-    </QueryClientProvider>
+    </QueryClientProvider>,
   );
   expect(screen.queryByText(/Infrastructure/)).not.toBeInTheDocument();
 });
@@ -164,9 +168,7 @@ test("omits infra section when resource_attributes has no recognised infra keys"
 test("span context panel scrolls internally when content overflows", () => {
   const span = {
     ...baseSpan,
-    attributes: Object.fromEntries(
-      Array.from({ length: 50 }, (_, i) => [`attr.${i}`, `value-${i}`]),
-    ),
+    attributes: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`attr.${i}`, `value-${i}`])),
   };
   render(<TraceDetail traceId="abc" spans={[span]} />, { wrapper });
 
@@ -239,7 +241,7 @@ test("renders service color legend with unique service names", () => {
     service_name: "payment",
   };
   render(<TraceDetail traceId="abc" spans={[baseSpan, paymentSpan]} />, { wrapper });
-  const legend = screen.getByRole("generic", { name: "Service color legend" });
+  const legend = screen.getByRole("region", { name: "Service color legend" });
   expect(legend).toBeInTheDocument();
   expect(legend).toHaveTextContent("checkout");
   expect(legend).toHaveTextContent("payment");
@@ -248,7 +250,7 @@ test("renders service color legend with unique service names", () => {
 test("service color legend deduplicates services", () => {
   const span2 = { ...baseSpan, span_id: "222" };
   render(<TraceDetail traceId="abc" spans={[baseSpan, span2]} />, { wrapper });
-  const legend = screen.getByRole("generic", { name: "Service color legend" });
+  const legend = screen.getByRole("region", { name: "Service color legend" });
   expect(legend.querySelectorAll("span[aria-hidden]")).toHaveLength(1);
 });
 

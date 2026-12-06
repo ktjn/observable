@@ -10,7 +10,9 @@ const MOCK_USER = {
 async function mockCommon(page: Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } }),
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
     route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
@@ -59,9 +61,7 @@ async function mockIncident(
     currentStatus = "resolved";
     return route.fulfill({ json: { status: "resolved" } });
   });
-  await page.route("**/v1/topology/map**", (route) =>
-    route.fulfill({ json: { nodes: [], edges: [] } }),
-  );
+  await page.route("**/v1/topology/map**", (route) => route.fulfill({ json: { nodes: [], edges: [] } }));
 
   return {
     getAckCalls: () => ackCalls,
@@ -168,7 +168,9 @@ test.describe("Phase 3 S4: Interaction states, action feedback & WCAG 2.2 AA", (
     await page.route("**/v1/events/changes**", (route) => route.fulfill({ json: { items: [] } }));
     await page.route("**/v1/change-events**", (route) => route.fulfill({ json: { items: [] } }));
     await page.route("**/v1/metrics**", (route) => route.fulfill({ json: { metrics: [] } }));
-    await page.route("**/v1/nlq**", (route) => route.fulfill({ json: { type: "frame", frame: { schema: [], data: [] } } }));
+    await page.route("**/v1/nlq**", (route) =>
+      route.fulfill({ json: { type: "frame", frame: { schema: [], data: [] } } }),
+    );
     await page.route("**/v1/logs**", (route) => route.fulfill({ json: { items: [], total: 0 } }));
     await page.route("**/v1/traces/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
 
@@ -176,11 +178,11 @@ test.describe("Phase 3 S4: Interaction states, action feedback & WCAG 2.2 AA", (
 
     const errorAlert = page.getByRole("alert").filter({ hasText: "Failed to load response time history" });
     await expect(errorAlert).toBeVisible();
-    await expect(page.getByRole("group", { name: "Service response time and throughput graph" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Service response time graph" })).toHaveCount(0);
 
     shouldFail = false;
     await errorAlert.getByRole("button", { name: "Retry" }).click();
-    await expect(page.getByRole("group", { name: "Service response time graph" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Service response time graph" })).toBeVisible();
 
     const axe = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])

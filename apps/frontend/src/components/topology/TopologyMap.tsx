@@ -69,6 +69,7 @@ function DraggableNode({ svc, pos, isActive, isFocused, onClick, onDrag }: Dragg
   }
 
   return (
+    // biome-ignore lint/a11y/useSemanticElements: <button> is not valid SVG content, so role+tabIndex is the only way to make an SVG group operable
     <g
       role="button"
       tabIndex={0}
@@ -112,9 +113,7 @@ export function TopologyMap({
   onBackgroundClick,
 }: TopologyMapProps) {
   const services =
-    allServices.length > 0
-      ? allServices
-      : Array.from(new Set(edges.flatMap((e) => [e.caller, e.callee])));
+    allServices.length > 0 ? allServices : Array.from(new Set(edges.flatMap((e) => [e.caller, e.callee])));
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState({ w: 800, h: 600 });
@@ -138,6 +137,7 @@ export function TopologyMap({
   const svgRef = useRef<SVGSVGElement>(null);
   const [transform, setTransform] = useState<d3.ZoomTransform>(d3.zoomIdentity);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the joined id strings are stable value keys; depending on the services/edges arrays themselves would restart the d3 force simulation on every render and discard node positions.
   useEffect(() => {
     const prevById = new Map(nodesRef.current.map((n) => [n.id, n]));
     const nodes: SimNode[] = services.map((id) => {
@@ -237,29 +237,17 @@ export function TopologyMap({
         height="100%"
         style={{ background: "var(--surface)", borderRadius: "var(--radius-md)", display: "block" }}
       >
+        <title>Service dependency topology</title>
         <defs>
-          <marker
-            id="arrowhead"
-            markerWidth="10"
-            markerHeight="7"
-            refX="28"
-            refY="3.5"
-            orient="auto"
-          >
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
             <polygon points="0 0, 10 3.5, 0 7" fill="var(--muted)" />
           </marker>
-          <marker
-            id="arrowhead-error"
-            markerWidth="10"
-            markerHeight="7"
-            refX="28"
-            refY="3.5"
-            orient="auto"
-          >
+          <marker id="arrowhead-error" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
             <polygon points="0 0, 10 3.5, 0 7" fill="var(--status-danger-solid)" />
           </marker>
         </defs>
 
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: transparent background click-catcher whose only effect is deselecting; the nodes themselves stay keyboard operable */}
         <rect
           width={w}
           height={h}
@@ -276,14 +264,13 @@ export function TopologyMap({
 
             const isError = edge.error_rate > 0.05;
             const isActive =
-              !focusedService ||
-              edge.caller === focusedService ||
-              edge.callee === focusedService;
+              !focusedService || edge.caller === focusedService || edge.callee === focusedService;
 
             const midX = (start.x + end.x) / 2;
             const midY = (start.y + end.y) / 2;
 
             return (
+              // biome-ignore lint/a11y/useSemanticElements: <button> is not valid SVG content, so role+tabIndex is the only way to make an SVG group operable
               <g
                 key={`${edge.caller}→${edge.callee}`}
                 role="button"
@@ -293,12 +280,8 @@ export function TopologyMap({
                 onClick={(e) => {
                   e.stopPropagation();
                   const svgEl = svgRef.current;
-                  const screenX = svgEl
-                    ? svgEl.getBoundingClientRect().left + transform.applyX(midX)
-                    : midX;
-                  const screenY = svgEl
-                    ? svgEl.getBoundingClientRect().top + transform.applyY(midY)
-                    : midY;
+                  const screenX = svgEl ? svgEl.getBoundingClientRect().left + transform.applyX(midX) : midX;
+                  const screenY = svgEl ? svgEl.getBoundingClientRect().top + transform.applyY(midY) : midY;
                   onEdgeClick(
                     edge,
                     screenX - (svgEl?.getBoundingClientRect().left ?? 0),
@@ -310,12 +293,8 @@ export function TopologyMap({
                   e.preventDefault();
                   e.stopPropagation();
                   const svgEl = svgRef.current;
-                  const screenX = svgEl
-                    ? svgEl.getBoundingClientRect().left + transform.applyX(midX)
-                    : midX;
-                  const screenY = svgEl
-                    ? svgEl.getBoundingClientRect().top + transform.applyY(midY)
-                    : midY;
+                  const screenX = svgEl ? svgEl.getBoundingClientRect().left + transform.applyX(midX) : midX;
+                  const screenY = svgEl ? svgEl.getBoundingClientRect().top + transform.applyY(midY) : midY;
                   onEdgeClick(
                     edge,
                     screenX - (svgEl?.getBoundingClientRect().left ?? 0),
@@ -333,14 +312,7 @@ export function TopologyMap({
                   markerEnd={isError ? "url(#arrowhead-error)" : "url(#arrowhead)"}
                   opacity={isActive ? 0.6 : 0.15}
                 />
-                <line
-                  x1={start.x}
-                  y1={start.y}
-                  x2={end.x}
-                  y2={end.y}
-                  stroke="transparent"
-                  strokeWidth={16}
-                />
+                <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke="transparent" strokeWidth={16} />
                 <title>{`${edge.caller} → ${edge.callee}\n${edge.request_count} reqs, ${(edge.error_rate * 100).toFixed(1)}% err, ${edge.p95_latency_ms.toFixed(1)}ms p95`}</title>
               </g>
             );

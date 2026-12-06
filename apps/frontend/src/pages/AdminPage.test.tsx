@@ -88,11 +88,11 @@ test("renders the tenant usage report for the admin overview", async () => {
   expect(screen.getByText(TENANT_ID)).toBeInTheDocument();
   expect(within(screen.getAllByRole("table")[0]).getByText("Tenant admin")).toBeInTheDocument();
 
-  const usageSummary = await screen.findByRole("group", { name: "Usage summary" });
+  const usageSummary = await screen.findByRole("region", { name: "Usage summary" });
   expect(within(usageSummary).getByText("Cost index")).toBeInTheDocument();
   expect(within(usageSummary).getByText("2434")).toBeInTheDocument();
 
-  const telemetry = screen.getByRole("group", { name: "Telemetry volume" });
+  const telemetry = screen.getByRole("region", { name: "Telemetry volume" });
   expect(within(telemetry).getByText("Spans")).toBeInTheDocument();
   expect(within(telemetry).getByText("124")).toBeInTheDocument();
   expect(within(telemetry).getByText("Logs")).toBeInTheDocument();
@@ -100,7 +100,7 @@ test("renders the tenant usage report for the admin overview", async () => {
   expect(within(telemetry).getByText("Metric points")).toBeInTheDocument();
   expect(within(telemetry).getByText("302")).toBeInTheDocument();
 
-  const controlPlane = screen.getByRole("group", { name: "Control-plane activity" });
+  const controlPlane = screen.getByRole("region", { name: "Control-plane activity" });
   expect(within(controlPlane).getByText("Query reads")).toBeInTheDocument();
   expect(within(controlPlane).getByText("17")).toBeInTheDocument();
   expect(within(controlPlane).getByText("Credential denials")).toBeInTheDocument();
@@ -185,14 +185,14 @@ test("renders zero usage without an empty state", async () => {
   render(<App />);
 
   await screen.findByRole("heading", { name: "Admin Console" });
-  const usageSummary = await screen.findByRole("group", { name: "Usage summary" });
+  const usageSummary = await screen.findByRole("region", { name: "Usage summary" });
   expect(within(usageSummary).getByText("Cost index")).toBeInTheDocument();
   expect(within(usageSummary).getAllByText("0")).toHaveLength(4);
 
-  const telemetry = screen.getByRole("group", { name: "Telemetry volume" });
+  const telemetry = screen.getByRole("region", { name: "Telemetry volume" });
   expect(within(telemetry).getAllByText("0")).toHaveLength(4);
 
-  const controlPlane = screen.getByRole("group", { name: "Control-plane activity" });
+  const controlPlane = screen.getByRole("region", { name: "Control-plane activity" });
   expect(within(controlPlane).getAllByText("0")).toHaveLength(5);
 });
 
@@ -247,7 +247,7 @@ test("renders tenant context and an inline error when the usage report fails", a
   expect(alert).toHaveTextContent(/Failed to load the tenant usage report/i);
   expect(screen.queryByText("Loading admin console…")).not.toBeInTheDocument();
   expect(screen.queryByText("Loading usage report…")).not.toBeInTheDocument();
-  expect(screen.queryByRole("group", { name: "Usage summary" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Usage summary" })).not.toBeInTheDocument();
 });
 
 test("renders the fleet management page at /admin/fleet", async () => {

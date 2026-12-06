@@ -19,14 +19,14 @@ describe("view unification", () => {
 
   it("routes all log viewing through the LogExplorer component", () => {
     expect(logSearchSource).toContain("export function LogExplorer");
-    expect(serviceDetailSource).toContain("import { LogExplorer } from \"./LogSearch\"");
+    expect(serviceDetailSource).toContain('import { LogExplorer } from "./LogSearch"');
     expect(serviceDetailSource).not.toContain("searchLogs");
     expect(serviceDetailSource).not.toContain("LogResultsTable");
   });
 
   it("routes all trace viewing through the TraceExplorer component", () => {
     expect(traceSearchSource).toContain("export function TraceExplorer");
-    expect(serviceDetailSource).toContain("import { TraceExplorer } from \"./TraceSearch\"");
+    expect(serviceDetailSource).toContain('import { TraceExplorer } from "./TraceSearch"');
     expect(serviceDetailSource).not.toContain("searchTraces");
     expect(serviceDetailSource).not.toContain("TraceResultsTable");
   });

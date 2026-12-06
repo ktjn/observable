@@ -59,20 +59,8 @@ import {
 } from "../api/savedViews";
 import type { InfrastructureEntitySummary } from "../api/infrastructure";
 import { listInfrastructure, getInfrastructureDetail } from "../api/infrastructure";
-import {
-  getFirstSignalStatus,
-  getConfig,
-  saveLlmConfig,
-  fetchAvailableModels,
-} from "../api/setup";
-import {
-  listTokens,
-  createToken,
-  revokeToken,
-  renewToken,
-  restoreToken,
-  deleteToken,
-} from "../api/tokens";
+import { getFirstSignalStatus, getConfig, saveLlmConfig, fetchAvailableModels } from "../api/setup";
+import { listTokens, createToken, revokeToken, renewToken, restoreToken, deleteToken } from "../api/tokens";
 import {
   listMembers,
   addMember,
@@ -261,7 +249,6 @@ const STUB_LOG_FRAME: VisualizationFrame = {
   approximation_statement: "",
 };
 
-
 /**
  * Alert-rule / incident / deployment fixtures. Like the dashboards store,
  * these are control-plane content with no DuckDB table to plan against, so
@@ -278,10 +265,9 @@ const STUB_LOG_FRAME: VisualizationFrame = {
 
 let infrastructureRepository: SqliteInfrastructureRepository | null = null;
 async function getInfrastructureRepository(): Promise<SqliteInfrastructureRepository> {
-  return (infrastructureRepository ??= await SqliteInfrastructureRepository.open());
+  infrastructureRepository ??= await SqliteInfrastructureRepository.open();
+  return infrastructureRepository;
 }
-
-
 
 /**
  * Legacy fixture retained temporarily for non-runtime documentation examples.
@@ -311,7 +297,7 @@ function infrastructureFixture(): InfrastructureEntitySummary[] {
       cpu_usage: 38,
       memory_usage: 61,
       disk_usage: 47,
-      network_io: 1_204
+      network_io: 1_204,
     },
     {
       ...base,
@@ -327,7 +313,7 @@ function infrastructureFixture(): InfrastructureEntitySummary[] {
       cpu_usage: 45,
       memory_usage: 58,
       disk_usage: 40,
-      network_io: 980
+      network_io: 980,
     },
     {
       ...base,
@@ -343,7 +329,7 @@ function infrastructureFixture(): InfrastructureEntitySummary[] {
       cpu_usage: 41,
       memory_usage: 55,
       disk_usage: 39,
-      network_io: 860
+      network_io: 860,
     },
     {
       ...base,
@@ -359,7 +345,7 @@ function infrastructureFixture(): InfrastructureEntitySummary[] {
       cpu_usage: 33,
       memory_usage: 48,
       disk_usage: null,
-      network_io: 310
+      network_io: 310,
     },
     {
       ...base,
@@ -375,7 +361,7 @@ function infrastructureFixture(): InfrastructureEntitySummary[] {
       cpu_usage: 31,
       memory_usage: 46,
       disk_usage: null,
-      network_io: 300
+      network_io: 300,
     },
     {
       environment: "production" as const,
@@ -393,7 +379,7 @@ function infrastructureFixture(): InfrastructureEntitySummary[] {
       cpu_usage: 72,
       memory_usage: 81,
       disk_usage: null,
-      network_io: 420
+      network_io: 420,
     },
     {
       environment: "production" as const,
@@ -411,7 +397,7 @@ function infrastructureFixture(): InfrastructureEntitySummary[] {
       cpu_usage: 70,
       memory_usage: 79,
       disk_usage: null,
-      network_io: 410
+      network_io: 410,
     },
   ];
 }
@@ -425,7 +411,6 @@ void infrastructureFixture;
  * so they are in-memory stores with demo seeds — mutations work for the
  * page's lifetime, like dashboards.
  */
-
 
 function usageReportFixture(params: { from?: number; to?: number }): TenantUsageReportResponse {
   const toMs = params.to ?? Date.now();
@@ -447,7 +432,6 @@ function usageReportFixture(params: { from?: number; to?: number }): TenantUsage
 }
 void usageReportFixture;
 
-
 function incidentDetailFixture(incident: IncidentItem): IncidentDetailResponse {
   return {
     ...incident,
@@ -455,8 +439,7 @@ function incidentDetailFixture(incident: IncidentItem): IncidentDetailResponse {
     resolved_at: incident.resolved_at ?? null,
     triggered_by_rule_id: incident.triggered_by_rule_id ?? null,
     runbook_url: null,
-    rule_name:
-      incident.triggered_by_rule_id === "playground-rule-1" ? "payment error rate > 5%" : null,
+    rule_name: incident.triggered_by_rule_id === "playground-rule-1" ? "payment error rate > 5%" : null,
     timeline: [
       {
         event_time: incident.triggered_at,
@@ -465,13 +448,13 @@ function incidentDetailFixture(incident: IncidentItem): IncidentDetailResponse {
         message: `Incident triggered: ${incident.title}`,
       },
     ],
-    impacted_service:
-      incident.triggered_by_rule_id === "playground-rule-1" ? "payment" : null,
+    impacted_service: incident.triggered_by_rule_id === "playground-rule-1" ? "payment" : null,
   };
 }
 void incidentDetailFixture;
 
-function deploymentsFixture(params: ListDeploymentsParams): DeploymentMarker[] {  const nowMs = Date.now();
+function deploymentsFixture(params: ListDeploymentsParams): DeploymentMarker[] {
+  const nowMs = Date.now();
   const all: DeploymentMarker[] = [
     {
       deployment_id: "playground-deployment-3",
@@ -542,7 +525,12 @@ function parseRawIrQuestion(question: string | undefined): NlqIr | null {
   if (!trimmed.startsWith("{")) return null;
   try {
     const parsed = JSON.parse(trimmed);
-    if (parsed && typeof parsed === "object" && typeof parsed.operation === "string" && Array.isArray(parsed.signals)) {
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof parsed.operation === "string" &&
+      Array.isArray(parsed.signals)
+    ) {
       return parsed as NlqIr;
     }
   } catch {
@@ -563,18 +551,30 @@ function parseShorthandQuestion(question: string | undefined, baseIr?: NlqIr): N
   let metric: string | null = null;
   let operation: NlqIr["operation"] | null = null;
   for (const rawToken of tokens) {
-    const token = rawToken.startsWith('"') && rawToken.endsWith('"')
-      ? rawToken.slice(1, -1)
-      : rawToken;
+    const token = rawToken.startsWith('"') && rawToken.endsWith('"') ? rawToken.slice(1, -1) : rawToken;
     if (token.startsWith("m:") && token.length > 2) {
       metric = token.slice(2);
     } else if (token.startsWith("f:")) {
       const separator = token.indexOf(":", 2);
-      if (separator > 2) filters.push({ field: token.slice(2, separator), op: "=", value: token.slice(separator + 1) });
+      if (separator > 2)
+        filters.push({ field: token.slice(2, separator), op: "=", value: token.slice(separator + 1) });
       else queryParts.push(token);
     } else if (token.startsWith("op:")) {
       const candidate = token.slice(3) as NlqIr["operation"];
-      if (["timeseries", "rate", "irate", "increase", "histogram", "topk", "table", "distribution", "catalog", "inventory"].includes(candidate)) {
+      if (
+        [
+          "timeseries",
+          "rate",
+          "irate",
+          "increase",
+          "histogram",
+          "topk",
+          "table",
+          "distribution",
+          "catalog",
+          "inventory",
+        ].includes(candidate)
+      ) {
         operation = candidate;
       } else {
         queryParts.push(token);
@@ -710,7 +710,8 @@ function deriveMetricPoints(
 function metricDistribution(points: PlaygroundMetricPoint[]): PlaygroundMetricPoint[] {
   const values = points.map((point) => point.value_double ?? 0).sort((a, b) => a - b);
   if (values.length === 0) return [];
-  const percentile = (fraction: number) => values[Math.min(values.length - 1, Math.floor((values.length - 1) * fraction))];
+  const percentile = (fraction: number) =>
+    values[Math.min(values.length - 1, Math.floor((values.length - 1) * fraction))];
   const last = points[points.length - 1];
   return [
     { ...last, stat: "min", value_double: values[0] },
@@ -765,10 +766,15 @@ function traceTopK(rows: NlqTraceRow[], limit: number): Record<string, unknown>[
 function traceDistribution(rows: NlqTraceRow[]): Record<string, unknown>[] {
   const values = rows.map((row) => row.duration_ms).sort((a, b) => a - b);
   if (values.length === 0) return [];
-  const percentile = (fraction: number) => values[Math.min(values.length - 1, Math.floor((values.length - 1) * fraction))];
+  const percentile = (fraction: number) =>
+    values[Math.min(values.length - 1, Math.floor((values.length - 1) * fraction))];
   return [
     { stat: "min", value_double: values[0], unit: "ms" },
-    { stat: "average", value_double: values.reduce((sum, value) => sum + value, 0) / values.length, unit: "ms" },
+    {
+      stat: "average",
+      value_double: values.reduce((sum, value) => sum + value, 0) / values.length,
+      unit: "ms",
+    },
     { stat: "p50", value_double: percentile(0.5), unit: "ms" },
     { stat: "p95", value_double: percentile(0.95), unit: "ms" },
     { stat: "max", value_double: values[values.length - 1], unit: "ms" },
@@ -814,7 +820,8 @@ function logDistribution(rows: NlqLogRow[]): Record<string, unknown>[] {
  * Phase 2 (ADR-047 §1 is "same route table", not a new engine capability).
  */
 export async function executeNlqQuery(_tenantId: string, request: NlqRequest): Promise<NlqResponse> {
-  const rawIr = parseRawIrQuestion(request.question) ??
+  const rawIr =
+    parseRawIrQuestion(request.question) ??
     parseShorthandQuestion(request.question, request.base_ir as NlqIr | undefined);
   let ir = rawIr
     ? request.base_ir
@@ -829,7 +836,13 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
   // same as before.
   const hasFreeTextQuestion = Boolean(request.question) && !rawIr;
 
-  if (!hasFreeTextQuestion && ir && ir.operation === "catalog" && ir.signals?.length === 1 && ir.signals[0] === "metrics") {
+  if (
+    !hasFreeTextQuestion &&
+    ir &&
+    ir.operation === "catalog" &&
+    ir.signals?.length === 1 &&
+    ir.signals[0] === "metrics"
+  ) {
     const { executeMetricCatalog } = await import("../playground/engineClient");
     const { metrics } = await executeMetricCatalog(nlqServiceFilter(ir));
     return {
@@ -848,7 +861,10 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
   if (
     !hasFreeTextQuestion &&
     ir &&
-    (ir.operation === "timeseries" || ir.operation === "rate" || ir.operation === "irate" || ir.operation === "increase") &&
+    (ir.operation === "timeseries" ||
+      ir.operation === "rate" ||
+      ir.operation === "irate" ||
+      ir.operation === "increase") &&
     ir.signals?.length === 1 &&
     ir.signals[0] === "metrics"
   ) {
@@ -857,9 +873,10 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
     const { metrics } = await executeMetricCatalog(service);
     const metric = metrics.find((candidate) => candidate.metric_name === ir.metric) ?? metrics[0];
     const { points } = metric ? await executeMetricGroupPoints(metric) : { points: [] };
-    const data = ir.operation === "timeseries"
-      ? points
-      : deriveMetricPoints(points as unknown as PlaygroundMetricPoint[], ir.operation);
+    const data =
+      ir.operation === "timeseries"
+        ? points
+        : deriveMetricPoints(points as unknown as PlaygroundMetricPoint[], ir.operation);
     return {
       type: "frame",
       frame: {
@@ -887,22 +904,28 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
   ) {
     const { executeMetricCatalog, executeMetricGroupPoints } = await import("../playground/engineClient");
     const { metrics } = await executeMetricCatalog(nlqServiceFilter(ir));
-    const selectedMetrics = ir.operation === "distribution"
-      ? metrics.filter((candidate) => !ir.metric || candidate.metric_name === ir.metric).slice(0, 1)
-      : metrics;
-    const groups = await Promise.all(selectedMetrics.map(async (candidate) => ({
-      metric: candidate,
-      points: (await executeMetricGroupPoints(candidate)).points as unknown as PlaygroundMetricPoint[],
-    })));
-    const data = ir.operation === "distribution"
-      ? metricDistribution(groups[0]?.points ?? [])
-      : groups
-        .flatMap(({ metric, points }) => {
-          const point = points.at(-1);
-          return point ? [{ ...point, metric_name: metric.metric_name, value_double: point.value_double ?? 0 }] : [];
-        })
-        .sort((a, b) => (b.value_double ?? 0) - (a.value_double ?? 0))
-        .slice(0, Math.max(1, Math.min(100, ir.limit ?? 10)));
+    const selectedMetrics =
+      ir.operation === "distribution"
+        ? metrics.filter((candidate) => !ir.metric || candidate.metric_name === ir.metric).slice(0, 1)
+        : metrics;
+    const groups = await Promise.all(
+      selectedMetrics.map(async (candidate) => ({
+        metric: candidate,
+        points: (await executeMetricGroupPoints(candidate)).points as unknown as PlaygroundMetricPoint[],
+      })),
+    );
+    const data =
+      ir.operation === "distribution"
+        ? metricDistribution(groups[0]?.points ?? [])
+        : groups
+            .flatMap(({ metric, points }) => {
+              const point = points.at(-1);
+              return point
+                ? [{ ...point, metric_name: metric.metric_name, value_double: point.value_double ?? 0 }]
+                : [];
+            })
+            .sort((a, b) => (b.value_double ?? 0) - (a.value_double ?? 0))
+            .slice(0, Math.max(1, Math.min(100, ir.limit ?? 10)));
     return {
       type: "frame",
       frame: {
@@ -936,7 +959,7 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
         ...STUB_NLQ_FRAME,
         frame_type: "table",
         suggested_visualization: "table",
-        data: metrics as unknown as Record<string, unknown>[] ,
+        data: metrics as unknown as Record<string, unknown>[],
         nlq_ir: ir,
         signal_types: ir.signals,
         time_range: ir.time_range,
@@ -974,9 +997,7 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
   ) {
     const { executeTraceTable } = await import("../playground/engineClient");
     const { rows, sql } = await executeTraceTable({ ...ir, operation: "table" });
-    const data = ir.operation === "topk"
-      ? traceTopK(rows, ir.limit ?? 10)
-      : traceDistribution(rows);
+    const data = ir.operation === "topk" ? traceTopK(rows, ir.limit ?? 10) : traceDistribution(rows);
     return {
       type: "frame",
       frame: {
@@ -1036,9 +1057,10 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
     const bucketCount = nlqBucketCount(ir);
     const service = nlqServiceFilter(ir);
     const engine = await import("../playground/engineClient");
-    const { buckets } = ir.signals[0] === "traces"
-      ? await engine.executeTraceHistogram({ fromNs, toNs, bucketCount, service })
-      : await engine.executeLogHistogram({ fromNs, toNs, bucketCount, service });
+    const { buckets } =
+      ir.signals[0] === "traces"
+        ? await engine.executeTraceHistogram({ fromNs, toNs, bucketCount, service })
+        : await engine.executeLogHistogram({ fromNs, toNs, bucketCount, service });
     return {
       type: "frame",
       frame: {
@@ -1083,9 +1105,7 @@ export async function executeNlqQuery(_tenantId: string, request: NlqRequest): P
   ) {
     const { executeLogTable } = await import("../playground/engineClient");
     const { rows, sql } = await executeLogTable({ ...ir, operation: "table" });
-    const data = ir.operation === "topk"
-      ? logTopK(rows, ir.limit ?? 10)
-      : logDistribution(rows);
+    const data = ir.operation === "topk" ? logTopK(rows, ir.limit ?? 10) : logDistribution(rows);
     return {
       type: "frame",
       frame: {

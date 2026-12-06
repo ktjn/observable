@@ -40,7 +40,10 @@ vi.mock("../../hooks/useTenantContext", () => ({
 }));
 
 vi.mock("../../hooks/useGlobalDateRange", () => ({
-  PRESET_OPTIONS: [{ value: "15m", label: "Last 15m" }, { value: "1h", label: "Last 1h" }],
+  PRESET_OPTIONS: [
+    { value: "15m", label: "Last 15m" },
+    { value: "1h", label: "Last 1h" },
+  ],
   presetToMs: () => 3600_000,
   useGlobalDateRange: () => ({ preset: "15m", fromMs: 1000, toMs: 2000 }),
 }));
@@ -115,7 +118,11 @@ const mockRuntime = {
           name: "Checkout 5xx Investigation",
           signal_kind: "traces",
           visibility: "public",
-          config: { query: "status=error", service: "checkout", time_range: { mode: "preset", preset: "15m" } },
+          config: {
+            query: "status=error",
+            service: "checkout",
+            time_range: { mode: "preset", preset: "15m" },
+          },
           created_at: new Date().toISOString(),
         },
       ],
@@ -222,10 +229,7 @@ describe("Navigation and Role-Based Workspaces P1", () => {
 
     render(wrap(<ScopeBar />));
     const backLink = screen.getByTestId("investigation-back-link");
-    expect(backLink).toHaveAttribute(
-      "href",
-      "/services/checkout?env=prod&preset=15m&status=error",
-    );
+    expect(backLink).toHaveAttribute("href", "/services/checkout?env=prod&preset=15m&status=error");
   });
 
   test("obs_20_09_identifies_location_and_investigation_path", () => {
@@ -277,10 +281,7 @@ describe("Navigation and Role-Based Workspaces P1", () => {
     pushInvestigationStep({ pathAndSearch: "/dashboards/dash-2", label: "Dashboard Detail" });
 
     const trail = readInvestigationTrail();
-    expect(trail.map((s) => s.pathAndSearch)).toEqual([
-      "/dashboards/dash-1",
-      "/dashboards/dash-2",
-    ]);
+    expect(trail.map((s) => s.pathAndSearch)).toEqual(["/dashboards/dash-1", "/dashboards/dash-2"]);
   });
 
   test("navigating back to an earlier trail entry truncates even when its label matches the current last step", () => {
@@ -405,8 +406,6 @@ describe("Navigation and Role-Based Workspaces P1", () => {
         scheduleLabel="Daily 08:00 UTC"
       />,
     );
-    expect(screen.getByTestId("view-freshness-mode")).toHaveTextContent(
-      "Scheduled report (Daily 08:00 UTC)",
-    );
+    expect(screen.getByTestId("view-freshness-mode")).toHaveTextContent("Scheduled report (Daily 08:00 UTC)");
   });
 });

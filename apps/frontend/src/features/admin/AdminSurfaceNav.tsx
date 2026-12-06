@@ -19,7 +19,10 @@ export function AdminSurfaceNav() {
   const location = useLocation();
 
   return (
-    <nav aria-label="Admin console sections" className="flex flex-wrap gap-2 border-b border-[var(--border-strong)] pb-1">
+    <nav
+      aria-label="Admin console sections"
+      className="flex flex-wrap gap-2 border-b border-[var(--border-strong)] pb-1"
+    >
       {sections.map((section) => {
         const active = isActive(location.pathname, section.to);
 

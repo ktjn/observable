@@ -23,7 +23,9 @@ export function LogContextView({ logId, onClose }: Props) {
     <div className="mt-3 p-3 bg-[var(--surface-inset)] border border-[var(--border)]">
       <div className="flex justify-between items-center mb-3">
         <h4 className="m-0 text-sm font-bold text-[var(--text-strong)]">Surrounding Logs</h4>
-        <Button variant="secondary" onClick={onClose}>Close</Button>
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
       </div>
       <LogList
         logs={data?.logs ?? []}

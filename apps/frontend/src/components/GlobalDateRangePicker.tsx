@@ -46,7 +46,9 @@ export function GlobalDateRangePicker() {
         onChange={(e) => setPreset(e.target.value as typeof preset)}
       >
         {PRESET_OPTIONS.map((opt) => (
-          <option key={opt.value} value={opt.value}>{opt.label}</option>
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
         ))}
       </select>
       {compareSelect}

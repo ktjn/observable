@@ -112,9 +112,6 @@ export async function listSlos(_tenantId: string): Promise<SloListResponse> {
   return dispatch<SloListResponse>({ method: "GET", path: "/v1/slos" });
 }
 
-export async function createSlo(
-  _tenantId: string,
-  req: CreateSloRequest,
-): Promise<SloDefinitionItem> {
+export async function createSlo(_tenantId: string, req: CreateSloRequest): Promise<SloDefinitionItem> {
   return dispatch<SloDefinitionItem>({ method: "POST", path: "/v1/slos", body: req });
 }

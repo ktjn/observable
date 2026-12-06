@@ -42,10 +42,7 @@ export function NotebookBlock({
 }: Props) {
   return (
     <Panel
-      className={[
-        "border",
-        isActive ? "border-[var(--brand)]" : "border-[var(--border)]",
-      ].join(" ")}
+      className={["border", isActive ? "border-[var(--brand)]" : "border-[var(--border)]"].join(" ")}
       eyebrow={SIGNAL_LABEL[signal]}
       title={`${SIGNAL_LABEL[signal]} block`}
       actions={
@@ -82,9 +79,7 @@ export function NotebookBlock({
       onMouseDown={onActivate}
     >
       {collapsed ? (
-        <div className="text-sm text-[var(--text-muted)]">
-          {SIGNAL_LABEL[signal]} block collapsed.
-        </div>
+        <div className="text-sm text-[var(--text-muted)]">{SIGNAL_LABEL[signal]} block collapsed.</div>
       ) : (
         <div className="space-y-3">
           <NotebookEditor

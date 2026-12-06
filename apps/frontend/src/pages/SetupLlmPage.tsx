@@ -4,10 +4,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Panel } from "../components/ui/panel";
 import { Select, SelectOption } from "../components/ui/select";
-import {
-  type LlmModelsResult,
-  type SaveLlmConfigParams,
-} from "../api/setup";
+import type { LlmModelsResult, SaveLlmConfigParams } from "../api/setup";
 import {
   checkWebGpuSupport,
   listAvailableModels,
@@ -44,7 +41,9 @@ export default function SetupLlmPage() {
   // WebLLM model catalog + WebGPU support — loaded lazily, only once the WebLLM
   // provider branch is actually rendered (not eagerly on page load).
   const [webllmModels, setWebllmModels] = useState<WebLlmModelOption[]>([]);
-  const [webllmModelsStatus, setWebllmModelsStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
+  const [webllmModelsStatus, setWebllmModelsStatus] = useState<"idle" | "loading" | "loaded" | "error">(
+    "idle",
+  );
   const [gpuSupport, setGpuSupport] = useState<WebGpuSupport | null>(null);
 
   // Pre-fill url/model/provider/webllmModel from server config on first load.
@@ -133,8 +132,7 @@ export default function SetupLlmPage() {
     }
   }
 
-  const showModelSelect =
-    modelsStatus === "loaded" && remoteModels.length > 0 && !useCustomModel;
+  const showModelSelect = modelsStatus === "loaded" && remoteModels.length > 0 && !useCustomModel;
   const modelLoading = modelsStatus === "loading";
 
   return (
@@ -150,14 +148,12 @@ export default function SetupLlmPage() {
         eyebrow="AI / NLQ"
         title="LLM configuration"
         actions={
-          <Badge tone={configured ? "good" : "warn"}>
-            {configured ? "Configured" : "Not configured"}
-          </Badge>
+          <Badge tone={configured ? "good" : "warn"}>{configured ? "Configured" : "Not configured"}</Badge>
         }
       >
         <p className="text-sm text-[var(--text-muted)] mb-3">
-          Required for the Natural Language Query panel. Compatible with any OpenAI-format provider
-          — OpenAI, Azure OpenAI, vLLM, Ollama, and others.
+          Required for the Natural Language Query panel. Compatible with any OpenAI-format provider — OpenAI,
+          Azure OpenAI, vLLM, Ollama, and others.
         </p>
         <form onSubmit={handleSave} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
@@ -181,7 +177,11 @@ export default function SetupLlmPage() {
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={configured ? "Enter new key to replace…" : "sk-… (leave blank for vLLM / no-auth endpoints)"}
+                  placeholder={
+                    configured
+                      ? "Enter new key to replace…"
+                      : "sk-… (leave blank for vLLM / no-auth endpoints)"
+                  }
                   aria-label="LLM API key"
                   autoComplete="off"
                   spellCheck={false}
@@ -285,7 +285,11 @@ export default function SetupLlmPage() {
                   ))}
                 </Select>
                 {webllmModelsStatus === "error" && (
-                  <span className="text-xs text-[var(--danger-text)]" role="alert" data-testid="webllm-models-error">
+                  <span
+                    className="text-xs text-[var(--danger-text)]"
+                    role="alert"
+                    data-testid="webllm-models-error"
+                  >
                     Failed to load the WebLLM model catalog.
                   </span>
                 )}
@@ -303,9 +307,9 @@ export default function SetupLlmPage() {
                 </Badge>
               </div>
               <p className="text-xs text-[var(--text-muted)]">
-                With WebLLM selected, your questions and schema data never leave the browser — inference
-                runs locally via WebGPU. The first time a model is used it downloads from the model's CDN
-                (size varies by model and can be multiple GB); the browser caches it afterward.
+                With WebLLM selected, your questions and schema data never leave the browser — inference runs
+                locally via WebGPU. The first time a model is used it downloads from the model's CDN (size
+                varies by model and can be multiple GB); the browser caches it afterward.
               </p>
             </>
           )}

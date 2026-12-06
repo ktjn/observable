@@ -7,12 +7,7 @@ import { Badge } from "../../components/ui/badge";
 import { CopyButton } from "../../components/ui/copy-button";
 import { useRuntime } from "../../hooks/useRuntime";
 import { useTenantContext } from "../../hooks/useTenantContext";
-import {
-  type Language,
-  type WizardStep,
-  readOnboardingState,
-  writeOnboardingState,
-} from "./onboardingState";
+import { type Language, type WizardStep, readOnboardingState, writeOnboardingState } from "./onboardingState";
 
 // ── SDK install snippets ──────────────────────────────────────────────────────
 
@@ -161,7 +156,10 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
           </div>
           <Button
             onClick={() => {
-              if (!envName.trim()) { setFormError("Environment is required."); return; }
+              if (!envName.trim()) {
+                setFormError("Environment is required.");
+                return;
+              }
               setFormError(null);
               createMutation.mutate();
             }}
@@ -169,21 +167,19 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
           >
             {createMutation.isPending ? "Creating…" : "Create API key"}
           </Button>
-          {formError && <p className="w-full text-xs text-[var(--error)]">{formError}</p>}
+          {formError && <p className="w-full text-xs text-[var(--status-danger)]">{formError}</p>}
         </div>
       ) : (
-        <div className="mb-4 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3" role="alert">
+        <div
+          className="mb-4 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3"
+          role="alert"
+        >
           <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
             Your API key — copy it now. It will not be shown again.
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 break-all text-xs">{plaintext}</code>
-            <CopyButton
-              value={plaintext}
-              label="Copy API key"
-              visibility="always"
-              size="sm"
-            />
+            <CopyButton value={plaintext} label="Copy API key" visibility="always" size="sm" />
           </div>
         </div>
       )}
@@ -248,7 +244,10 @@ function StepWaiting({ tenantId, plaintext, onDetected }: StepWaitingProps) {
   return (
     <div className="flex flex-col items-center gap-4 py-8 text-center">
       {plaintext && (
-        <div className="w-full rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-left" role="alert">
+        <div
+          className="w-full rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-left"
+          role="alert"
+        >
           <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
             Your API key — copy it now. It will not be shown again.
           </p>
@@ -260,9 +259,7 @@ function StepWaiting({ tenantId, plaintext, onDetected }: StepWaitingProps) {
         aria-label="Waiting for signal"
         role="status"
       />
-      <p className="text-sm text-[var(--text-muted)]">
-        Waiting for your first telemetry signal…
-      </p>
+      <p className="text-sm text-[var(--text-muted)]">Waiting for your first telemetry signal…</p>
       <p className="text-xs text-[var(--text-muted)]">
         Start your instrumented service and send a request. We'll detect it automatically.
       </p>
@@ -280,17 +277,25 @@ interface StepDoneProps {
 function StepDone({ counts, onFinish }: StepDoneProps) {
   return (
     <div className="flex flex-col items-center gap-4 py-8 text-center">
-      <div className="text-4xl" aria-hidden="true">🎉</div>
+      <div className="text-4xl" aria-hidden="true">
+        🎉
+      </div>
       <h2 className="text-lg font-semibold">Your first signal arrived!</h2>
       <div className="flex gap-4">
         {counts.traces > 0 && (
-          <Badge tone="good">{counts.traces} trace{counts.traces !== 1 ? "s" : ""}</Badge>
+          <Badge tone="good">
+            {counts.traces} trace{counts.traces !== 1 ? "s" : ""}
+          </Badge>
         )}
         {counts.logs > 0 && (
-          <Badge tone="good">{counts.logs} log{counts.logs !== 1 ? "s" : ""}</Badge>
+          <Badge tone="good">
+            {counts.logs} log{counts.logs !== 1 ? "s" : ""}
+          </Badge>
         )}
         {counts.metrics > 0 && (
-          <Badge tone="good">{counts.metrics} metric{counts.metrics !== 1 ? "s" : ""}</Badge>
+          <Badge tone="good">
+            {counts.metrics} metric{counts.metrics !== 1 ? "s" : ""}
+          </Badge>
         )}
       </div>
       <Button onClick={onFinish}>Go to Services →</Button>
@@ -317,7 +322,9 @@ export function OnboardingWizard() {
   const [step, setStep] = useState<WizardStep>(() => readOnboardingState().step);
   const [language, setLanguage] = useState<Language | null>(() => readOnboardingState().language);
   const [tokenPlaintext, setTokenPlaintext] = useState<string | null>(null);
-  const [signalCounts, setSignalCounts] = useState<{ traces: number; logs: number; metrics: number } | null>(null);
+  const [signalCounts, setSignalCounts] = useState<{ traces: number; logs: number; metrics: number } | null>(
+    null,
+  );
 
   // A fresh browser session (no persisted wizard progress) can still land on
   // an already-established tenant -- e.g. a different device, a cleared
@@ -397,7 +404,7 @@ export function OnboardingWizard() {
       )}
 
       {/* Progress bar */}
-      <div className="mb-6 flex gap-2" aria-label="Wizard progress">
+      <section className="mb-6 flex gap-2" aria-label="Wizard progress">
         {STEP_ORDER.map((s, i) => (
           <div key={s} className="flex items-center gap-2">
             <div
@@ -412,11 +419,7 @@ export function OnboardingWizard() {
             >
               {i < currentIndex ? "✓" : i + 1}
             </div>
-            <span
-              className={`text-xs ${
-                i === currentIndex ? "font-semibold" : "text-[var(--text-muted)]"
-              }`}
-            >
+            <span className={`text-xs ${i === currentIndex ? "font-semibold" : "text-[var(--text-muted)]"}`}>
               {STEP_LABELS[s]}
             </span>
             {i < STEP_ORDER.length - 1 && (
@@ -424,12 +427,10 @@ export function OnboardingWizard() {
             )}
           </div>
         ))}
-      </div>
+      </section>
 
       <Panel eyebrow={`Step ${currentIndex + 1} of ${STEP_ORDER.length}`} title={STEP_LABELS[step]}>
-        {step === "language" && (
-          <StepLanguage onSelect={handleLanguageSelected} />
-        )}
+        {step === "language" && <StepLanguage onSelect={handleLanguageSelected} />}
         {step === "apikey" && language && (
           <StepApiKey
             language={language}
@@ -441,9 +442,7 @@ export function OnboardingWizard() {
         {step === "waiting" && (
           <StepWaiting tenantId={tenantId} plaintext={tokenPlaintext} onDetected={handleDetected} />
         )}
-        {step === "done" && signalCounts && (
-          <StepDone counts={signalCounts} onFinish={handleFinish} />
-        )}
+        {step === "done" && signalCounts && <StepDone counts={signalCounts} onFinish={handleFinish} />}
       </Panel>
     </section>
   );

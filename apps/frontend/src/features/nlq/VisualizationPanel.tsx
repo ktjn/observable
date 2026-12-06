@@ -1,3 +1,8 @@
+/** biome-ignore-all lint/suspicious/noArrayIndexKey: these tables render query
+ * result frames. The rows carry no domain identity, position is their identity
+ * (one column literally renders the 1-based rank), the whole frame is replaced
+ * on every query, and the rows hold no state that could be mismatched.
+ */
 /**
  * VisualizationPanel — auto-selects rendering based on VisualizationFrame.frame_type.
  *
@@ -16,10 +21,7 @@ interface Props {
 export function VisualizationPanel({ frame }: Props) {
   if (frame.data.length === 0) {
     return (
-      <div
-        className="py-8 text-center text-[var(--text-muted)]"
-        data-testid="viz-empty"
-      >
+      <div className="py-8 text-center text-[var(--text-muted)]" data-testid="viz-empty">
         No data returned for this query.
       </div>
     );
@@ -58,16 +60,11 @@ function TimeseriesTable({ frame }: Props) {
   const unit = frame.unit ? ` [${frame.unit}]` : "";
 
   return (
-    <table
-      className="w-full text-sm border-collapse"
-      data-testid="timeseries-table"
-    >
+    <table className="w-full text-sm border-collapse" data-testid="timeseries-table">
       <thead>
         <tr className="border-b border-[var(--border)]">
           <th className="py-1 pr-4 text-left font-medium">Time bucket</th>
-          {seriesField && (
-            <th className="py-1 pr-4 text-left font-medium">{seriesField}</th>
-          )}
+          {seriesField && <th className="py-1 pr-4 text-left font-medium">{seriesField}</th>}
           <th className="py-1 text-right font-medium">
             {yField}
             {unit}
@@ -77,15 +74,9 @@ function TimeseriesTable({ frame }: Props) {
       <tbody>
         {frame.data.map((row, i) => (
           <tr key={i} className="border-b border-[var(--border-subtle)]">
-            <td className="py-1 pr-4 text-[var(--text-muted)]">
-              {String(row[xField] ?? "—")}
-            </td>
-            {seriesField && (
-              <td className="py-1 pr-4">{String(row[seriesField] ?? "—")}</td>
-            )}
-            <td className="py-1 text-right font-mono">
-              {formatValue(row[yField])}
-            </td>
+            <td className="py-1 pr-4 text-[var(--text-muted)]">{String(row[xField] ?? "—")}</td>
+            {seriesField && <td className="py-1 pr-4">{String(row[seriesField] ?? "—")}</td>}
+            <td className="py-1 text-right font-mono">{formatValue(row[yField])}</td>
           </tr>
         ))}
       </tbody>
@@ -98,10 +89,7 @@ function TimeseriesTable({ frame }: Props) {
 function HistogramTable({ frame }: Props) {
   const xField = frame.x_field ?? "bound";
   const yField = frame.y_field ?? "count";
-  const maxCount = Math.max(
-    ...frame.data.map((r) => Number(r[yField] ?? 0)),
-    1
-  );
+  const maxCount = Math.max(...frame.data.map((r) => Number(r[yField] ?? 0)), 1);
 
   return (
     <table className="w-full text-sm border-collapse" data-testid="histogram-table">
@@ -124,7 +112,7 @@ function HistogramTable({ frame }: Props) {
                 <div
                   className="h-3 rounded-sm bg-[var(--brand)]"
                   style={{ width: `${barWidth}%`, minWidth: count > 0 ? "2px" : "0" }}
-                  aria-label={`${barWidth}% of max`}
+                  aria-hidden="true"
                 />
               </td>
             </tr>
@@ -148,9 +136,7 @@ function TopkTable({ frame }: Props) {
         <tr className="border-b border-[var(--border)]">
           <th className="py-1 pr-4 text-left font-medium">Rank</th>
           <th className="py-1 pr-4 text-left font-medium">{labelField}</th>
-          <th className="py-1 text-right font-medium">
-            Avg{unit}
-          </th>
+          <th className="py-1 text-right font-medium">Avg{unit}</th>
         </tr>
       </thead>
       <tbody>
@@ -158,9 +144,7 @@ function TopkTable({ frame }: Props) {
           <tr key={i} className="border-b border-[var(--border-subtle)]">
             <td className="py-1 pr-4 text-[var(--text-muted)]">#{i + 1}</td>
             <td className="py-1 pr-4">{String(row[labelField] ?? "—")}</td>
-            <td className="py-1 text-right font-mono">
-              {formatValue(row[valueField])}
-            </td>
+            <td className="py-1 text-right font-mono">{formatValue(row[valueField])}</td>
           </tr>
         ))}
       </tbody>
@@ -180,9 +164,7 @@ function DistributionTable({ frame }: Props) {
       <thead>
         <tr className="border-b border-[var(--border)]">
           <th className="py-1 pr-8 text-left font-medium">Stat</th>
-          <th className="py-1 text-right font-medium">
-            Value{unit}
-          </th>
+          <th className="py-1 text-right font-medium">Value{unit}</th>
         </tr>
       </thead>
       <tbody>
@@ -192,7 +174,7 @@ function DistributionTable({ frame }: Props) {
               <td className="py-1 pr-8 font-medium">{formatPercentileLabel(stat)}</td>
               <td className="py-1 text-right font-mono">{formatValue(row[stat])}</td>
             </tr>
-          ))
+          )),
         )}
       </tbody>
     </table>
@@ -204,47 +186,47 @@ function DistributionTable({ frame }: Props) {
 /** Human-readable labels for well-known signal field names. */
 const COLUMN_LABEL: Record<string, string> = {
   // Timestamps — always pinned first; see TIMESTAMP_COLS
-  timestamp_unix_nano:              "Occurred Time",
-  observed_timestamp_unix_nano:     "Observed Time",
-  start_time_unix_nano:             "Start Time",
-  end_time_unix_nano:               "End Time",
-  last_seen_unix_nano:              "Last Seen",
-  event_time_unix_nano:             "Occurred Time",
+  timestamp_unix_nano: "Occurred Time",
+  observed_timestamp_unix_nano: "Observed Time",
+  start_time_unix_nano: "Start Time",
+  end_time_unix_nano: "End Time",
+  last_seen_unix_nano: "Last Seen",
+  event_time_unix_nano: "Occurred Time",
   // Logs
-  body:                      "Message",
-  severity_text:             "Severity",
-  severity_number:           "Sev#",
-  service_name:              "Service",
-  log_id:                    "Log ID",
-  trace_id:                  "Trace ID",
-  span_id:                   "Span ID",
-  resource_attributes:       "Resources",
-  tenant_id:                 "Tenant",
+  body: "Message",
+  severity_text: "Severity",
+  severity_number: "Sev#",
+  service_name: "Service",
+  log_id: "Log ID",
+  trace_id: "Trace ID",
+  span_id: "Span ID",
+  resource_attributes: "Resources",
+  tenant_id: "Tenant",
   // Traces
-  operation_name:            "Operation",
-  duration_ns:               "Duration (ns)",
-  duration_ms:               "Duration (ms)",
-  status_code:               "Status",
-  root_service:              "Service",
-  root_operation:            "Operation",
-  span_count:                "Spans",
+  operation_name: "Operation",
+  duration_ns: "Duration (ns)",
+  duration_ms: "Duration (ms)",
+  status_code: "Status",
+  root_service: "Service",
+  root_operation: "Operation",
+  span_count: "Spans",
   // Infrastructure
-  entity_type:               "Type",
-  entity_id:                 "Entity ID",
-  display_name:              "Entity",
-  environment:               "Environment",
-  health_state:              "Health",
-  parent_display_name:       "Parent",
-  related_services:          "Services",
-  error_rate:                "Error Rate",
-  restart_count:             "Restarts",
-  cpu_usage:                 "CPU",
-  memory_usage:              "Memory",
+  entity_type: "Type",
+  entity_id: "Entity ID",
+  display_name: "Entity",
+  environment: "Environment",
+  health_state: "Health",
+  parent_display_name: "Parent",
+  related_services: "Services",
+  error_rate: "Error Rate",
+  restart_count: "Restarts",
+  cpu_usage: "CPU",
+  memory_usage: "Memory",
   // Metrics / general
-  metric_name:               "Metric",
-  bucket:                    "Time bucket",
-  value:                     "Value",
-  avg_value:                 "Avg value",
+  metric_name: "Metric",
+  bucket: "Time bucket",
+  value: "Value",
+  avg_value: "Avg value",
 };
 
 /**

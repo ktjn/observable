@@ -61,7 +61,13 @@ async function mockServiceChangeApi(page: Page) {
         buckets: [
           { start_ms: fromMs, end_ms: fromMs + step, p50_ms: 50, p95_ms: 190, request_rate: 12 },
           { start_ms: fromMs + step, end_ms: fromMs + 2 * step, p50_ms: 85, p95_ms: 350, request_rate: 14 },
-          { start_ms: fromMs + 2 * step, end_ms: fromMs + 3 * step, p50_ms: 110, p95_ms: 420, request_rate: 15 },
+          {
+            start_ms: fromMs + 2 * step,
+            end_ms: fromMs + 3 * step,
+            p50_ms: 110,
+            p95_ms: 420,
+            request_rate: 15,
+          },
           { start_ms: fromMs + 3 * step, end_ms: toMs, p50_ms: 95, p95_ms: 390, request_rate: 13 },
         ],
       },
@@ -106,9 +112,7 @@ async function mockServiceChangeApi(page: Page) {
     }),
   );
   await page.route("**/v1/incidents**", (route) => route.fulfill({ json: { items: [] } }));
-  await page.route("**/v1/services/checkout/traces**", (route) =>
-    route.fulfill({ json: { traces: [] } }),
-  );
+  await page.route("**/v1/services/checkout/traces**", (route) => route.fulfill({ json: { traces: [] } }));
   await page.route("**/v1/logs**", (route) => route.fulfill({ json: { logs: [] } }));
 }
 
@@ -120,16 +124,19 @@ test.describe("Phase 6 S1: Change and release correlation (OBS-11-01)", () => {
     await page.goto("/services/checkout");
 
     // Service regression state is visible
-    await expect(page.getByText("8.0%").or(page.getByText(/SLO Breaching|Degraded|420/i)).first()).toBeVisible();
+    await expect(
+      page
+        .getByText("8.0%")
+        .or(page.getByText(/SLO Breaching|Degraded|420/i))
+        .first(),
+    ).toBeVisible();
 
     // Markers render on both performance graphs; assert against the response
     // time one rather than matching each marker twice.
-    const responseTimeGraph = page.getByRole("group", { name: "Service response time graph" });
+    const responseTimeGraph = page.getByRole("region", { name: "Service response time graph" });
 
     // Recent release deployment marker is visible on the performance graph
-    await expect(
-      responseTimeGraph.locator('[aria-label="Deployment v1.4.2 — deployed"]'),
-    ).toBeVisible();
+    await expect(responseTimeGraph.locator('[aria-label="Deployment v1.4.2 — deployed"]')).toBeVisible();
 
     // Non-release change event (feature_flag) is also visible alongside the regression
     await expect(

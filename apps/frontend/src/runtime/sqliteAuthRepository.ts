@@ -20,7 +20,7 @@ const schema = `
     memberships_json TEXT NOT NULL
   )
 `;
-const rows = <T,>(db: SqliteDb, options: SqlOptions): T[] =>
+const rows = <T>(db: SqliteDb, options: SqlOptions): T[] =>
   (db.exec({ ...options, returnValue: "resultRows", rowMode: "object" }) as T[]) ?? [];
 
 /** Embedded browser auth/session adapter for the playground runtime. */

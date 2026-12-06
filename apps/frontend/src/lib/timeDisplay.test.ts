@@ -16,9 +16,7 @@ describe("timeDisplay", () => {
   });
 
   it("should have default time format with 'Local time (ms)' label", () => {
-    const defaultOption = TIME_FORMAT_OPTIONS.find(
-      (opt) => opt.value === DEFAULT_TIME_FORMAT
-    );
+    const defaultOption = TIME_FORMAT_OPTIONS.find((opt) => opt.value === DEFAULT_TIME_FORMAT);
     expect(defaultOption).toBeDefined();
     expect(defaultOption?.label).toBe("Local time (ms)");
   });

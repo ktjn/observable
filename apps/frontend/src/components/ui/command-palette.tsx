@@ -71,16 +71,10 @@ function getResults(
 
   const lower = q.toLowerCase();
   const matchedIncidents = incidents.filter(
-    (inc) =>
-      inc.incident_id_matches(lower) ||
-      inc.title.toLowerCase().includes(lower),
+    (inc) => inc.incident_id_matches(lower) || inc.title.toLowerCase().includes(lower),
   );
-  const matchedServices = services.filter((svc) =>
-    svc.label.toLowerCase().includes(lower),
-  );
-  const matchedPages: Result[] = PAGE_ENTRIES.filter((e) =>
-    e.label.toLowerCase().includes(lower),
-  );
+  const matchedServices = services.filter((svc) => svc.label.toLowerCase().includes(lower));
+  const matchedPages: Result[] = PAGE_ENTRIES.filter((e) => e.label.toLowerCase().includes(lower));
 
   const results: Result[] = [
     ...matchedServices.slice(0, 8),
@@ -130,17 +124,16 @@ export function CommandPalette({ open, onClose, tenantId, runtime }: CommandPale
       runtime.catalog?.services
         ? runtime.catalog.services(tenantId, 0, "", ac.signal)
         : Promise.resolve(null),
-      runtime.services?.list
-        ? runtime.services.list(tenantId, {})
-        : Promise.resolve(null),
-      runtime.incidents?.list
-        ? runtime.incidents.list(tenantId)
-        : Promise.resolve(null),
+      runtime.services?.list ? runtime.services.list(tenantId, {}) : Promise.resolve(null),
+      runtime.incidents?.list ? runtime.incidents.list(tenantId) : Promise.resolve(null),
     ]).then(([catRes, svcRes, incRes]) => {
       if (ac.signal.aborted) return;
-      const catItems = catRes.status === "fulfilled" && Array.isArray(catRes.value?.items) ? catRes.value.items : [];
-      const rtItems = svcRes.status === "fulfilled" && Array.isArray(svcRes.value?.items) ? svcRes.value.items : [];
-      const incItems = incRes.status === "fulfilled" && Array.isArray(incRes.value?.items) ? incRes.value.items : [];
+      const catItems =
+        catRes.status === "fulfilled" && Array.isArray(catRes.value?.items) ? catRes.value.items : [];
+      const rtItems =
+        svcRes.status === "fulfilled" && Array.isArray(svcRes.value?.items) ? svcRes.value.items : [];
+      const incItems =
+        incRes.status === "fulfilled" && Array.isArray(incRes.value?.items) ? incRes.value.items : [];
 
       setServiceResults([
         ...catItems.map((svc) => ({
@@ -161,8 +154,7 @@ export function CommandPalette({ open, onClose, tenantId, runtime }: CommandPale
           type: "incident" as const,
           id: inc.incident_id,
           title: inc.title,
-          incident_id_matches: (lowerQuery: string) =>
-            inc.incident_id.toLowerCase().includes(lowerQuery),
+          incident_id_matches: (lowerQuery: string) => inc.incident_id.toLowerCase().includes(lowerQuery),
         })),
       );
     });

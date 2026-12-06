@@ -5,16 +5,29 @@ import { getTraceFieldValue, traceContextEntries } from "./traceContext";
 const trace: TraceResponse = {
   trace_id: "trace-1",
   events: [],
-  spans: [{
-    tenant_id: "tenant-1", trace_id: "trace-1", span_id: "span-1",
-    service_name: "checkout", service_namespace: "shop", service_version: "1.0",
-    operation_name: "GET /checkout", span_kind: "SERVER",
-    start_time_unix_nano: 1, end_time_unix_nano: 5_000_001, duration_ns: 5_000_000,
-    status_code: "OK", status_message: "", environment: "prod", host_id: "host-1",
-    workload: "checkout-api", deployment_id: "deploy-1",
-    attributes: { "http.route": "/checkout", collision: "span value" },
-    resource_attributes: { "k8s.pod.name": "checkout-7f9", collision: "resource value" },
-  }],
+  spans: [
+    {
+      tenant_id: "tenant-1",
+      trace_id: "trace-1",
+      span_id: "span-1",
+      service_name: "checkout",
+      service_namespace: "shop",
+      service_version: "1.0",
+      operation_name: "GET /checkout",
+      span_kind: "SERVER",
+      start_time_unix_nano: 1,
+      end_time_unix_nano: 5_000_001,
+      duration_ns: 5_000_000,
+      status_code: "OK",
+      status_message: "",
+      environment: "prod",
+      host_id: "host-1",
+      workload: "checkout-api",
+      deployment_id: "deploy-1",
+      attributes: { "http.route": "/checkout", collision: "span value" },
+      resource_attributes: { "k8s.pod.name": "checkout-7f9", collision: "resource value" },
+    },
+  ],
 };
 
 describe("getTraceFieldValue", () => {
@@ -42,7 +55,15 @@ describe("getTraceFieldValue", () => {
 
 test("traceContextEntries returns built-ins then sorted namespaced attributes", () => {
   expect(traceContextEntries(trace, "iso-utc-ms").map(([key]) => key)).toEqual([
-    "start_time", "trace_id", "service.name", "operation", "duration", "status",
-    "span.collision", "span.http.route", "resource.collision", "resource.k8s.pod.name",
+    "start_time",
+    "trace_id",
+    "service.name",
+    "operation",
+    "duration",
+    "status",
+    "span.collision",
+    "span.http.route",
+    "resource.collision",
+    "resource.k8s.pod.name",
   ]);
 });

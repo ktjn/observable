@@ -62,7 +62,7 @@ export class DuckDbLogQueryApi {
     const limit = Math.max(1, Math.floor(filters.limit));
 
     const rowsResult = await this.conn.query(
-      `SELECT ${LOG_COLUMNS} FROM logs${where} ORDER BY timestamp_unix_nano DESC LIMIT ${limit}`
+      `SELECT ${LOG_COLUMNS} FROM logs${where} ORDER BY timestamp_unix_nano DESC LIMIT ${limit}`,
     );
     const countResult = await this.conn.query(`SELECT count(*) AS total FROM logs${where}`);
     const total = Number(countResult.toArray()[0]?.total ?? 0);
@@ -71,7 +71,7 @@ export class DuckDbLogQueryApi {
     for (const field of filters.facets ?? []) {
       if (!FACETABLE_FIELDS.has(field)) continue;
       const facetResult = await this.conn.query(
-        `SELECT ${field} AS value, count(*) AS count FROM logs${where} GROUP BY ${field} ORDER BY count DESC LIMIT 10`
+        `SELECT ${field} AS value, count(*) AS count FROM logs${where} GROUP BY ${field} ORDER BY count DESC LIMIT 10`,
       );
       facets[field] = facetResult.toArray().map((row) => ({
         value: String(row.value),

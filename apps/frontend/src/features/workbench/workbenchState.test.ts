@@ -7,12 +7,12 @@ import {
 } from "./workbenchState";
 
 function encodeJsonToWorkbenchBlob(json: string): string {
-  const buffer = (globalThis as typeof globalThis & {
-    Buffer?: { from(input: string, encoding: string): { toString(encoding: string): string } };
-  }).Buffer;
-  const base64 = buffer
-    ? buffer.from(json, "utf8").toString("base64")
-    : btoa(json);
+  const buffer = (
+    globalThis as typeof globalThis & {
+      Buffer?: { from(input: string, encoding: string): { toString(encoding: string): string } };
+    }
+  ).Buffer;
+  const base64 = buffer ? buffer.from(json, "utf8").toString("base64") : btoa(json);
   return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/u, "");
 }
 
@@ -31,7 +31,7 @@ describe("workbenchState", () => {
       title: "Query Workbench",
       activeBlockId: "logs",
       blocks: [
-        { id: "logs", signal: "logs", mode: "raw", draft: "{\"query\":\"error\"}", collapsed: false },
+        { id: "logs", signal: "logs", mode: "raw", draft: '{"query":"error"}', collapsed: false },
         { id: "metrics", signal: "metrics", mode: "nlq", draft: "latency by service", collapsed: false },
         { id: "traces", signal: "traces", mode: "nlq", draft: "slow traces", collapsed: true },
       ],

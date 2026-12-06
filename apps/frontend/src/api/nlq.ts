@@ -147,10 +147,7 @@ export type NlqPrepareResult =
   | { type: "final"; response: NlqResponse }
   | { type: "prepared"; session_token: string; system_prompt: string; question: string };
 
-export async function prepareNlqQuery(
-  tenantId: string,
-  req: NlqPrepareRequest
-): Promise<NlqPrepareResult> {
+export async function prepareNlqQuery(tenantId: string, req: NlqPrepareRequest): Promise<NlqPrepareResult> {
   const res = await fetch("/v1/nlq/prepare", {
     credentials: "include",
     method: "POST",
@@ -163,9 +160,7 @@ export async function prepareNlqQuery(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(
-      (body as { error?: string }).error ?? `NLQ prepare request failed: ${res.status}`
-    );
+    throw new Error((body as { error?: string }).error ?? `NLQ prepare request failed: ${res.status}`);
   }
   return res.json();
 }
@@ -177,7 +172,7 @@ export type NlqCompleteResult =
 export async function completeNlqQuery(
   tenantId: string,
   sessionToken: string,
-  rawLlmResponse: string
+  rawLlmResponse: string,
 ): Promise<NlqCompleteResult> {
   const res = await fetch("/v1/nlq/complete", {
     credentials: "include",
@@ -191,9 +186,7 @@ export async function completeNlqQuery(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(
-      (body as { error?: string }).error ?? `NLQ complete request failed: ${res.status}`
-    );
+    throw new Error((body as { error?: string }).error ?? `NLQ complete request failed: ${res.status}`);
   }
   return res.json();
 }

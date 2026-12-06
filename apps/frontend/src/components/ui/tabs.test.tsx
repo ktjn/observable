@@ -30,7 +30,5 @@ test("supports keyboard navigation", async () => {
   const logs = screen.getByRole("tab", { name: "Logs" });
   logs.focus();
   fireEvent.keyDown(logs, { key: "ArrowRight" });
-  await waitFor(() =>
-    expect(screen.getByRole("tab", { name: "Metrics" })).toHaveFocus()
-  );
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Metrics" })).toHaveFocus());
 });

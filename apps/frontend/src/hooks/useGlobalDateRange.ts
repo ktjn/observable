@@ -8,26 +8,26 @@ export type { CompareMode, Preset } from "../router";
 export type PresetOption = { value: Preset; label: string };
 
 export const PRESET_OPTIONS: PresetOption[] = [
-  { value: "5m",  label: "Last 5 min" },
+  { value: "5m", label: "Last 5 min" },
   { value: "15m", label: "Last 15 min" },
   { value: "30m", label: "Last 30 min" },
-  { value: "1h",  label: "Last 1 hour" },
-  { value: "3h",  label: "Last 3 hours" },
+  { value: "1h", label: "Last 1 hour" },
+  { value: "3h", label: "Last 3 hours" },
   { value: "12h", label: "Last 12 hours" },
   { value: "24h", label: "Last 24 hours" },
-  { value: "7d",  label: "Last 7 days" },
+  { value: "7d", label: "Last 7 days" },
   { value: "30d", label: "Last 30 days" },
 ];
 
 const PRESET_MS: Record<Preset, number> = {
-  "5m":  5  * 60 * 1000,
+  "5m": 5 * 60 * 1000,
   "15m": 15 * 60 * 1000,
   "30m": 30 * 60 * 1000,
-  "1h":  60 * 60 * 1000,
-  "3h":  3  * 60 * 60 * 1000,
+  "1h": 60 * 60 * 1000,
+  "3h": 3 * 60 * 60 * 1000,
   "12h": 12 * 60 * 60 * 1000,
   "24h": 24 * 60 * 60 * 1000,
-  "7d":  7  * 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
   "30d": 30 * 24 * 60 * 60 * 1000,
 };
 
@@ -92,9 +92,7 @@ export function useGlobalDateRange(): GlobalDateRange {
 
   const isCustom = search.from != null && search.to != null;
   const preset: Preset | null = isCustom ? null : (search.preset ?? "1h");
-  const [liveBucket, setLiveBucket] = useState(() =>
-    Math.floor(Date.now() / LIVE_VIEW_REFRESH_INTERVAL_MS),
-  );
+  const [liveBucket, setLiveBucket] = useState(() => Math.floor(Date.now() / LIVE_VIEW_REFRESH_INTERVAL_MS));
 
   useEffect(() => {
     if (isCustom) return;
@@ -104,10 +102,12 @@ export function useGlobalDateRange(): GlobalDateRange {
     return () => clearInterval(id);
   }, [isCustom]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the field-level deps are deliberate; `search` is a fresh object on every router update and would defeat the memo. liveBucket is the tick that advances a rolling preset.
   const { fromMs, toMs } = useMemo(
     () => deriveRange(search),
     [search.preset, search.from, search.to, liveBucket],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: same reason: field-level deps keep this memo stable across router updates that do not change the comparison window.
   const compareRange = useMemo(
     () => deriveCompareRange(fromMs, toMs, search),
     [fromMs, toMs, search.compare, search.compareFrom, search.compareTo],

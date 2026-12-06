@@ -23,21 +23,28 @@ export default function IdentitySettingsPage() {
 
   const issuer =
     typeof window !== "undefined"
-      ? (window as Window & { __OBSERVABLE_ZITADEL_ISSUER__?: string }).__OBSERVABLE_ZITADEL_ISSUER__ ?? "http://localhost:8082"
+      ? ((window as Window & { __OBSERVABLE_ZITADEL_ISSUER__?: string }).__OBSERVABLE_ZITADEL_ISSUER__ ??
+        "http://localhost:8082")
       : "http://localhost:8082";
 
   return (
-    <div style={{ padding: "1.5rem", maxWidth: "640px", display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div
+      style={{ padding: "1.5rem", maxWidth: "640px", display: "flex", flexDirection: "column", gap: "1rem" }}
+    >
       <h1 style={{ fontSize: "1.1rem", fontWeight: 700, margin: 0 }}>Identity Settings</h1>
 
       <table style={{ borderCollapse: "collapse", width: "100%", fontSize: "0.9rem" }}>
         <tbody>
           <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>Provider</td>
+            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
+              Provider
+            </td>
             <td>Zitadel 2.71.x</td>
           </tr>
           <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>Issuer URL</td>
+            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
+              Issuer URL
+            </td>
             <td>
               <span className="group" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
                 <code style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{issuer}</code>
@@ -46,7 +53,9 @@ export default function IdentitySettingsPage() {
             </td>
           </tr>
           <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>OIDC Discovery</td>
+            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
+              OIDC Discovery
+            </td>
             <td>
               <a
                 href={`${issuer}/.well-known/openid-configuration`}
@@ -59,7 +68,9 @@ export default function IdentitySettingsPage() {
             </td>
           </tr>
           <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>Redirect URI</td>
+            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
+              Redirect URI
+            </td>
             <td>
               <span className="group" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
                 <code style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>
@@ -73,7 +84,9 @@ export default function IdentitySettingsPage() {
             </td>
           </tr>
           <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>SCIM 2.0 (planned)</td>
+            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
+              SCIM 2.0 (planned)
+            </td>
             <td>
               <span className="group" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
                 <code style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>

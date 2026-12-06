@@ -74,10 +74,7 @@ describe("parseViewSubscriptionEvent", () => {
   });
 
   it("parses a reset and its low-cardinality reason", () => {
-    const event = parseViewSubscriptionEvent(
-      "reset",
-      JSON.stringify({ v: 1, reason: "cursor_unavailable" }),
-    );
+    const event = parseViewSubscriptionEvent("reset", JSON.stringify({ v: 1, reason: "cursor_unavailable" }));
     expect(event).toEqual({ type: "reset", reason: "cursor_unavailable" });
   });
 
@@ -186,9 +183,10 @@ describe("applyKeyedChanges", () => {
 
   it("replaces an existing key without touching its siblings", () => {
     const current = { a: { health: "normal" }, b: { health: "normal" } };
-    expect(
-      applyKeyedChanges(current, [{ op: "upsert", key: "a", value: { health: "degraded" } }]),
-    ).toEqual({ a: { health: "degraded" }, b: { health: "normal" } });
+    expect(applyKeyedChanges(current, [{ op: "upsert", key: "a", value: { health: "degraded" } }])).toEqual({
+      a: { health: "degraded" },
+      b: { health: "normal" },
+    });
   });
 
   it("deletes a key", () => {

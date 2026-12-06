@@ -5,7 +5,7 @@ test("renders title and children", () => {
   render(
     <Panel title="Service health">
       <div>Latency summary</div>
-    </Panel>
+    </Panel>,
   );
 
   expect(screen.getByRole("heading", { name: "Service health" })).toBeInTheDocument();
@@ -16,7 +16,7 @@ test("renders optional actions", () => {
   render(
     <Panel title="Services" actions={<button type="button">Refresh</button>}>
       Body
-    </Panel>
+    </Panel>,
   );
 
   expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();

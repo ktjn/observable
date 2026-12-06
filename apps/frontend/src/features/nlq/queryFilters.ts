@@ -38,11 +38,7 @@ export function deriveViewFiltersFromIr(
   const typed = ir as NlqIrLike;
   const filters = typed.filters ?? [];
   const service = firstValue(filters, ["service_name", "service.name", "service"]);
-  const environment = firstValue(filters, [
-    "environment",
-    "deployment.environment",
-    "resource.environment",
-  ]);
+  const environment = firstValue(filters, ["environment", "deployment.environment", "resource.environment"]);
   const health = firstValue(filters, ["health_state", "health"]);
   const entityType = firstValue(filters, ["entity_type", "type"]);
   const metricType = firstValue(filters, ["metric_type"]);
@@ -68,10 +64,7 @@ export function deriveViewFiltersFromIr(
   }
 }
 
-function firstValue(
-  filters: NonNullable<NlqIrLike["filters"]>,
-  fields: string[],
-): string | undefined {
+function firstValue(filters: NonNullable<NlqIrLike["filters"]>, fields: string[]): string | undefined {
   const wanted = new Set(fields.map((field) => normalizeField(field)));
   return filters.find((filter) => wanted.has(normalizeField(filter.field ?? "")))?.value;
 }

@@ -71,12 +71,8 @@ async function mockIncidentDetailApi(page: Page, opts: IncidentMockOpts = {}) {
   await page.route("**/v1/tenants/**/environments", (route) =>
     route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
-  await page.route("**/v1/topology**", (route) =>
-    route.fulfill({ json: { edges: [] } }),
-  );
-  await page.route(`**/v1/incidents/${INCIDENT_ID}`, (route) =>
-    route.fulfill({ json: current }),
-  );
+  await page.route("**/v1/topology**", (route) => route.fulfill({ json: { edges: [] } }));
+  await page.route(`**/v1/incidents/${INCIDENT_ID}`, (route) => route.fulfill({ json: current }));
   await page.route(`**/v1/incidents/${INCIDENT_ID}/acknowledge`, async (route) => {
     const body = route.request().postDataJSON() as { actor?: string; message?: string };
     const actor = body?.actor ?? "responder@example.com";
@@ -131,7 +127,21 @@ async function mockIncidentDetailApi(page: Page, opts: IncidentMockOpts = {}) {
     await route.fulfill({ json: current });
   });
   await page.route("**/v1/services/checkout/**", (route) =>
-    route.fulfill({ json: { buckets: [], slos: [], service: { service_name: "checkout", request_rate: 10, request_count: 100, error_rate: 0.08, p95_latency_ms: 400, slo_breaching: true, active_alert_count: 1 } } }),
+    route.fulfill({
+      json: {
+        buckets: [],
+        slos: [],
+        service: {
+          service_name: "checkout",
+          request_rate: 10,
+          request_count: 100,
+          error_rate: 0.08,
+          p95_latency_ms: 400,
+          slo_breaching: true,
+          active_alert_count: 1,
+        },
+      },
+    }),
   );
   await page.route("**/v1/deployments**", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/v1/events/changes**", (route) => route.fulfill({ json: { items: [] } }));

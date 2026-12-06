@@ -18,7 +18,7 @@ const RuntimeContext = createContext<RuntimeApi | undefined>(undefined);
 export function RuntimeProvider({ children }: { children: ReactNode }) {
   const runtime = useMemo<RuntimeApi>(
     () => (import.meta.env.VITE_OBSERVABLE_RUNTIME === "playground" ? playgroundRuntime : httpRuntime),
-    []
+    [],
   );
 
   return <RuntimeContext.Provider value={runtime}>{children}</RuntimeContext.Provider>;

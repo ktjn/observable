@@ -46,9 +46,7 @@ describe("infraLinks", () => {
 
   it("URL-encodes special characters in entity IDs", () => {
     const links = infraLinks({ "k8s.pod.name": "pod/with spaces" });
-    expect(links[0].href).toBe(
-      "/infrastructure/pod/" + encodeURIComponent("pod/with spaces")
-    );
+    expect(links[0].href).toBe("/infrastructure/pod/" + encodeURIComponent("pod/with spaces"));
   });
 
   it("returns multiple links when multiple infra attrs are present", () => {

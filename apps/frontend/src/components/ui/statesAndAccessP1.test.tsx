@@ -14,16 +14,11 @@ import { TimeDisplayProvider, useTimeDisplay } from "../../lib/timeDisplay";
 import { formatTimestamp } from "../../utils/formatTimestamp";
 
 function DraftHarness() {
-  const { value, setValue, outcome, markSaved, markPendingReauth } = usePreservedDraft(
-    "incident.note.inc-42",
-  );
+  const { value, setValue, outcome, markSaved, markPendingReauth } =
+    usePreservedDraft("incident.note.inc-42");
   return (
     <div>
-      <textarea
-        aria-label="Incident note"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-      />
+      <textarea aria-label="Incident note" value={value} onChange={(e) => setValue(e.target.value)} />
       <button type="button" onClick={markPendingReauth}>
         Simulate expiry
       </button>
@@ -142,9 +137,7 @@ describe("Interaction States, Accessibility, and Access-Aware UI P1", () => {
     // Simulate re-authentication / remount
     unmount();
     render(<DraftHarness />);
-    expect(screen.getByLabelText("Incident note")).toHaveValue(
-      "Mitigated by scaling checkout replicas",
-    );
+    expect(screen.getByLabelText("Incident note")).toHaveValue("Mitigated by scaling checkout replicas");
     fireEvent.click(screen.getByRole("button", { name: "Confirm save" }));
     expect(screen.getByTestId("draft-outcome")).toHaveTextContent("saved");
   });

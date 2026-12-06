@@ -1,6 +1,6 @@
-import { GridLayout, useContainerWidth, type LayoutItem } from 'react-grid-layout';
-import 'react-grid-layout/css/styles.css';
-import 'react-resizable/css/styles.css';
+import { GridLayout, useContainerWidth, type LayoutItem } from "react-grid-layout";
+import "react-grid-layout/css/styles.css";
+import "react-resizable/css/styles.css";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
@@ -143,7 +143,10 @@ export default function DashboardDetailPage() {
   }
 
   function saveLayout() {
-    if (!data) { setEditMode(false); return; }
+    if (!data) {
+      setEditMode(false);
+      return;
+    }
     const panels = data.panels.map((panel) => {
       const staged = stagedLayout?.find((l) => l.i === panel.panel_id);
       if (!staged) return panelToUpdate(panel);
@@ -266,10 +269,17 @@ export default function DashboardDetailPage() {
 
   if (isLoading) return <LoadingState>Loading dashboard…</LoadingState>;
   if (error || !data) {
-    return <ErrorState title="Dashboard could not be loaded" description={error ? String(error) : undefined} />;
+    return (
+      <ErrorState title="Dashboard could not be loaded" description={error ? String(error) : undefined} />
+    );
   }
 
-  const meta = data as unknown as { owner?: string; description?: string; updated_at?: string; created_at?: string };
+  const meta = data as unknown as {
+    owner?: string;
+    description?: string;
+    updated_at?: string;
+    created_at?: string;
+  };
   const ownerLabel = meta.owner?.trim() || "Platform Operations";
   const purposeLabel = meta.description?.trim() || "Operational service & telemetry overview";
   const lastRevisedRaw = meta.updated_at || meta.created_at;
@@ -277,7 +287,9 @@ export default function DashboardDetailPage() {
   const isMaintained = Number.isFinite(lastRevisedMs)
     ? Date.now() - lastRevisedMs <= 90 * 24 * 60 * 60 * 1000
     : true;
-  const hasHistoricalPanel = data.panels.some((p) => (p.time_range as DashboardPanelTimeRange | undefined)?.mode === "absolute");
+  const hasHistoricalPanel = data.panels.some(
+    (p) => (p.time_range as DashboardPanelTimeRange | undefined)?.mode === "absolute",
+  );
 
   return (
     <section className="page-stack">
@@ -305,10 +317,7 @@ export default function DashboardDetailPage() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <DataFreshness
-            dataUpdatedAt={Date.now()}
-            viewMode={hasHistoricalPanel ? "historical" : "live"}
-          />
+          <DataFreshness dataUpdatedAt={Date.now()} viewMode={hasHistoricalPanel ? "historical" : "live"} />
           {editMode ? (
             <>
               <Button variant="primary" onClick={saveLayout} disabled={updateMutation.isPending}>
@@ -357,9 +366,7 @@ export default function DashboardDetailPage() {
               </span>
             )}
           </div>
-          <Badge tone={isMaintained ? "good" : "warn"}>
-            {isMaintained ? "Maintained" : "Needs review"}
-          </Badge>
+          <Badge tone={isMaintained ? "good" : "warn"}>{isMaintained ? "Maintained" : "Needs review"}</Badge>
         </div>
       </Panel>
 
@@ -492,7 +499,10 @@ function AddPanelForm({
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">Signal</span>
-                <Select value={queryKind} onChange={(e) => setQueryKind(e.target.value as DashboardQueryKind)}>
+                <Select
+                  value={queryKind}
+                  onChange={(e) => setQueryKind(e.target.value as DashboardQueryKind)}
+                >
                   <SelectOption value="logs">Logs</SelectOption>
                   <SelectOption value="traces">Traces</SelectOption>
                   <SelectOption value="metrics">Metrics</SelectOption>
@@ -500,11 +510,7 @@ function AddPanelForm({
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">Service</span>
-                <Input
-                  placeholder="Optional"
-                  value={service}
-                  onChange={(e) => setService(e.target.value)}
-                />
+                <Input placeholder="Optional" value={service} onChange={(e) => setService(e.target.value)} />
               </label>
             </>
           )}
@@ -562,7 +568,9 @@ function EditPanelForm({
 }) {
   const [title, setTitle] = useState(panel.title);
   const [panelKind, setPanelKind] = useState<DashboardPanelKind>(panel.panel_kind);
-  const [queryKind, setQueryKind] = useState<DashboardQueryKind>((panel.query_kind as DashboardQueryKind) ?? "logs");
+  const [queryKind, setQueryKind] = useState<DashboardQueryKind>(
+    (panel.query_kind as DashboardQueryKind) ?? "logs",
+  );
   const [service, setService] = useState(panel.service ?? "");
   const [queryText, setQueryText] = useState(panel.query_text ?? "");
   const [content, setContent] = useState(panel.content ?? "");
@@ -586,7 +594,12 @@ function EditPanelForm({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <label className="flex flex-col gap-1">
             <span className="text-xs font-semibold uppercase text-[var(--muted)]">Title</span>
-            <Input required placeholder="Panel title" value={title} onChange={(e) => setTitle(e.target.value)} />
+            <Input
+              required
+              placeholder="Panel title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-semibold uppercase text-[var(--muted)]">Kind</span>
@@ -599,7 +612,10 @@ function EditPanelForm({
             <>
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">Signal</span>
-                <Select value={queryKind} onChange={(e) => setQueryKind(e.target.value as DashboardQueryKind)}>
+                <Select
+                  value={queryKind}
+                  onChange={(e) => setQueryKind(e.target.value as DashboardQueryKind)}
+                >
                   <SelectOption value="logs">Logs</SelectOption>
                   <SelectOption value="traces">Traces</SelectOption>
                   <SelectOption value="metrics">Metrics</SelectOption>
@@ -735,9 +751,7 @@ function DashboardPanelView({
 
 function TextPanel({ panel }: { panel: DashboardPanel }) {
   return (
-    <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-[var(--text)]">
-      {panel.content ?? ""}
-    </p>
+    <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-[var(--text)]">{panel.content ?? ""}</p>
   );
 }
 
@@ -759,7 +773,8 @@ function QueryPanel({
     operation: signal === "metrics" && !hasQuestion ? "catalog" : "table",
     signals: [signal],
     catalog_field: signal === "metrics" && !hasQuestion ? "metric_name" : undefined,
-    filters: signal === "metrics" ? dashboardFiltersToNlqFilters(panel.filters as Record<string, unknown>) : [],
+    filters:
+      signal === "metrics" ? dashboardFiltersToNlqFilters(panel.filters as Record<string, unknown>) : [],
     time_range: {
       from: msToNsString(resolved.fromMs),
       to: msToNsString(resolved.toMs),
@@ -792,7 +807,9 @@ function QueryPanel({
     return <ErrorState title="Panel query failed" description={String(error)} />;
   }
   if (!data || data.type !== "frame") {
-    return <EmptyState title="No panel data" description="This panel returned no data for the selected range." />;
+    return (
+      <EmptyState title="No panel data" description="This panel returned no data for the selected range." />
+    );
   }
   return (
     <div className="grid gap-2">

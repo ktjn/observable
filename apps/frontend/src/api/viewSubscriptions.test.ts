@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEventSourceViewSubscriptionTransport } from "./viewSubscriptions";
-import type {
-  ViewStreamHandlers,
-  ViewSubscriptionDefinition,
-} from "../runtime/viewSubscriptionProtocol";
+import type { ViewStreamHandlers, ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import { encodeViewsParam } from "../runtime/viewSubscriptionProtocol";
 
 const CONNECTING = 0;

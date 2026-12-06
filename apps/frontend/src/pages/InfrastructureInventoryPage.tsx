@@ -1,10 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import {
-  type InfrastructureEntitySummary,
-  type InfrastructureEntityType,
-} from "../api/infrastructure";
+import type { InfrastructureEntitySummary, InfrastructureEntityType } from "../api/infrastructure";
 import type { NlqIrLike } from "../features/nlq/queryFilters";
 import { formatTimestamp } from "../utils/formatTimestamp";
 import { useTimeDisplay } from "../lib/timeDisplay";
@@ -36,7 +33,15 @@ const route = getRouteApi("/infrastructure");
 
 const ENTITY_TYPE_ICONS: Record<InfrastructureEntityType, React.ReactNode> = {
   host: (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
       <rect x="1" y="2" width="12" height="10" rx="1" />
       <line x1="1" y1="6" x2="13" y2="6" />
       <line x1="1" y1="10" x2="13" y2="10" />
@@ -45,18 +50,42 @@ const ENTITY_TYPE_ICONS: Record<InfrastructureEntityType, React.ReactNode> = {
     </svg>
   ),
   cluster: (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
       <polygon points="7,1 13,4.5 13,9.5 7,13 1,9.5 1,4.5" />
     </svg>
   ),
   namespace: (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
       <path d="M4 1 L1 1 L1 13 L4 13" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M10 1 L13 1 L13 13 L10 13" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ),
   pod: (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
       <ellipse cx="7" cy="7" rx="6" ry="4" />
       <circle cx="4" cy="7" r="1.2" fill="currentColor" stroke="none" />
       <circle cx="7" cy="7" r="1.2" fill="currentColor" stroke="none" />
@@ -64,7 +93,15 @@ const ENTITY_TYPE_ICONS: Record<InfrastructureEntityType, React.ReactNode> = {
     </svg>
   ),
   container: (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
       <path d="M7 1 L13 4 L13 10 L7 13 L1 10 L1 4 Z" />
       <line x1="7" y1="1" x2="7" y2="7" />
       <line x1="1" y1="4" x2="7" y2="7" />
@@ -116,13 +153,23 @@ export default function InfrastructureInventoryPage() {
   const search = routeSearch.search ?? "";
 
   function setHealthFilter(key: string) {
-    void navigate({ to: "/infrastructure", search: { ...routeSearch, health: key === "all" ? undefined : key } });
+    void navigate({
+      to: "/infrastructure",
+      search: { ...routeSearch, health: key === "all" ? undefined : key },
+    });
   }
   function setEntityTypeFilter(key: InfrastructureTypeFilter) {
-    void navigate({ to: "/infrastructure", search: { ...routeSearch, type: key === "all" ? undefined : key } });
+    void navigate({
+      to: "/infrastructure",
+      search: { ...routeSearch, type: key === "all" ? undefined : key },
+    });
   }
   function setSearch(value: string) {
-    void navigate({ to: "/infrastructure", search: { ...routeSearch, search: value || undefined }, replace: true });
+    void navigate({
+      to: "/infrastructure",
+      search: { ...routeSearch, search: value || undefined },
+      replace: true,
+    });
   }
 
   const { format } = useTimeDisplay();
@@ -212,7 +259,13 @@ export default function InfrastructureInventoryPage() {
                 ? healthCounts.healthy + healthCounts.watch + healthCounts.breach
                 : healthCounts[health];
             const activeColor =
-              health === "breach" ? "var(--bad)" : health === "watch" ? "var(--warn)" : health === "healthy" ? "var(--good)" : "var(--brand)";
+              health === "breach"
+                ? "var(--bad)"
+                : health === "watch"
+                  ? "var(--warn)"
+                  : health === "healthy"
+                    ? "var(--good)"
+                    : "var(--brand)";
             return { key: health, label: health === "all" ? "All health" : health, count, activeColor };
           })}
           activeKey={healthFilter}
@@ -231,7 +284,7 @@ export default function InfrastructureInventoryPage() {
         />
       </div>
 
-      <div
+      <section
         className="grid gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
         style={{ gridTemplateColumns: "repeat(4, minmax(140px, 1fr))" }}
         aria-label="Infrastructure summary"
@@ -240,15 +293,21 @@ export default function InfrastructureInventoryPage() {
         <MetricCard label="Healthy" value={String(summary.healthy)} tone="good" />
         <MetricCard label="Watch" value={String(summary.watch)} tone="warn" />
         <MetricCard label="Breach" value={String(summary.breach)} tone="bad" />
-      </div>
+      </section>
 
       <TablePanel>
         {isLoading ? (
           <LoadingState>Loading infrastructure…</LoadingState>
         ) : isError ? (
-          <ErrorState title="Failed to load infrastructure" description="Infrastructure inventory could not be loaded." />
+          <ErrorState
+            title="Failed to load infrastructure"
+            description="Infrastructure inventory could not be loaded."
+          />
         ) : filteredItems.length === 0 ? (
-          <EmptyState title="No infrastructure entities found" description="No entities matched the current filters." />
+          <EmptyState
+            title="No infrastructure entities found"
+            description="No entities matched the current filters."
+          />
         ) : (
           <table aria-label="Infrastructure inventory">
             <thead>
@@ -268,7 +327,11 @@ export default function InfrastructureInventoryPage() {
             </thead>
             <tbody>
               {filteredItems.map((item) => (
-                <InfrastructureRow key={`${item.entity_type}:${item.entity_id}`} item={item} format={format} />
+                <InfrastructureRow
+                  key={`${item.entity_type}:${item.entity_id}`}
+                  item={item}
+                  format={format}
+                />
               ))}
             </tbody>
           </table>
@@ -339,8 +402,20 @@ function InfrastructureRow({
       <td>
         <UtilizationBar value={item.disk_usage} />
       </td>
-      <td>{item.error_rate === null ? <span className="text-[var(--muted)]">--</span> : `${(item.error_rate * 100).toFixed(2)}%`}</td>
-      <td>{item.log_rate_per_minute === null ? <span className="text-[var(--muted)]">--</span> : `${item.log_rate_per_minute.toFixed(2)}/min`}</td>
+      <td>
+        {item.error_rate === null ? (
+          <span className="text-[var(--muted)]">--</span>
+        ) : (
+          `${(item.error_rate * 100).toFixed(2)}%`
+        )}
+      </td>
+      <td>
+        {item.log_rate_per_minute === null ? (
+          <span className="text-[var(--muted)]">--</span>
+        ) : (
+          `${item.log_rate_per_minute.toFixed(2)}/min`
+        )}
+      </td>
       <td>
         <RelatedServiceLinks services={item.related_services} />
       </td>

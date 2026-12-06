@@ -4,10 +4,7 @@ import type { MetricCatalogEntry } from "../../api/metrics";
 import { useRuntime } from "../../hooks/useRuntime";
 import { DataFreshness } from "../../components/ui/data-freshness";
 import { useReadonlyViewSubscription } from "../../hooks/useReadonlyViewSubscription";
-import {
-  deriveViewTimeRange,
-  type ViewSubscriptionDefinition,
-} from "../../runtime/viewSubscriptionProtocol";
+import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../../runtime/viewSubscriptionProtocol";
 import { Button } from "../../components/ui/button";
 import { CopyableText } from "../../components/ui/copy-button";
 import { DlRow } from "../../components/ui/dl-row";
@@ -17,7 +14,11 @@ import { LoadingState } from "../../components/ui/loading-state";
 import { MetricCard } from "../../components/ui/metric-card";
 import { PillFilter } from "../../components/ui/pill-filter";
 import { TablePanel } from "../../components/ui/table-panel";
-import { TimeSeriesGraph, type SeriesAggregation, type TimeSeriesSeries } from "../../components/ui/time-series-graph";
+import {
+  TimeSeriesGraph,
+  type SeriesAggregation,
+  type TimeSeriesSeries,
+} from "../../components/ui/time-series-graph";
 import { SignalExplorer, type SaveStatus } from "../../components/shared/SignalExplorer";
 import { SavedViewsControl } from "../signals/components/SavedViewsControl";
 import type { MetricViewConfig } from "../../api/savedViews";
@@ -39,11 +40,11 @@ type FilterState = {
   environment: string;
 };
 
-export function ServiceMetricsWorkspace({ 
+export function ServiceMetricsWorkspace({
   initialService = "",
   lockedService = false,
   showHeader = true,
-}: { 
+}: {
   initialService?: string;
   lockedService?: boolean;
   showHeader?: boolean;
@@ -67,10 +68,7 @@ export function ServiceMetricsWorkspace({
     enabled: true, // We want to allow listing all metrics if serviceName is empty
   });
 
-  const viewTimeRange = useMemo(
-    () => deriveViewTimeRange({ preset, fromMs, toMs }),
-    [preset, fromMs, toMs],
-  );
+  const viewTimeRange = useMemo(() => deriveViewTimeRange({ preset, fromMs, toMs }), [preset, fromMs, toMs]);
   const watermarkQueryKey = useMemo(
     () => ["telemetry-watermark", "metrics", tenantId, serviceName || "all"] as const,
     [tenantId, serviceName],
@@ -93,8 +91,7 @@ export function ServiceMetricsWorkspace({
               ? (current as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           const nextWm =
-            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano ===
-            "number"
+            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano === "number"
               ? (pushed as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           if (nextWm > prevWm) {
@@ -193,9 +190,7 @@ export function ServiceMetricsWorkspace({
     service: serviceName,
     selected_metric: selectedMetricId,
     time_range:
-      preset != null
-        ? { mode: "preset", preset }
-        : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
+      preset != null ? { mode: "preset", preset } : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
   };
 
   const handleLoadView = (config: MetricViewConfig) => {
@@ -229,111 +224,122 @@ export function ServiceMetricsWorkspace({
         </div>
       )}
       {metrics.length > 0 && (
-        <div
+        <section
           className="shrink-0 grid grid-cols-[repeat(4,minmax(140px,1fr))] gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
           aria-label="Service metrics summary"
         >
-          <MetricCard label="Metrics" value={`${metrics.length} ${plural(metrics.length, "metric")}`} tone="info" />
-          <MetricCard label="Backing Series" value={`${backingSeriesCount} ${plural(backingSeriesCount, "series", "series")}`} tone="info" />
-          <MetricCard label="Metric Types" value={`${metricTypes.length} ${plural(metricTypes.length, "type")}`} tone="good" />
-          <MetricCard label="Environments" value={`${environments.length} ${plural(environments.length, "env")}`} tone="info" />
-        </div>
+          <MetricCard
+            label="Metrics"
+            value={`${metrics.length} ${plural(metrics.length, "metric")}`}
+            tone="info"
+          />
+          <MetricCard
+            label="Backing Series"
+            value={`${backingSeriesCount} ${plural(backingSeriesCount, "series", "series")}`}
+            tone="info"
+          />
+          <MetricCard
+            label="Metric Types"
+            value={`${metricTypes.length} ${plural(metricTypes.length, "type")}`}
+            tone="good"
+          />
+          <MetricCard
+            label="Environments"
+            value={`${environments.length} ${plural(environments.length, "env")}`}
+            tone="info"
+          />
+        </section>
       )}
 
       <div className="flex-1 min-h-0">
         <SignalExplorer
-        title="Metrics"
-        service={serviceName}
-        onServiceChange={setServiceName}
-        lockedService={lockedService}
-        showHeader={false}
-        showPromote={true}
-        querySurface="metrics"
-        saveStatus={saveStatus}
-        onPromote={handlePromote}
-        savedViewsControl={
-          <SavedViewsControl<MetricViewConfig>
-            tenantId={tenantId}
-            signalKind="metrics"
-            currentConfig={currentViewConfig}
-            onLoad={handleLoadView}
-          />
-        }
-        selectedId={selectedMetricId}
-        onSelect={setSelectedMetricId}
-        histogram={
-          <MetricGraphContainer
-            selectedMetric={selectedMetric}
-            fromMs={fromMs}
-            toMs={toMs}
-            onRangeSelect={setCustomRange}
-            isZoomed={preset === null}
-            onResetZoom={clearCustomRange}
-          />
-        }
-        renderTable={(selectedId, onSelect) => (
-          <div className="flex flex-col flex-1 min-h-0 gap-4 overflow-y-auto">
-            <div>
-              <QueryInput
-                baseIr={METRICS_BASE_IR}
+          title="Metrics"
+          service={serviceName}
+          onServiceChange={setServiceName}
+          lockedService={lockedService}
+          showHeader={false}
+          showPromote={true}
+          querySurface="metrics"
+          saveStatus={saveStatus}
+          onPromote={handlePromote}
+          savedViewsControl={
+            <SavedViewsControl<MetricViewConfig>
+              tenantId={tenantId}
+              signalKind="metrics"
+              currentConfig={currentViewConfig}
+              onLoad={handleLoadView}
+            />
+          }
+          selectedId={selectedMetricId}
+          onSelect={setSelectedMetricId}
+          histogram={
+            <MetricGraphContainer
+              selectedMetric={selectedMetric}
+              fromMs={fromMs}
+              toMs={toMs}
+              onRangeSelect={setCustomRange}
+              isZoomed={preset === null}
+              onResetZoom={clearCustomRange}
+            />
+          }
+          renderTable={(selectedId, onSelect) => (
+            <div className="flex flex-col flex-1 min-h-0 gap-4 overflow-y-auto">
+              <div>
+                <QueryInput
+                  baseIr={METRICS_BASE_IR}
+                  serviceName={serviceName}
+                  placeholder='Filter metric series, e.g. "histogram latency metrics in prod"'
+                  onIr={(ir) => {
+                    const next = deriveViewFiltersFromIr(ir, "metrics");
+                    setFilters({
+                      name: next.metricName ?? "",
+                      type: next.metricType ?? "all",
+                      environment: next.environment ?? "all",
+                    });
+                    if (next.service && !lockedService) {
+                      setServiceName(next.service);
+                    }
+                    setSelectedMetricId(null);
+                  }}
+                />
+              </div>
+
+              {/* Type filter pills + name search */}
+              <div className="flex flex-wrap items-center gap-2">
+                <PillFilter
+                  pills={["all", ...metricTypes].map((type) => ({
+                    key: type,
+                    label: type === "all" ? "All types" : type,
+                    count: typeCounts[type] ?? 0,
+                  }))}
+                  activeKey={filters.type}
+                  onSelect={(key) => setFilters((f) => ({ ...f, type: key }))}
+                  ariaLabel="Filter by metric type"
+                />
+                <input
+                  type="search"
+                  value={filters.name}
+                  onChange={(e) => setFilters((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="Search metric names…"
+                  aria-label="Search metric names"
+                  className="min-w-[180px] flex-1 border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:outline-none"
+                />
+              </div>
+
+              <MetricCatalogTable
+                metrics={filteredMetrics}
+                selectedSeriesId={selectedId}
+                onSelect={onSelect}
+                filters={filters}
                 serviceName={serviceName}
-                placeholder='Filter metric series, e.g. "histogram latency metrics in prod"'
-                onIr={(ir) => {
-                  const next = deriveViewFiltersFromIr(ir, "metrics");
-                  setFilters({
-                    name: next.metricName ?? "",
-                    type: next.metricType ?? "all",
-                    environment: next.environment ?? "all",
-                  });
-                  if (next.service && !lockedService) {
-                    setServiceName(next.service);
-                  }
-                  setSelectedMetricId(null);
-                }}
               />
             </div>
-
-            {/* Type filter pills + name search */}
-            <div className="flex flex-wrap items-center gap-2">
-              <PillFilter
-                pills={["all", ...metricTypes].map((type) => ({
-                  key: type,
-                  label: type === "all" ? "All types" : type,
-                  count: typeCounts[type] ?? 0,
-                }))}
-                activeKey={filters.type}
-                onSelect={(key) => setFilters((f) => ({ ...f, type: key }))}
-                ariaLabel="Filter by metric type"
-              />
-              <input
-                type="search"
-                value={filters.name}
-                onChange={(e) => setFilters((f) => ({ ...f, name: e.target.value }))}
-                placeholder="Search metric names…"
-                aria-label="Search metric names"
-                className="min-w-[180px] flex-1 border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--brand)] focus:outline-none"
-              />
-            </div>
-
-            <MetricCatalogTable
-              metrics={filteredMetrics}
-              selectedSeriesId={selectedId}
-              onSelect={onSelect}
-              filters={filters}
-              serviceName={serviceName}
-            />
-          </div>
-        )}
-        renderPanel={(_selectedId, onClose) => (
-          selectedMetric ? (
-            <MetricDetailSidebar
-              metric={selectedMetric}
-              onClose={onClose}
-            />
-          ) : null
-        )}
-      />
-    </div>
+          )}
+          renderPanel={(_selectedId, onClose) =>
+            selectedMetric ? <MetricDetailSidebar metric={selectedMetric} onClose={onClose} /> : null
+          }
+        />
+      </div>
     </div>
   );
 }
@@ -393,55 +399,58 @@ function MetricGraphContainer({
       title="No data points"
       description="This metric has no data points in the selected time range."
     />
-  ) : (() => {
-    const rawUnit = selectedMetric.unit || (selectedMetric.metric_type === "Sum" ? "count" : undefined);
-    const effectiveUnit = aggregation === "rate" ? (rawUnit === "count" || !rawUnit ? "1/s" : `${rawUnit}/s`) : rawUnit;
-    const seriesData: TimeSeriesSeries[] = [
-      {
-        key: metricIdentity(selectedMetric),
-        label: selectedMetric.metric_name,
-        color: "var(--brand)",
-        aggregation,
-        unit: effectiveUnit,
-        points: points.map((p) => ({
-          timestampMs: Number(p.time_unix_nano) / 1_000_000,
-          value: p.value_double ?? p.value_int ?? 0,
-        })),
-        formatY: (v) => `${v}${effectiveUnit ? ` ${effectiveUnit}` : ""}`,
-      },
-    ];
+  ) : (
+    (() => {
+      const rawUnit = selectedMetric.unit || (selectedMetric.metric_type === "Sum" ? "count" : undefined);
+      const effectiveUnit =
+        aggregation === "rate" ? (rawUnit === "count" || !rawUnit ? "1/s" : `${rawUnit}/s`) : rawUnit;
+      const seriesData: TimeSeriesSeries[] = [
+        {
+          key: metricIdentity(selectedMetric),
+          label: selectedMetric.metric_name,
+          color: "var(--brand)",
+          aggregation,
+          unit: effectiveUnit,
+          points: points.map((p) => ({
+            timestampMs: Number(p.time_unix_nano) / 1_000_000,
+            value: p.value_double ?? p.value_int ?? 0,
+          })),
+          formatY: (v) => `${v}${effectiveUnit ? ` ${effectiveUnit}` : ""}`,
+        },
+      ];
 
-    return (
-      <div className="grid gap-1">
-        <div className="flex items-center justify-end gap-2 text-xs">
-          <label className="inline-flex items-center gap-1.5 text-[var(--muted)]">
-            <span>Aggregation</span>
-            <select
-              aria-label="Metric aggregation"
-              className="context-pill themed-select"
-              value={aggregation}
-              onChange={(e) => setAggregation(e.target.value as SeriesAggregation)}
-            >
-              <option value="raw">raw</option>
-              <option value="avg">avg</option>
-              <option value="sum">sum</option>
-              <option value="rate">rate</option>
-            </select>
-          </label>
+      return (
+        <div className="grid gap-1">
+          <div className="flex items-center justify-end gap-2 text-xs">
+            <label className="inline-flex items-center gap-1.5 text-[var(--muted)]">
+              <span>Aggregation</span>
+              <select
+                aria-label="Metric aggregation"
+                className="context-pill themed-select"
+                value={aggregation}
+                onChange={(e) => setAggregation(e.target.value as SeriesAggregation)}
+              >
+                <option value="raw">raw</option>
+                <option value="avg">avg</option>
+                <option value="sum">sum</option>
+                <option value="rate">rate</option>
+              </select>
+            </label>
+          </div>
+          <TimeSeriesGraph
+            series={seriesData}
+            rangeStartMs={fromMs}
+            rangeEndMs={toMs}
+            height={120}
+            onRangeSelect={onRangeSelect}
+            isZoomed={isZoomed}
+            onResetZoom={onResetZoom}
+            ariaLabel={`Graph for ${selectedMetric.metric_name}`}
+          />
         </div>
-        <TimeSeriesGraph
-          series={seriesData}
-          rangeStartMs={fromMs}
-          rangeEndMs={toMs}
-          height={120}
-          onRangeSelect={onRangeSelect}
-          isZoomed={isZoomed}
-          onResetZoom={onResetZoom}
-          ariaLabel={`Graph for ${selectedMetric.metric_name}`}
-        />
-      </div>
-    );
-  })();
+      );
+    })()
+  );
 
   return <div className="h-[208px]">{content}</div>;
 }
@@ -461,7 +470,7 @@ function MetricCatalogTable({
 }) {
   return (
     <TablePanel className="flex-1 min-h-[200px] flex flex-col">
-        <div className="flex-1 overflow-y-auto min-h-0">
+      <div className="flex-1 overflow-y-auto min-h-0">
         {metrics.length > 0 ? (
           <table aria-label="Service metrics">
             <thead className="sticky top-0 z-10 bg-[var(--surface)]">
@@ -477,30 +486,29 @@ function MetricCatalogTable({
               {metrics.map((item) => {
                 const id = metricIdentity(item);
                 return (
-                <tr
-                  key={id}
-                  role="row"
-                  aria-label={`Select ${item.metric_name}`}
-                  aria-selected={selectedSeriesId === id}
-                  className={selectedSeriesId === id ? "selected" : "hoverable"}
-                  onClick={() => onSelect(id)}
-                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(id)}
-                  tabIndex={0}
-                  style={{ cursor: "pointer" }}
-                >
-                  <td>
-                    <div className="font-semibold text-[var(--text-strong)]">
-                      <CopyableText value={item.metric_name} label="Copy metric name" mono />
-                    </div>
-                    <div className="text-xs text-[var(--muted)]">
-                      <CopyableText value={item.service_name} label="Copy service name" />
-                    </div>
-                  </td>
-                  <td>{item.metric_type}</td>
-                  <td>{item.unit || "none"}</td>
-                  <td>{item.environment || "default"}</td>
-                  <td>{`${item.series_count} ${plural(item.series_count, "series", "series")}`}</td>
-                </tr>
+                  <tr
+                    key={id}
+                    aria-label={`Select ${item.metric_name}`}
+                    aria-selected={selectedSeriesId === id}
+                    className={selectedSeriesId === id ? "selected" : "hoverable"}
+                    onClick={() => onSelect(id)}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect(id)}
+                    tabIndex={0}
+                    style={{ cursor: "pointer" }}
+                  >
+                    <td>
+                      <div className="font-semibold text-[var(--text-strong)]">
+                        <CopyableText value={item.metric_name} label="Copy metric name" mono />
+                      </div>
+                      <div className="text-xs text-[var(--muted)]">
+                        <CopyableText value={item.service_name} label="Copy service name" />
+                      </div>
+                    </td>
+                    <td>{item.metric_type}</td>
+                    <td>{item.unit || "none"}</td>
+                    <td>{item.environment || "default"}</td>
+                    <td>{`${item.series_count} ${plural(item.series_count, "series", "series")}`}</td>
+                  </tr>
                 );
               })}
             </tbody>
@@ -522,13 +530,7 @@ function MetricCatalogTable({
   );
 }
 
-function MetricDetailSidebar({
-  metric,
-  onClose,
-}: {
-  metric: MetricCatalogEntry;
-  onClose: () => void;
-}) {
+function MetricDetailSidebar({ metric, onClose }: { metric: MetricCatalogEntry; onClose: () => void }) {
   return (
     <aside
       aria-label="Selected metric details"
@@ -537,7 +539,10 @@ function MetricDetailSidebar({
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Selected Metric</div>
-          <h2 className="m-0 truncate text-base font-bold text-[var(--text-strong)]" title={metric.metric_name}>
+          <h2
+            className="m-0 truncate text-base font-bold text-[var(--text-strong)]"
+            title={metric.metric_name}
+          >
             <CopyableText value={metric.metric_name} label="Copy metric name" mono />
           </h2>
         </div>

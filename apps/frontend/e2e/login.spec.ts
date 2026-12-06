@@ -16,9 +16,7 @@ test.describe("login page", () => {
   test("shows session_expired error message", async ({ page }) => {
     await page.route("**/v1/auth/login**", (route) => route.abort());
     await page.goto("/login?error=session_expired");
-    await expect(page.locator("[role='alert']")).toContainText(
-      "Your sign-in session expired"
-    );
+    await expect(page.locator("[role='alert']")).toContainText("Your sign-in session expired");
   });
 
   test("shows auth_failed error message", async ({ page }) => {
@@ -36,9 +34,7 @@ test.describe("login page", () => {
   test("shows provider_error error message", async ({ page }) => {
     await page.route("**/v1/auth/login**", (route) => route.abort());
     await page.goto("/login?error=provider_error");
-    await expect(page.locator("[role='alert']")).toContainText(
-      "identity provider is unavailable"
-    );
+    await expect(page.locator("[role='alert']")).toContainText("identity provider is unavailable");
   });
 
   test("shows server_error error message", async ({ page }) => {
@@ -63,9 +59,7 @@ test.describe("login page", () => {
     await page.route("**/v1/auth/login**", (route) => route.abort());
     await page.goto("/login?error=auth_failed");
     await page.waitForSelector("[role='alert']");
-    const results = await new AxeBuilder({ page })
-      .disableRules(["page-has-heading-one"])
-      .analyze();
+    const results = await new AxeBuilder({ page }).disableRules(["page-has-heading-one"]).analyze();
     expect(results.violations).toEqual([]);
   });
 });

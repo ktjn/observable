@@ -30,7 +30,7 @@ export function ErrorState({
     <div
       className={cn(
         "modern-panel grid min-h-[160px] content-center justify-items-center gap-3 p-7 text-center border border-[var(--bad)]",
-        className
+        className,
       )}
       role="alert"
       {...props}

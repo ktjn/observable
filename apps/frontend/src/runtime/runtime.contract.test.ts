@@ -23,7 +23,8 @@ vi.mock("../playground/engineClient", () => ({
     sql: "-- mocked",
   })),
   executeTraceDetail: vi.fn(async () => ({
-    spans: [      {
+    spans: [
+      {
         span_id: "mock-span-1",
         trace_id: "mock-trace-1",
         parent_span_id: undefined,
@@ -78,43 +79,49 @@ vi.mock("../playground/engineClient", () => ({
     buckets: [{ start_ms: 0, end_ms: 60_000, counts: { "9": 1, "17": 1 } }],
   })),
   executeMetricCatalog: vi.fn(async () => ({
-    metrics: [{
-      tenant_id: "00000000-0000-0000-0000-000000000001",
-      metric_name: "http.server.request.duration",
-      description: "Request duration",
-      unit: "ms",
-      metric_type: "histogram",
-      service_name: "checkout",
-      environment: "production",
-      series_count: 1,
-    }],
+    metrics: [
+      {
+        tenant_id: "00000000-0000-0000-0000-000000000001",
+        metric_name: "http.server.request.duration",
+        description: "Request duration",
+        unit: "ms",
+        metric_type: "histogram",
+        service_name: "checkout",
+        environment: "production",
+        series_count: 1,
+      },
+    ],
   })),
   executeMetricGroupPoints: vi.fn(async () => ({
-    points: [{
-      tenant_id: "00000000-0000-0000-0000-000000000001",
-      metric_series_id: "series-1",
-      metric_name: "http.server.request.duration",
-      service_name: "checkout",
-      environment: "production",
-      time_unix_nano: 1700000000000000000,
-      value_double: 42.5,
-    }, {
-      tenant_id: "00000000-0000-0000-0000-000000000001",
-      metric_series_id: "series-1",
-      metric_name: "http.server.request.duration",
-      service_name: "checkout",
-      environment: "production",
-      time_unix_nano: 1700000001000000000,
-      value_double: 52.5,
-    }, {
-      tenant_id: "00000000-0000-0000-0000-000000000001",
-      metric_series_id: "series-1",
-      metric_name: "http.server.request.duration",
-      service_name: "checkout",
-      environment: "production",
-      time_unix_nano: 1700000002000000000,
-      value_double: 67.5,
-    }],
+    points: [
+      {
+        tenant_id: "00000000-0000-0000-0000-000000000001",
+        metric_series_id: "series-1",
+        metric_name: "http.server.request.duration",
+        service_name: "checkout",
+        environment: "production",
+        time_unix_nano: 1700000000000000000,
+        value_double: 42.5,
+      },
+      {
+        tenant_id: "00000000-0000-0000-0000-000000000001",
+        metric_series_id: "series-1",
+        metric_name: "http.server.request.duration",
+        service_name: "checkout",
+        environment: "production",
+        time_unix_nano: 1700000001000000000,
+        value_double: 52.5,
+      },
+      {
+        tenant_id: "00000000-0000-0000-0000-000000000001",
+        metric_series_id: "series-1",
+        metric_name: "http.server.request.duration",
+        service_name: "checkout",
+        environment: "production",
+        time_unix_nano: 1700000002000000000,
+        value_double: 67.5,
+      },
+    ],
   })),
 }));
 
@@ -204,7 +211,12 @@ function runContract(name: string, runtime: RuntimeApi) {
 
     it("nlq.execute returns a discriminated NlqResponse", async () => {
       const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-        base_ir: { operation: "table", signals: ["traces"], filters: [], time_range: { from: "now-1h", to: "now" } },
+        base_ir: {
+          operation: "table",
+          signals: ["traces"],
+          filters: [],
+          time_range: { from: "now-1h", to: "now" },
+        },
         mode: "execute",
       });
       expect(typeof result.type).toBe("string");
@@ -213,178 +225,218 @@ function runContract(name: string, runtime: RuntimeApi) {
       }
     });
 
-    it.skipIf(name !== "playground")("nlq.execute runs histogram IR through the telemetry engine", async () => {
-      const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-        base_ir: {
-          operation: "histogram",
-          signals: ["logs"],
-          filters: [],
-          time_range: { from: "1700000000000000000", to: "1700003600000000000" },
-        },
-        mode: "execute",
-      });
-      expect(result.type).toBe("frame");
-      if (result.type === "frame") {
-        expect(result.frame.frame_type).toBe("histogram");
-        expect(result.frame.source_sql).toContain("DuckDB");
-        expect(result.frame.data).toHaveLength(1);
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute bins metric histogram points through the telemetry engine", async () => {
-      const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-        base_ir: {
-          operation: "histogram",
-          signals: ["metrics"],
-          filters: [],
-          time_range: { from: "now-1h", to: "now" },
-        },
-        mode: "execute",
-      });
-      expect(result.type).toBe("frame");
-      if (result.type === "frame") {
-        expect(result.frame.frame_type).toBe("histogram");
-        expect(result.frame.x_field).toBe("start");
-        expect(result.frame.y_field).toBe("count");
-        expect(result.frame.data.reduce((sum, row) => sum + Number(row.count), 0)).toBe(3);
-        expect(result.frame.unit).toBe("ms");
-        expect(result.frame.source_sql).toContain("DuckDB");
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute runs metric catalog IR through the telemetry engine", async () => {
-      const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-        base_ir: {
-          operation: "catalog",
-          signals: ["metrics"],
-          filters: [],
-          time_range: { from: "now-1h", to: "now" },
-        },
-        mode: "execute",
-      });
-      expect(result.type).toBe("frame");
-      if (result.type === "frame") {
-        expect(result.frame.data[0]).toMatchObject({ metric_name: "http.server.request.duration" });
-        expect(result.frame.source_sql).toContain("DuckDB");
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute runs metric table IR through the telemetry engine", async () => {
-      const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-        base_ir: {
-          operation: "table",
-          signals: ["metrics"],
-          filters: [],
-          time_range: { from: "now-1h", to: "now" },
-        },
-        mode: "execute",
-      });
-      expect(result.type).toBe("frame");
-      if (result.type === "frame") {
-        expect(result.frame.frame_type).toBe("table");
-        expect(result.frame.data[0]).toMatchObject({ metric_name: "http.server.request.duration" });
-        expect(result.frame.source_sql).toContain("DuckDB");
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute runs metric timeseries IR through the telemetry engine", async () => {
-      const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-        base_ir: {
-          operation: "timeseries",
-          signals: ["metrics"],
-          filters: [],
-          time_range: { from: "now-1h", to: "now" },
-        },
-        mode: "execute",
-      });
-      expect(result.type).toBe("frame");
-      if (result.type === "frame") {
-        expect(result.frame.frame_type).toBe("timeseries");
-        expect(result.frame.x_field).toBe("time_unix_nano");
-        expect(result.frame.y_field).toBe("value_double");
-        expect(result.frame.data[0]).toMatchObject({ value_double: 42.5 });
-        expect(result.frame.source_sql).toContain("DuckDB");
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute derives metric rate, irate, and increase from points", async () => {
-      for (const [operation, expectedValues] of [["rate", [10, 15]], ["irate", [15]], ["increase", [25]]] as const) {
+    it.skipIf(name !== "playground")(
+      "nlq.execute runs histogram IR through the telemetry engine",
+      async () => {
         const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
           base_ir: {
-            operation,
-            signals: ["metrics"],
-            filters: [],
-            time_range: { from: "now-1h", to: "now" },
-          },
-          mode: "execute",
-        });
-        expect(result.type).toBe("frame");
-        if (result.type === "frame") {
-          expect(result.frame.data.map((row) => row.value_double)).toEqual(expectedValues);
-          expect(result.frame.suggested_visualization).toBe("timeseries");
-        }
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute runs metric topk and distribution through the telemetry engine", async () => {
-      for (const [operation, frameType] of [["topk", "topk"], ["distribution", "distribution"]] as const) {
-        const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-          base_ir: {
-            operation,
-            signals: ["metrics"],
-            filters: [],
-            time_range: { from: "now-1h", to: "now" },
-          },
-          mode: "execute",
-        });
-        expect(result.type).toBe("frame");
-        if (result.type === "frame") {
-          expect(result.frame.frame_type).toBe(frameType);
-          expect(result.frame.data.length).toBeGreaterThan(0);
-          expect(result.frame.source_sql).toContain("DuckDB");
-        }
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute runs trace topk and distribution through the telemetry engine", async () => {
-      for (const [operation, frameType] of [["topk", "topk"], ["distribution", "distribution"]] as const) {
-        const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-          base_ir: {
-            operation,
-            signals: ["traces"],
-            filters: [],
-            time_range: { from: "now-1h", to: "now" },
-          },
-          mode: "execute",
-        });
-        expect(result.type).toBe("frame");
-        if (result.type === "frame") {
-          expect(result.frame.frame_type).toBe(frameType);
-          expect(result.frame.data.length).toBeGreaterThan(0);
-          expect(result.frame.source_sql).toContain("mocked");
-        }
-      }
-    });
-
-    it.skipIf(name !== "playground")("nlq.execute runs log topk and distribution through the telemetry engine", async () => {
-      for (const [operation, frameType] of [["topk", "topk"], ["distribution", "distribution"]] as const) {
-        const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
-          base_ir: {
-            operation,
+            operation: "histogram",
             signals: ["logs"],
             filters: [],
+            time_range: { from: "1700000000000000000", to: "1700003600000000000" },
+          },
+          mode: "execute",
+        });
+        expect(result.type).toBe("frame");
+        if (result.type === "frame") {
+          expect(result.frame.frame_type).toBe("histogram");
+          expect(result.frame.source_sql).toContain("DuckDB");
+          expect(result.frame.data).toHaveLength(1);
+        }
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute bins metric histogram points through the telemetry engine",
+      async () => {
+        const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+          base_ir: {
+            operation: "histogram",
+            signals: ["metrics"],
+            filters: [],
             time_range: { from: "now-1h", to: "now" },
           },
           mode: "execute",
         });
         expect(result.type).toBe("frame");
         if (result.type === "frame") {
-          expect(result.frame.frame_type).toBe(frameType);
-          expect(result.frame.data.length).toBeGreaterThan(0);
-          expect(result.frame.source_sql).toContain("mocked");
+          expect(result.frame.frame_type).toBe("histogram");
+          expect(result.frame.x_field).toBe("start");
+          expect(result.frame.y_field).toBe("count");
+          expect(result.frame.data.reduce((sum, row) => sum + Number(row.count), 0)).toBe(3);
+          expect(result.frame.unit).toBe("ms");
+          expect(result.frame.source_sql).toContain("DuckDB");
         }
-      }
-    });
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute runs metric catalog IR through the telemetry engine",
+      async () => {
+        const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+          base_ir: {
+            operation: "catalog",
+            signals: ["metrics"],
+            filters: [],
+            time_range: { from: "now-1h", to: "now" },
+          },
+          mode: "execute",
+        });
+        expect(result.type).toBe("frame");
+        if (result.type === "frame") {
+          expect(result.frame.data[0]).toMatchObject({ metric_name: "http.server.request.duration" });
+          expect(result.frame.source_sql).toContain("DuckDB");
+        }
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute runs metric table IR through the telemetry engine",
+      async () => {
+        const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+          base_ir: {
+            operation: "table",
+            signals: ["metrics"],
+            filters: [],
+            time_range: { from: "now-1h", to: "now" },
+          },
+          mode: "execute",
+        });
+        expect(result.type).toBe("frame");
+        if (result.type === "frame") {
+          expect(result.frame.frame_type).toBe("table");
+          expect(result.frame.data[0]).toMatchObject({ metric_name: "http.server.request.duration" });
+          expect(result.frame.source_sql).toContain("DuckDB");
+        }
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute runs metric timeseries IR through the telemetry engine",
+      async () => {
+        const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+          base_ir: {
+            operation: "timeseries",
+            signals: ["metrics"],
+            filters: [],
+            time_range: { from: "now-1h", to: "now" },
+          },
+          mode: "execute",
+        });
+        expect(result.type).toBe("frame");
+        if (result.type === "frame") {
+          expect(result.frame.frame_type).toBe("timeseries");
+          expect(result.frame.x_field).toBe("time_unix_nano");
+          expect(result.frame.y_field).toBe("value_double");
+          expect(result.frame.data[0]).toMatchObject({ value_double: 42.5 });
+          expect(result.frame.source_sql).toContain("DuckDB");
+        }
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute derives metric rate, irate, and increase from points",
+      async () => {
+        for (const [operation, expectedValues] of [
+          ["rate", [10, 15]],
+          ["irate", [15]],
+          ["increase", [25]],
+        ] as const) {
+          const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+            base_ir: {
+              operation,
+              signals: ["metrics"],
+              filters: [],
+              time_range: { from: "now-1h", to: "now" },
+            },
+            mode: "execute",
+          });
+          expect(result.type).toBe("frame");
+          if (result.type === "frame") {
+            expect(result.frame.data.map((row) => row.value_double)).toEqual(expectedValues);
+            expect(result.frame.suggested_visualization).toBe("timeseries");
+          }
+        }
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute runs metric topk and distribution through the telemetry engine",
+      async () => {
+        for (const [operation, frameType] of [
+          ["topk", "topk"],
+          ["distribution", "distribution"],
+        ] as const) {
+          const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+            base_ir: {
+              operation,
+              signals: ["metrics"],
+              filters: [],
+              time_range: { from: "now-1h", to: "now" },
+            },
+            mode: "execute",
+          });
+          expect(result.type).toBe("frame");
+          if (result.type === "frame") {
+            expect(result.frame.frame_type).toBe(frameType);
+            expect(result.frame.data.length).toBeGreaterThan(0);
+            expect(result.frame.source_sql).toContain("DuckDB");
+          }
+        }
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute runs trace topk and distribution through the telemetry engine",
+      async () => {
+        for (const [operation, frameType] of [
+          ["topk", "topk"],
+          ["distribution", "distribution"],
+        ] as const) {
+          const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+            base_ir: {
+              operation,
+              signals: ["traces"],
+              filters: [],
+              time_range: { from: "now-1h", to: "now" },
+            },
+            mode: "execute",
+          });
+          expect(result.type).toBe("frame");
+          if (result.type === "frame") {
+            expect(result.frame.frame_type).toBe(frameType);
+            expect(result.frame.data.length).toBeGreaterThan(0);
+            expect(result.frame.source_sql).toContain("mocked");
+          }
+        }
+      },
+    );
+
+    it.skipIf(name !== "playground")(
+      "nlq.execute runs log topk and distribution through the telemetry engine",
+      async () => {
+        for (const [operation, frameType] of [
+          ["topk", "topk"],
+          ["distribution", "distribution"],
+        ] as const) {
+          const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
+            base_ir: {
+              operation,
+              signals: ["logs"],
+              filters: [],
+              time_range: { from: "now-1h", to: "now" },
+            },
+            mode: "execute",
+          });
+          expect(result.type).toBe("frame");
+          if (result.type === "frame") {
+            expect(result.frame.frame_type).toBe(frameType);
+            expect(result.frame.data.length).toBeGreaterThan(0);
+            expect(result.frame.source_sql).toContain("mocked");
+          }
+        }
+      },
+    );
 
     it.skipIf(name !== "playground")("nlq.execute preserves inventory repository provenance", async () => {
       const result = await runtime.nlq.execute(MOCK_TENANT_ID, {
@@ -455,7 +507,7 @@ function runContract(name: string, runtime: RuntimeApi) {
 
     it("alerts.silence resolves without error", async () => {
       await expect(
-        runtime.alerts.silence(MOCK_TENANT_ID, "4f8a2e10-9c3b-4d7a-8e52-1a6c9f0b3d11", true)
+        runtime.alerts.silence(MOCK_TENANT_ID, "4f8a2e10-9c3b-4d7a-8e52-1a6c9f0b3d11", true),
       ).resolves.toBeUndefined();
     });
 
@@ -505,7 +557,11 @@ function runContract(name: string, runtime: RuntimeApi) {
     });
 
     it("infrastructure.get returns the InfrastructureDetailResponse shape", async () => {
-      const result = await runtime.infrastructure.get(MOCK_TENANT_ID, "host", "1a4b7c8d-3e2f-4a91-8b5c-6d7e8f9a0b01");
+      const result = await runtime.infrastructure.get(
+        MOCK_TENANT_ID,
+        "host",
+        "1a4b7c8d-3e2f-4a91-8b5c-6d7e8f9a0b01",
+      );
       expect(typeof result.entity.entity_id).toBe("string");
       expect(typeof result.links.logs).toBe("string");
     });
@@ -521,9 +577,7 @@ function runContract(name: string, runtime: RuntimeApi) {
     });
 
     it("setup.saveLlmConfig resolves without error", async () => {
-      await expect(
-        runtime.setup.saveLlmConfig(MOCK_TENANT_ID, { model: "m" })
-      ).resolves.toBeUndefined();
+      await expect(runtime.setup.saveLlmConfig(MOCK_TENANT_ID, { model: "m" })).resolves.toBeUndefined();
     });
 
     it("setup.fetchAvailableModels resolves with an LlmModelsResult shape", async () => {
@@ -613,7 +667,11 @@ describe("runtime contract", () => {
           environments: [],
           saved_view_id: "view-1",
           signal_kind: "logs",
-          config: { severity_filter: "all", time_range: { mode: "preset", preset: "1h" }, visible_columns: [] },
+          config: {
+            severity_filter: "all",
+            time_range: { mode: "preset", preset: "1h" },
+            visible_columns: [],
+          },
           grants: [],
           entity: {
             entity_type: "host",
@@ -671,7 +729,7 @@ describe("runtime contract", () => {
           visibility: "private",
           panels: [],
         }),
-      })
+      }),
     );
     // jsdom already provides window.location; replacing window itself breaks
     // the vmThreads pool (window is non-configurable in the VM context).

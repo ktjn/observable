@@ -63,12 +63,7 @@ export interface PlaygroundViewSubscriptionControl {
    * Emits a lag-conflated replacement advancing revision past `skippedDeltas`
    * intermediate updates (`supersedesThrough`, PUSH-021).
    */
-  replaceSuperseding(
-    viewId: string,
-    data: unknown,
-    skippedDeltas?: number,
-    reason?: string,
-  ): void;
+  replaceSuperseding(viewId: string, data: unknown, skippedDeltas?: number, reason?: string): void;
   invalidate(viewId: string): void;
   reset(reason?: string): void;
   /** Re-delivers the last data event verbatim (at-least-once duplication). */
@@ -174,7 +169,10 @@ export function createPlaygroundViewSubscriptions(
             {
               op: "upsert",
               key: `watermark:${tick.logs.watermarkNs}`,
-              value: { watermark_unix_nano: Number(tick.logs.watermarkNs), coalesced_records: tick.logs.count },
+              value: {
+                watermark_unix_nano: Number(tick.logs.watermarkNs),
+                coalesced_records: tick.logs.count,
+              },
             },
           ],
         });

@@ -96,9 +96,7 @@ test("a duplicate delivery never regresses the displayed result", async ({ page 
   await expect(page.getByTestId("health-payments")).toHaveText("degraded");
 });
 
-test("a dropped stream shows reconnecting and returns to live, preserving UI state", async ({
-  page,
-}) => {
+test("a dropped stream shows reconnecting and returns to live, preserving UI state", async ({ page }) => {
   await openHarness(page);
 
   await page.getByRole("button", { name: "payments" }).click();

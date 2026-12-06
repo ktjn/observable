@@ -51,12 +51,13 @@ export function LogList({
           const log = logs[virtualRow.index];
           const isPivot = pivotId !== undefined && log.log_id === pivotId;
           return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: role, tabIndex and both handlers are gated on the same onRowClick condition, so the handlers are never present without the button role; Biome cannot evaluate that statically
             <div
               key={log.log_id}
               ref={virtualizer.measureElement}
               data-index={virtualRow.index}
               data-log-id={log.log_id}
-              role={onRowClick ? "listitem" : undefined}
+              role={onRowClick ? "button" : undefined}
               tabIndex={onRowClick ? 0 : undefined}
               onClick={onRowClick ? () => onRowClick(log) : undefined}
               onKeyDown={
@@ -103,9 +104,7 @@ export function LogList({
                   trace
                 </a>
               )}
-              {isPivot && (
-                <span className="text-[var(--warn)] text-[10px] shrink-0">[PIVOT]</span>
-              )}
+              {isPivot && <span className="text-[var(--warn)] text-[10px] shrink-0">[PIVOT]</span>}
             </div>
           );
         })}

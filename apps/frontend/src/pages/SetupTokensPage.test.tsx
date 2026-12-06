@@ -6,15 +6,21 @@ import { TenantContextProvider } from "../hooks/useTenantContext";
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
-const { mockListTokens, mockCreateToken, mockRevokeToken, mockRenewToken, mockRestoreToken, mockDeleteToken } =
-  vi.hoisted(() => ({
-    mockListTokens: vi.fn(),
-    mockCreateToken: vi.fn(),
-    mockRevokeToken: vi.fn(),
-    mockRenewToken: vi.fn(),
-    mockRestoreToken: vi.fn(),
-    mockDeleteToken: vi.fn(),
-  }));
+const {
+  mockListTokens,
+  mockCreateToken,
+  mockRevokeToken,
+  mockRenewToken,
+  mockRestoreToken,
+  mockDeleteToken,
+} = vi.hoisted(() => ({
+  mockListTokens: vi.fn(),
+  mockCreateToken: vi.fn(),
+  mockRevokeToken: vi.fn(),
+  mockRenewToken: vi.fn(),
+  mockRestoreToken: vi.fn(),
+  mockDeleteToken: vi.fn(),
+}));
 
 vi.mock("../hooks/useRuntime", () => ({
   useRuntime: () => ({
@@ -38,7 +44,7 @@ function renderPage() {
       <QueryClientProvider client={qc}>
         <SetupTokensPage />
       </QueryClientProvider>
-    </TenantContextProvider>
+    </TenantContextProvider>,
   );
 }
 
@@ -92,10 +98,10 @@ describe("SetupTokensPage", () => {
     fireEvent.click(screen.getByText("Create token"));
 
     await waitFor(() =>
-      expect(mockCreateToken).toHaveBeenCalledWith(
-        DEFAULT_TENANT_ID,
-        { name: "api-prod", environment: "production" }
-      )
+      expect(mockCreateToken).toHaveBeenCalledWith(DEFAULT_TENANT_ID, {
+        name: "api-prod",
+        environment: "production",
+      }),
     );
   });
 

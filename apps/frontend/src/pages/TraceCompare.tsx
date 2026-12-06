@@ -41,9 +41,10 @@ export interface TracePathDiff {
 }
 
 function sortedSpans(trace: TraceResponse): Span[] {
-  return [...trace.spans].sort((a, b) =>
-    Number(a.start_time_unix_nano) - Number(b.start_time_unix_nano) ||
-    Number(a.end_time_unix_nano) - Number(b.end_time_unix_nano)
+  return [...trace.spans].sort(
+    (a, b) =>
+      Number(a.start_time_unix_nano) - Number(b.start_time_unix_nano) ||
+      Number(a.end_time_unix_nano) - Number(b.end_time_unix_nano),
   );
 }
 
@@ -246,7 +247,10 @@ export default function TraceCompare({
               />
               <MetricCard
                 label="Status"
-                value={compareStatus(leftSummary?.statusCode ?? "UNKNOWN", rightSummary?.statusCode ?? "UNKNOWN")}
+                value={compareStatus(
+                  leftSummary?.statusCode ?? "UNKNOWN",
+                  rightSummary?.statusCode ?? "UNKNOWN",
+                )}
                 tone={rightSummary?.statusCode === "ERROR" ? "bad" : "good"}
               />
             </div>
@@ -267,12 +271,7 @@ export default function TraceCompare({
           </Panel>
 
           <div className="grid gap-3 lg:grid-cols-2">
-            <TraceSummaryPanel
-              label="Baseline"
-              trace={leftTrace}
-              format={format}
-              tone="info"
-            />
+            <TraceSummaryPanel label="Baseline" trace={leftTrace} format={format} tone="info" />
             <TraceSummaryPanel
               label="Comparison"
               trace={rightTrace}
@@ -309,11 +308,7 @@ function TraceSummaryPanel({
         </CopyableText>
       }
       actions={
-        <Link
-          to="/traces/$traceId"
-          params={{ traceId: trace.trace_id }}
-          className="secondary-link"
-        >
+        <Link to="/traces/$traceId" params={{ traceId: trace.trace_id }} className="secondary-link">
           Open full trace
         </Link>
       }
@@ -327,7 +322,11 @@ function TraceSummaryPanel({
 
       <div className="grid gap-2 md:grid-cols-2">
         <MetricCard label="Duration" value={`${summary.durationMs.toFixed(2)}ms`} tone="info" />
-        <MetricCard label="Services" value={new Set(trace.spans.map((span) => span.service_name)).size} tone="info" />
+        <MetricCard
+          label="Services"
+          value={new Set(trace.spans.map((span) => span.service_name)).size}
+          tone="info"
+        />
       </div>
 
       <dl className="mt-4 grid grid-cols-[minmax(88px,auto)_1fr] gap-x-3 gap-y-2 text-xs">

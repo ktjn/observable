@@ -19,7 +19,7 @@ function LogRowBadges({ attrs }: { attrs: Record<string, unknown> }) {
   const links = infraLinks(attrs);
   if (!links.length) return null;
   return (
-    <span aria-label="infra-badges">
+    <span role="img" aria-label="infra-badges">
       {links.map((l) => (
         <a key={l.href} href={l.href} style={{ marginLeft: 4, fontSize: 11 }}>
           {l.label}
@@ -31,16 +31,14 @@ function LogRowBadges({ attrs }: { attrs: Record<string, unknown> }) {
 
 describe("LogRowBadges component", () => {
   it("renders badges when infra attrs present", () => {
-    render(
-      <LogRowBadges attrs={{ "k8s.pod.name": "api-pod-99", "host.name": "node-1" }} />
-    );
+    render(<LogRowBadges attrs={{ "k8s.pod.name": "api-pod-99", "host.name": "node-1" }} />);
     expect(screen.getByRole("link", { name: "pod: api-pod-99" })).toHaveAttribute(
       "href",
-      "/infrastructure/pod/api-pod-99"
+      "/infrastructure/pod/api-pod-99",
     );
     expect(screen.getByRole("link", { name: "host: node-1" })).toHaveAttribute(
       "href",
-      "/infrastructure/host/node-1"
+      "/infrastructure/host/node-1",
     );
   });
 

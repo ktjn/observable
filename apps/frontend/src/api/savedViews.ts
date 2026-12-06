@@ -60,7 +60,10 @@ export interface GrantListResponse {
   grants: GrantItem[];
 }
 
-export async function fetchSavedViews<T = AnyViewConfig>(_tenantId: string, signalKind: SignalKind): Promise<SavedViewListResponse<T>> {
+export async function fetchSavedViews<T = AnyViewConfig>(
+  _tenantId: string,
+  signalKind: SignalKind,
+): Promise<SavedViewListResponse<T>> {
   return dispatch<SavedViewListResponse<T>>({
     method: "GET",
     path: "/v1/saved-views",
@@ -68,7 +71,10 @@ export async function fetchSavedViews<T = AnyViewConfig>(_tenantId: string, sign
   });
 }
 
-export async function createSavedView<T = AnyViewConfig>(_tenantId: string, req: CreateSavedViewRequest<T>): Promise<SavedView<T>> {
+export async function createSavedView<T = AnyViewConfig>(
+  _tenantId: string,
+  req: CreateSavedViewRequest<T>,
+): Promise<SavedView<T>> {
   return dispatch<SavedView<T>>({ method: "POST", path: "/v1/saved-views", body: req });
 }
 
@@ -84,7 +90,10 @@ export async function deleteSavedView(_tenantId: string, savedViewId: string): P
   await dispatch({ method: "DELETE", path: `/v1/saved-views/${savedViewId}` });
 }
 
-export async function fetchSavedViewGrants(_tenantId: string, savedViewId: string): Promise<GrantListResponse> {
+export async function fetchSavedViewGrants(
+  _tenantId: string,
+  savedViewId: string,
+): Promise<GrantListResponse> {
   return dispatch<GrantListResponse>({ method: "GET", path: `/v1/saved-views/${savedViewId}/grants` });
 }
 
@@ -101,6 +110,10 @@ export async function addSavedViewGrant(
   });
 }
 
-export async function revokeSavedViewGrant(_tenantId: string, savedViewId: string, userId: string): Promise<void> {
+export async function revokeSavedViewGrant(
+  _tenantId: string,
+  savedViewId: string,
+  userId: string,
+): Promise<void> {
   await dispatch({ method: "DELETE", path: `/v1/saved-views/${savedViewId}/grants/${userId}` });
 }

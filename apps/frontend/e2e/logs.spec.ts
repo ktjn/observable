@@ -10,10 +10,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -73,9 +75,7 @@ const NLQ_LOGS_RESPONSE = {
 };
 
 const NLQ_HISTOGRAM_RESPONSE = {
-  buckets: [
-    { start_ms: 1_700_000_000_000, end_ms: 1_700_000_060_000, counts: { "17": 1, "13": 1, "9": 1 } },
-  ],
+  buckets: [{ start_ms: 1_700_000_000_000, end_ms: 1_700_000_060_000, counts: { "17": 1, "13": 1, "9": 1 } }],
 };
 
 test.describe("log explorer", () => {
@@ -83,7 +83,7 @@ test.describe("log explorer", () => {
     await mockAuth(page);
     await page.route("**/v1/nlq", (route) => route.fulfill({ json: NLQ_LOGS_RESPONSE }));
     await page.route("**/v1/tenants/**/logs/histogram**", (route) =>
-      route.fulfill({ json: NLQ_HISTOGRAM_RESPONSE })
+      route.fulfill({ json: NLQ_HISTOGRAM_RESPONSE }),
     );
   });
 
@@ -108,9 +108,7 @@ test.describe("log explorer", () => {
   });
 
   test("empty state shown when no logs match filter", async ({ page }) => {
-    await page.route("**/v1/nlq", (route) =>
-      route.fulfill({ json: { type: "frame", frame: { data: [] } } })
-    );
+    await page.route("**/v1/nlq", (route) => route.fulfill({ json: { type: "frame", frame: { data: [] } } }));
     await page.goto("/logs");
     await page.waitForSelector("text=No logs found");
     await expect(page.locator("text=No logs found")).toBeVisible();

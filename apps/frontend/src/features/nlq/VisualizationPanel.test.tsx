@@ -57,10 +57,7 @@ describe("VisualizationPanel", () => {
     });
     renderViz(frame);
     expect(screen.getByTestId("timeseries-table")).toBeInTheDocument();
-    expect(screen.getByTestId("viz-panel")).toHaveAttribute(
-      "data-frame-type",
-      "timeseries"
-    );
+    expect(screen.getByTestId("viz-panel")).toHaveAttribute("data-frame-type", "timeseries");
   });
 
   test("timeseries table shows x_field column header", () => {

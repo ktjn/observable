@@ -11,7 +11,7 @@ const triggerClasses =
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
   { className, children, ...props },
-  ref
+  ref,
 ) {
   return (
     <select ref={ref} className={cn(triggerClasses, className)} {...props}>

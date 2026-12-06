@@ -8,14 +8,14 @@ import { RuntimeProvider } from "../hooks/useRuntime";
 import type { TraceResponse } from "../api/traces";
 import TraceSearch, { TraceContextSidebar } from "./TraceSearch";
 
-const FIXED_TO_MS   = 1_700_100_000_000;
+const FIXED_TO_MS = 1_700_100_000_000;
 const FIXED_FROM_MS = FIXED_TO_MS - 60 * 60 * 1000;
 
 vi.mock("../hooks/useGlobalDateRange", () => ({
   useGlobalDateRange: vi.fn(() => ({
     preset: "1h",
     fromMs: FIXED_FROM_MS,
-    toMs:   FIXED_TO_MS,
+    toMs: FIXED_TO_MS,
     setPreset: vi.fn(),
     setCustomRange: vi.fn(),
     clearCustomRange: vi.fn(),
@@ -79,20 +79,12 @@ vi.mock("../api/dashboards", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({
-    to,
-    params,
-    children,
-  }: {
-    to: string;
-    params?: Record<string, string>;
-    children: ReactNode;
-  }) => {
+  Link: ({ to, params, children }: { to: string; params?: Record<string, string>; children: ReactNode }) => {
     let href = to;
     if (params) {
-        for (const [k, v] of Object.entries(params)) {
-            href = href.replace(`$${k}`, v);
-        }
+      for (const [k, v] of Object.entries(params)) {
+        href = href.replace(`$${k}`, v);
+      }
     }
     return <a href={href}>{children}</a>;
   },
@@ -167,7 +159,7 @@ test("renders the trace explorer shell and named results table", async () => {
 test("renders a visible trace histogram from search results when histogram buckets are empty", async () => {
   renderTraceSearch();
 
-  const histogram = await screen.findByRole("group", { name: "Trace volume histogram" });
+  const histogram = await screen.findByRole("region", { name: "Trace volume histogram" });
   const traceBar = histogram.querySelector("[title*='Traces: 1']");
 
   expect(traceBar).toBeInTheDocument();
@@ -233,7 +225,9 @@ test("reordering columns via the picker changes the table header order", async (
   fireEvent.dragOver(startTimeRow);
   fireEvent.drop(startTimeRow);
 
-  const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+  const headers = within(table)
+    .getAllByRole("columnheader")
+    .map((h) => h.textContent);
   expect(headers[0]).toBe("Duration");
   expect(headers[1]).toBe("Time");
 });
@@ -249,29 +243,57 @@ test("removing trace_id still allows row selection and full-trace navigation", a
   fireEvent.click(screen.getByText("GET /checkout"));
   sidebar = screen.getByRole("complementary", { name: "Selected trace context" });
   expect(within(sidebar).getByRole("link", { name: "View Full Trace Explorer" })).toHaveAttribute(
-    "href", "/traces/trace-abc-1234567890",
+    "href",
+    "/traces/trace-abc-1234567890",
   );
 });
 
 test("toggles an arbitrary resolvable trace attribute from the context sidebar", () => {
   const trace: TraceResponse = {
-    trace_id: "trace-attribute", events: [], spans: [{
-      tenant_id: "tenant", trace_id: "trace-attribute", span_id: "span", service_name: "checkout",
-      service_namespace: "", service_version: "", operation_name: "GET /checkout", span_kind: "SERVER",
-      start_time_unix_nano: 1, end_time_unix_nano: 2, duration_ns: 1, status_code: "OK",
-      status_message: "", attributes: { "http.route": "/checkout" },
-      resource_attributes: { "k8s.pod.name": "checkout-7f9" }, environment: "", host_id: "",
-      workload: "", deployment_id: "",
-    }],
+    trace_id: "trace-attribute",
+    events: [],
+    spans: [
+      {
+        tenant_id: "tenant",
+        trace_id: "trace-attribute",
+        span_id: "span",
+        service_name: "checkout",
+        service_namespace: "",
+        service_version: "",
+        operation_name: "GET /checkout",
+        span_kind: "SERVER",
+        start_time_unix_nano: 1,
+        end_time_unix_nano: 2,
+        duration_ns: 1,
+        status_code: "OK",
+        status_message: "",
+        attributes: { "http.route": "/checkout" },
+        resource_attributes: { "k8s.pod.name": "checkout-7f9" },
+        environment: "",
+        host_id: "",
+        workload: "",
+        deployment_id: "",
+      },
+    ],
   };
   const onToggleColumn = vi.fn();
-  render(<TimeDisplayProvider><TraceContextSidebar trace={trace} onClose={vi.fn()}
-    visibleColumns={[]} onToggleColumn={onToggleColumn} /></TimeDisplayProvider>);
+  render(
+    <TimeDisplayProvider>
+      <TraceContextSidebar
+        trace={trace}
+        onClose={vi.fn()}
+        visibleColumns={[]}
+        onToggleColumn={onToggleColumn}
+      />
+    </TimeDisplayProvider>,
+  );
   const sidebar = screen.getByRole("complementary", { name: "Selected trace context" });
   fireEvent.click(within(sidebar).getByRole("button", { name: "Add span.http.route as a column" }));
   expect(onToggleColumn).toHaveBeenCalledWith("span.http.route");
   expect(within(sidebar).getByText("/checkout")).toBeInTheDocument();
-  expect(within(sidebar).getByRole("button", { name: "Add resource.k8s.pod.name as a column" })).toBeEnabled();
+  expect(
+    within(sidebar).getByRole("button", { name: "Add resource.k8s.pod.name as a column" }),
+  ).toBeEnabled();
 });
 
 test("keeps a visible trace histogram when the histogram query fails", async () => {
@@ -279,7 +301,7 @@ test("keeps a visible trace histogram when the histogram query fails", async () 
 
   renderTraceSearch();
 
-  const histogram = await screen.findByRole("group", { name: "Trace volume histogram" });
+  const histogram = await screen.findByRole("region", { name: "Trace volume histogram" });
   const traceBar = histogram.querySelector("[title*='Traces: 1']");
 
   expect(traceBar).toBeInTheDocument();

@@ -80,7 +80,16 @@ test("promotes the current log search filter to a dashboard panel", async () => 
       return new Response(
         JSON.stringify({
           type: "frame",
-          frame: { frame_type: "table", data: [logRow], nlq_ir: {}, source_sql: "", time_range: { from: "now-1h", to: "now" }, signal_types: ["logs"], sample_rate: null, approximation_statement: "" },
+          frame: {
+            frame_type: "table",
+            data: [logRow],
+            nlq_ir: {},
+            source_sql: "",
+            time_range: { from: "now-1h", to: "now" },
+            signal_types: ["logs"],
+            sample_rate: null,
+            approximation_statement: "",
+          },
         }),
         { status: 200 },
       );
@@ -149,7 +158,16 @@ test("promotes the current trace search filter to a dashboard panel", async () =
       return new Response(
         JSON.stringify({
           type: "frame",
-          frame: { frame_type: "table", data: [traceRow], nlq_ir: {}, source_sql: "", time_range: { from: "now-1h", to: "now" }, signal_types: ["traces"], sample_rate: null, approximation_statement: "" },
+          frame: {
+            frame_type: "table",
+            data: [traceRow],
+            nlq_ir: {},
+            source_sql: "",
+            time_range: { from: "now-1h", to: "now" },
+            signal_types: ["traces"],
+            sample_rate: null,
+            approximation_statement: "",
+          },
         }),
         { status: 200 },
       );
@@ -240,10 +258,9 @@ test("renders onboarding setup with OTLP endpoints and first signal success", as
       const url = String(input);
 
       if (url.includes("/v1/setup/status")) {
-        return new Response(
-          JSON.stringify({ state: "detected", traces: 1, logs: 0, metrics: 0 }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ state: "detected", traces: 1, logs: 0, metrics: 0 }), {
+          status: 200,
+        });
       }
 
       if (url.includes("/v1/logs/histogram")) {
@@ -276,7 +293,10 @@ test("renders onboarding setup with OTLP endpoints and first signal success", as
 test("renders first signal empty state when no telemetry is queryable yet", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(JSON.stringify({ traces: [], logs: [], metrics: [], total: 0 }), { status: 200 })),
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ traces: [], logs: [], metrics: [], total: 0 }), { status: 200 }),
+    ),
   );
   window.history.pushState({}, "", "/setup");
 
@@ -417,9 +437,7 @@ test("renders service metrics workspace with filtering and selected series point
 
     if (url.includes("/v1/nlq")) {
       const body = JSON.parse(String(init?.body ?? "{}"));
-      const metric = String(body.question).includes("requests")
-        ? "checkout.requests"
-        : "checkout.latency";
+      const metric = String(body.question).includes("requests") ? "checkout.requests" : "checkout.latency";
       return new Response(
         JSON.stringify({
           type: "ir",
@@ -502,10 +520,7 @@ test("renders service metrics workspace with filtering and selected series point
   expect(screen.getByText("Selected Metric")).toBeInTheDocument();
   // Grouped metric detail API is called for the selected metric.
   await waitFor(() =>
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/v1/metrics/points"),
-      expect.anything(),
-    ),
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/v1/metrics/points"), expect.anything()),
   );
 });
 
@@ -701,18 +716,13 @@ test("renders infrastructure detail action links from a pod detail route", async
     }),
   );
 
-  window.history.pushState(
-    {},
-    "",
-    "/infrastructure/pod/prod-cluster%2Fpayments%2Fcheckout-pod-1",
-  );
+  window.history.pushState({}, "", "/infrastructure/pod/prod-cluster%2Fpayments%2Fcheckout-pod-1");
   render(<App />);
 
   expect(await screen.findByRole("heading", { name: "checkout-pod-1" })).toBeInTheDocument();
-  expect(within(screen.getByLabelText("Infrastructure action links")).getByRole("link", { name: "Logs" })).toHaveAttribute(
-    "href",
-    "/logs?resource_attr=k8s.pod.name:prod-cluster/payments/checkout-pod-1",
-  );
+  expect(
+    within(screen.getByLabelText("Infrastructure action links")).getByRole("link", { name: "Logs" }),
+  ).toHaveAttribute("href", "/logs?resource_attr=k8s.pod.name:prod-cluster/payments/checkout-pod-1");
 });
 
 test("renders empty state when infrastructure inventory has no items", async () => {
@@ -776,8 +786,7 @@ test("navigates to infrastructure detail when clicking an inventory row entity",
             links: {
               logs: "/logs?resource_attr=k8s.pod.name%3Acheckout-pod-1",
               traces: "/traces?resource_attr=k8s.pod.name%3Acheckout-pod-1",
-              metrics:
-                "/services/checkout-api/metrics?resource_attr=k8s.pod.name%3Acheckout-pod-1",
+              metrics: "/services/checkout-api/metrics?resource_attr=k8s.pod.name%3Acheckout-pod-1",
             },
           }),
           { status: 200 },
@@ -848,7 +857,16 @@ test("renders service-scoped signal tabs with preserved URL state", async () => 
       return new Response(
         JSON.stringify({
           type: "frame",
-          frame: { frame_type: "table", data: [logRow], nlq_ir: {}, source_sql: "", time_range: { from: "now-1h", to: "now" }, signal_types: ["logs"], sample_rate: null, approximation_statement: "" },
+          frame: {
+            frame_type: "table",
+            data: [logRow],
+            nlq_ir: {},
+            source_sql: "",
+            time_range: { from: "now-1h", to: "now" },
+            signal_types: ["logs"],
+            sample_rate: null,
+            approximation_statement: "",
+          },
         }),
         { status: 200 },
       );
@@ -863,19 +881,13 @@ test("renders service-scoped signal tabs with preserved URL state", async () => 
   render(<App />);
 
   const tabs = await screen.findByLabelText("Service signals");
-  expect(within(tabs).getByRole("link", { name: "Logs" })).toHaveAttribute(
-    "href",
-    "/services/checkout/logs",
-  );
+  expect(within(tabs).getByRole("link", { name: "Logs" })).toHaveAttribute("href", "/services/checkout/logs");
   expect(within(tabs).getByRole("link", { name: "Metrics" })).toHaveAttribute(
     "href",
     "/services/checkout/metrics",
   );
   expect(await screen.findByText("cart accepted")).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledWith(
-    expect.stringContaining("/v1/nlq"),
-    expect.anything(),
-  );
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/v1/nlq"), expect.anything());
 });
 
 test("browser back restores the previous service signal tab", async () => {
@@ -921,19 +933,30 @@ test("browser back restores the previous service signal tab", async () => {
         );
       }
 
-    if (url.includes("/v1/nlq")) {
+      if (url.includes("/v1/nlq")) {
         return new Response(
           JSON.stringify({
             type: "frame",
-            frame: { frame_type: "table", data: [{
-              trace_id: "abcdef0123456789",
-              root_service: "checkout",
-              root_operation: "POST /checkout",
-              duration_ms: 1,
-              status_code: "OK",
-              span_count: 1,
-              start_time_unix_nano: "0",
-            }], nlq_ir: {}, source_sql: "", time_range: { from: "now-1h", to: "now" }, signal_types: ["traces"], sample_rate: null, approximation_statement: "" },
+            frame: {
+              frame_type: "table",
+              data: [
+                {
+                  trace_id: "abcdef0123456789",
+                  root_service: "checkout",
+                  root_operation: "POST /checkout",
+                  duration_ms: 1,
+                  status_code: "OK",
+                  span_count: 1,
+                  start_time_unix_nano: "0",
+                },
+              ],
+              nlq_ir: {},
+              source_sql: "",
+              time_range: { from: "now-1h", to: "now" },
+              signal_types: ["traces"],
+              sample_rate: null,
+              approximation_statement: "",
+            },
           }),
           { status: 200 },
         );
@@ -1014,10 +1037,7 @@ test("renders service nodes from topology data", async () => {
         );
       }
       if (url.includes("/v1/services") && !url.includes("/v1/services/")) {
-        return new Response(
-          JSON.stringify({ items: ["checkout-api", "payments-api"] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: ["checkout-api", "payments-api"] }), { status: 200 });
       }
       if (url.includes("/v1/environments")) {
         return new Response(JSON.stringify({ items: ["prod"] }), { status: 200 });
@@ -1065,10 +1085,9 @@ test("clicking a node enters focused mode", async () => {
         );
       }
       if (url.includes("/v1/services") && !url.includes("/v1/services/")) {
-        return new Response(
-          JSON.stringify({ items: ["checkout-api", "payments-api", "gateway"] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: ["checkout-api", "payments-api", "gateway"] }), {
+          status: 200,
+        });
       }
       if (url.includes("/v1/environments")) {
         return new Response(JSON.stringify({ items: ["prod"] }), { status: 200 });
@@ -1120,10 +1139,7 @@ test("focused service overview shows logs for the selected service", async () =>
       );
     }
     if (url.includes("/v1/services") && !url.includes("/v1/services/")) {
-      return new Response(
-        JSON.stringify({ items: ["checkout-api", "payments-api"] }),
-        { status: 200 },
-      );
+      return new Response(JSON.stringify({ items: ["checkout-api", "payments-api"] }), { status: 200 });
     }
     if (url.includes("/v1/logs/histogram")) {
       return new Response(JSON.stringify({ buckets: [] }), { status: 200 });
@@ -1132,7 +1148,16 @@ test("focused service overview shows logs for the selected service", async () =>
       return new Response(
         JSON.stringify({
           type: "frame",
-          frame: { frame_type: "table", data: [logRow], nlq_ir: {}, source_sql: "", time_range: { from: "now-1h", to: "now" }, signal_types: ["logs"], sample_rate: null, approximation_statement: "" },
+          frame: {
+            frame_type: "table",
+            data: [logRow],
+            nlq_ir: {},
+            source_sql: "",
+            time_range: { from: "now-1h", to: "now" },
+            signal_types: ["logs"],
+            sample_rate: null,
+            approximation_statement: "",
+          },
         }),
         { status: 200 },
       );
@@ -1153,10 +1178,7 @@ test("focused service overview shows logs for the selected service", async () =>
   fireEvent.click(await screen.findByRole("button", { name: "checkout-api" }));
 
   expect(await screen.findByText("checkout overview log")).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledWith(
-    expect.stringContaining("/v1/nlq"),
-    expect.anything(),
-  );
+  expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/v1/nlq"), expect.anything());
 });
 
 test("clicking a focused node returns to full graph", async () => {
@@ -1181,10 +1203,7 @@ test("clicking a focused node returns to full graph", async () => {
         );
       }
       if (url.includes("/v1/services") && !url.includes("/v1/services/")) {
-        return new Response(
-          JSON.stringify({ items: ["checkout-api", "payments-api"] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: ["checkout-api", "payments-api"] }), { status: 200 });
       }
       if (url.includes("/v1/environments")) {
         return new Response(JSON.stringify({ items: ["prod"] }), { status: 200 });
@@ -1229,10 +1248,7 @@ test("clicking an edge shows trace and log links", async () => {
         );
       }
       if (url.includes("/v1/services") && !url.includes("/v1/services/")) {
-        return new Response(
-          JSON.stringify({ items: ["checkout-api", "payments-api"] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: ["checkout-api", "payments-api"] }), { status: 200 });
       }
       if (url.includes("/v1/environments")) {
         return new Response(JSON.stringify({ items: ["prod"] }), { status: 200 });
@@ -1252,10 +1268,7 @@ test("clicking an edge shows trace and log links", async () => {
   fireEvent.click(edgeButton);
 
   const tracesLink = screen.getByRole("link", { name: "View Traces" });
-  expect(tracesLink).toHaveAttribute(
-    "href",
-    "/traces?caller=checkout-api&callee=payments-api",
-  );
+  expect(tracesLink).toHaveAttribute("href", "/traces?caller=checkout-api&callee=payments-api");
   const logsLink = screen.getByRole("link", { name: "View Logs" });
   expect(logsLink).toHaveAttribute("href", "/logs?service=checkout-api");
 });
@@ -1282,10 +1295,7 @@ test("clicking SVG background closes edge popover", async () => {
         );
       }
       if (url.includes("/v1/services") && !url.includes("/v1/services/")) {
-        return new Response(
-          JSON.stringify({ items: ["checkout-api", "payments-api"] }),
-          { status: 200 },
-        );
+        return new Response(JSON.stringify({ items: ["checkout-api", "payments-api"] }), { status: 200 });
       }
       if (url.includes("/v1/environments")) {
         return new Response(JSON.stringify({ items: ["prod"] }), { status: 200 });
@@ -1332,9 +1342,7 @@ test("renders empty state when no edges returned", async () => {
   await screen.findByRole("heading", { name: "Services" });
   fireEvent.click(screen.getByRole("button", { name: "Topology" }));
 
-  expect(
-    await screen.findByText("No services found in the selected time range."),
-  ).toBeInTheDocument();
+  expect(await screen.findByText("No services found in the selected time range.")).toBeInTheDocument();
 });
 
 test("alerts page renders rule list with firing badge", async () => {
@@ -1464,8 +1472,7 @@ test("alerts page silence button calls PATCH and refreshes list", async () => {
 
   await waitFor(() => {
     const patchCall = fetchMock.mock.calls.find(
-      ([url, init]) =>
-        String(url).includes("silence") && (init as RequestInit)?.method === "PATCH",
+      ([url, init]) => String(url).includes("silence") && (init as RequestInit)?.method === "PATCH",
     );
     expect(patchCall).toBeDefined();
     const body = JSON.parse((patchCall![1] as RequestInit).body as string);
@@ -1525,9 +1532,7 @@ test("alerts page create form submits POST and closes panel", async () => {
   });
 
   // Panel should close after success
-  await waitFor(() =>
-    expect(screen.queryByLabelText("Create alert rule")).not.toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.queryByLabelText("Create alert rule")).not.toBeInTheDocument());
 });
 
 test("alerts page renders SLO health cards", async () => {
@@ -1632,8 +1637,7 @@ test("alerts page creates an availability SLO", async () => {
 
   await waitFor(() => {
     const postCall = fetchMock.mock.calls.find(
-      ([url, init]) =>
-        String(url).includes("/v1/slos") && (init as RequestInit)?.method === "POST",
+      ([url, init]) => String(url).includes("/v1/slos") && (init as RequestInit)?.method === "POST",
     );
     expect(postCall).toBeDefined();
     const body = JSON.parse((postCall![1] as RequestInit).body as string);
@@ -1660,9 +1664,7 @@ test("alerts page renders empty state when no rules exist", async () => {
   render(<App />);
 
   expect(await screen.findByText("No alert rules")).toBeInTheDocument();
-  expect(
-    screen.getByText("Create a threshold rule to start monitoring metrics."),
-  ).toBeInTheDocument();
+  expect(screen.getByText("Create a threshold rule to start monitoring metrics.")).toBeInTheDocument();
 });
 
 test("alerts page renders pending and resolved lifecycle states", async () => {

@@ -129,9 +129,7 @@ export function SignalExplorer({
       {histogram}
 
       <div className="flex flex-1 min-h-0 gap-3 overflow-hidden max-[900px]:flex-col">
-        <div className="flex flex-1 min-h-0 min-w-0">
-          {renderTable(selectedId, handleSelect)}
-        </div>
+        <div className="flex flex-1 min-h-0 min-w-0">{renderTable(selectedId, handleSelect)}</div>
         {selectedId !== null && (
           <div className="w-1/4 shrink-0 min-h-0 max-[900px]:w-full">
             {renderPanel(selectedId, () => handleSelect(null))}

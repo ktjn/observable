@@ -131,7 +131,6 @@ export function Histogram<T extends string>({
   return (
     <section
       ref={sectionRef}
-      role="group"
       aria-label={ariaLabel}
       className="relative border border-[var(--border)] bg-[var(--surface)] p-3"
     >
@@ -177,6 +176,7 @@ export function Histogram<T extends string>({
           setDragDisplay(null);
         }}
       >
+        <title>Event volume over time</title>
         {[0.25, 0.5, 0.75].map((r) => (
           <line
             key={r}
@@ -191,14 +191,18 @@ export function Histogram<T extends string>({
 
         {buckets.map((bucket, i) => {
           const x = i * barWidth;
-          const isSelected = dragDisplay !== null && x + barWidth / 2 >= selStartX && x + barWidth / 2 <= selEndX;
+          const isSelected =
+            dragDisplay !== null && x + barWidth / 2 >= selStartX && x + barWidth / 2 <= selEndX;
           let stackedHeight = 0;
           return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: role, tabIndex and the handlers are gated on the same onRangeSelect condition, so the handlers are never present without the button role; Biome cannot evaluate that statically
             <g
               key={bucket.startMs}
               tabIndex={onRangeSelect ? 0 : undefined}
               role={onRangeSelect ? "button" : undefined}
-              aria-label={onRangeSelect ? `Zoom to ${format(bucket.startMs)}, ${bucket.total} total` : undefined}
+              aria-label={
+                onRangeSelect ? `Zoom to ${format(bucket.startMs)}, ${bucket.total} total` : undefined
+              }
               onMouseEnter={() => setHoverTooltip({ bucketIdx: i })}
               onMouseLeave={() => setHoverTooltip(null)}
               onFocus={() => setHoverTooltip({ bucketIdx: i })}
@@ -237,13 +241,7 @@ export function Histogram<T extends string>({
         })}
         {/* Y-axis max label */}
         {buckets.length > 0 && max > 1 && (
-          <text
-            x={4}
-            y={10}
-            fontSize={10}
-            fill="var(--muted)"
-            textAnchor="start"
-          >
+          <text x={4} y={10} fontSize={10} fill="var(--muted)" textAnchor="start">
             {max}
           </text>
         )}
@@ -255,14 +253,7 @@ export function Histogram<T extends string>({
           const anchor = isFirst ? "start" : isLast ? "end" : "middle";
           const x = isFirst ? 0 : isLast ? width : (index + 0.5) * barWidth;
           return (
-            <text
-              key={ms}
-              x={x}
-              y={PLOT_HEIGHT + 13}
-              fontSize={10}
-              fill="var(--muted)"
-              textAnchor={anchor}
-            >
+            <text key={ms} x={x} y={PLOT_HEIGHT + 13} fontSize={10} fill="var(--muted)" textAnchor={anchor}>
               {format(ms)}
             </text>
           );

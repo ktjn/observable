@@ -98,7 +98,9 @@ function createBlockState(signal: WorkbenchSignal): WorkbenchBlockState {
   };
 }
 
-function normalizeBlockState(block: Pick<WorkbenchBlockState, "id" | "signal" | "mode" | "draft" | "collapsed">): WorkbenchBlockState {
+function normalizeBlockState(
+  block: Pick<WorkbenchBlockState, "id" | "signal" | "mode" | "draft" | "collapsed">,
+): WorkbenchBlockState {
   return {
     id: block.id,
     signal: block.signal,
@@ -132,9 +134,11 @@ function fromBase64Url(value: string): string {
 }
 
 function toBase64(value: string): string {
-  const buffer = (globalThis as typeof globalThis & {
-    Buffer?: { from(input: string, encoding: string): { toString(encoding: string): string } };
-  }).Buffer;
+  const buffer = (
+    globalThis as typeof globalThis & {
+      Buffer?: { from(input: string, encoding: string): { toString(encoding: string): string } };
+    }
+  ).Buffer;
   if (buffer) {
     return buffer.from(value, "utf8").toString("base64");
   }
@@ -146,9 +150,11 @@ function toBase64(value: string): string {
 }
 
 function fromBase64(value: string): string {
-  const buffer = (globalThis as typeof globalThis & {
-    Buffer?: { from(input: string, encoding: string): { toString(encoding: string): string } };
-  }).Buffer;
+  const buffer = (
+    globalThis as typeof globalThis & {
+      Buffer?: { from(input: string, encoding: string): { toString(encoding: string): string } };
+    }
+  ).Buffer;
   if (buffer) {
     return buffer.from(value, "base64").toString("utf8");
   }

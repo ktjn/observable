@@ -72,9 +72,7 @@ export async function getOrCreateEngine(
   const webllm = await import("@mlc-ai/web-llm");
   const engine = await webllm.CreateMLCEngine(modelId, {
     initProgressCallback: (report) => {
-      const progress = Number.isFinite(report.progress)
-        ? Math.min(1, Math.max(0, report.progress))
-        : 0;
+      const progress = Number.isFinite(report.progress) ? Math.min(1, Math.max(0, report.progress)) : 0;
       onProgress({ progress, text: report.text });
     },
   });

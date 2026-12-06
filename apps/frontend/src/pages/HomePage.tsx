@@ -17,10 +17,7 @@ import { useCatalogQuery } from "../features/catalog/catalogUi";
 import { StateLabel } from "../components/ui/state";
 import { saveReturnContext, readRecentEntries } from "../components/ScopeBar";
 import type { ServiceReview } from "../runtime/catalogContract";
-import {
-  deriveViewTimeRange,
-  type ViewSubscriptionDefinition,
-} from "../runtime/viewSubscriptionProtocol";
+import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import type { RootSearch } from "../router";
 
 export type WorkspaceRole = "duty_manager" | "service_owner" | "business_stakeholder";
@@ -42,7 +39,11 @@ export default function HomePage() {
   const [workspaceRole, setWorkspaceRole] = useState<WorkspaceRole>("duty_manager");
   const seenStatusSnapshotRef = useRef(false);
 
-  const { data: servicesData, isLoading: servicesLoading, dataUpdatedAt } = useQuery({
+  const {
+    data: servicesData,
+    isLoading: servicesLoading,
+    dataUpdatedAt,
+  } = useQuery({
     queryKey: ["services-summary", tenantId, environment ?? "all", fromMs, toMs],
     queryFn: () =>
       runtime.services.list(tenantId, {
@@ -66,18 +67,12 @@ export default function HomePage() {
     queryFn: () => runtime.incidents.list(tenantId, "open"),
   });
 
-  const viewTimeRange = useMemo(
-    () => deriveViewTimeRange({ preset, fromMs, toMs }),
-    [preset, fromMs, toMs],
-  );
+  const viewTimeRange = useMemo(() => deriveViewTimeRange({ preset, fromMs, toMs }), [preset, fromMs, toMs]);
   const statusSubKey = useMemo(
     () => ["home-service-status", tenantId, environment ?? "all"] as const,
     [tenantId, environment],
   );
-  const watermarkSubKey = useMemo(
-    () => ["home-spans-watermark", tenantId] as const,
-    [tenantId],
-  );
+  const watermarkSubKey = useMemo(() => ["home-spans-watermark", tenantId] as const, [tenantId]);
   const subscriptionViews = useMemo<readonly ViewSubscriptionDefinition[]>(
     () => [
       {
@@ -120,8 +115,7 @@ export default function HomePage() {
               ? (current as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           const nextWm =
-            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano ===
-            "number"
+            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano === "number"
               ? (pushed as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           if (nextWm > prevWm) {
@@ -140,7 +134,8 @@ export default function HomePage() {
 
   const { data: savedViewsData } = useQuery({
     queryKey: ["saved-views-home", tenantId],
-    queryFn: () => (runtime.savedViews ? runtime.savedViews.list(tenantId, "traces") : Promise.resolve({ items: [] })),
+    queryFn: () =>
+      runtime.savedViews ? runtime.savedViews.list(tenantId, "traces") : Promise.resolve({ items: [] }),
   });
   const savedInvestigations = savedViewsData?.items ?? [];
   const recentEntries = readRecentEntries();
@@ -160,8 +155,10 @@ export default function HomePage() {
 
   // Status comes from the catalog service review of business-critical production services,
   // never from telemetry error rates (phase 1 C4.3).
-  const review = useCatalogQuery(["reviews", "production", "business_critical", 0],
-    (catalog, tenant, signal) => catalog.reviews(tenant, "production", "business_critical", 0, signal));
+  const review = useCatalogQuery(
+    ["reviews", "production", "business_critical", 0],
+    (catalog, tenant, signal) => catalog.reviews(tenant, "production", "business_critical", 0, signal),
+  );
   const allReviewItems = review.data?.items ?? [];
   const filterTerm = personalFilter.trim().toLowerCase();
   const filteredReviewItems = allReviewItems.filter((item) => {
@@ -181,7 +178,10 @@ export default function HomePage() {
         item.expectation?.status === "breached" ||
         (item.issues?.open ?? 0) > 0),
   );
-  const status = reviewStatus(allReviewItems.length > 0 ? allReviewItems : review.data?.items, review.isError);
+  const status = reviewStatus(
+    allReviewItems.length > 0 ? allReviewItems : review.data?.items,
+    review.isError,
+  );
   const errorServices = services
     .filter((s) => s.error_rate > 0)
     .sort((a, b) => b.error_rate - a.error_rate)
@@ -191,7 +191,10 @@ export default function HomePage() {
   const criticalIncidents = incidents.filter((inc) => inc.severity === "critical");
   const criticalAlerts = alerts.filter((a) => a.firing && a.severity === "critical");
   const businessJourneys = useMemo(() => {
-    const map = new Map<string, { journey: string; affectedServices: string[]; degraded: boolean; impactSummary: string }>();
+    const map = new Map<
+      string,
+      { journey: string; affectedServices: string[]; degraded: boolean; impactSummary: string }
+    >();
     for (const item of allReviewItems) {
       const journey = item.service.domain?.trim() || "Core Customer Journey";
       const current = map.get(journey) ?? {
@@ -237,18 +240,14 @@ export default function HomePage() {
             viewMode={subscription.status === "paused" ? "historical" : "live"}
             subscriptionStatus={subscription.status}
           />
-          <Link
-            to="/services"
-            className="text-xs text-[var(--brand)] hover:underline"
-          >
+          <Link to="/services" className="text-xs text-[var(--brand)] hover:underline">
             All services →
           </Link>
         </div>
       </div>
 
       {/* Business-critical expectations banner */}
-      <div
-        role="region"
+      <section
         aria-label="Business-critical expectations"
         style={{
           background: status.background,
@@ -275,26 +274,33 @@ export default function HomePage() {
           {review.isPending ? "Checking expectations…" : status.label}
         </span>
         <span className="text-xs text-[var(--muted)]">{status.detail}</span>
-        <Link to="/catalog" search={{ view: "review" }} className="ml-auto text-xs text-[var(--brand)] hover:underline">
+        <Link
+          to="/catalog"
+          search={{ view: "review" }}
+          className="ml-auto text-xs text-[var(--brand)] hover:underline"
+        >
           Service review →
         </Link>
-      </div>
+      </section>
 
       {/* Critical issues for accountable services — never hidden by personal filters (OBS-13-01) */}
-      {(criticalAccountableServices.length > 0 || criticalIncidents.length > 0 || criticalAlerts.length > 0) && (
-        <div
-          role="region"
+      {(criticalAccountableServices.length > 0 ||
+        criticalIncidents.length > 0 ||
+        criticalAlerts.length > 0) && (
+        <section
           aria-label="Critical issues for accountable services"
           data-testid="accountable-critical-issues"
           className="rounded border border-[var(--bad)] bg-[var(--bad-bg)] p-3 text-sm"
         >
-          <div className="font-bold text-[var(--bad)]">
-            Critical issues requiring attention
-          </div>
+          <div className="font-bold text-[var(--bad)]">Critical issues requiring attention</div>
           <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs">
             {criticalAccountableServices.map((item) => (
               <li key={item.service.id}>
-                <Link to="/catalog" search={{ view: "overview", selected: item.service.id }} className="font-semibold underline">
+                <Link
+                  to="/catalog"
+                  search={{ view: "overview", selected: item.service.id }}
+                  className="font-semibold underline"
+                >
                   {item.service.business_name}
                 </Link>
                 {" — "}
@@ -325,7 +331,7 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
 
       {/* Critical services overview (OBS-13-01, OBS-21-01, OBS-21-08) */}
@@ -349,7 +355,11 @@ export default function HomePage() {
                 onChange={(e) => setPersonalFilter(e.target.value)}
                 className="h-7 w-44 text-xs"
               />
-              <Link to="/catalog" search={{ view: "overview" }} className="text-xs text-[var(--brand)] hover:underline">
+              <Link
+                to="/catalog"
+                search={{ view: "overview" }}
+                className="text-xs text-[var(--brand)] hover:underline"
+              >
                 Service health overview →
               </Link>
             </div>
@@ -371,14 +381,13 @@ export default function HomePage() {
                   {filteredReviewItems.map((item) => (
                     <tr key={item.service.id}>
                       <td className="strong-cell break-words">
-                        <Link
-                          to="/catalog"
-                          search={{ view: "overview", selected: item.service.id }}
-                        >
+                        <Link to="/catalog" search={{ view: "overview", selected: item.service.id }}>
                           {item.service.business_name}
                         </Link>
                         {item.service.accountable && (
-                          <Badge tone="info" className="ml-2">Accountable</Badge>
+                          <Badge tone="info" className="ml-2">
+                            Accountable
+                          </Badge>
                         )}
                       </td>
                       <td className="text-xs text-[var(--muted)]">{item.service.domain || "Unassigned"}</td>
@@ -427,7 +436,11 @@ export default function HomePage() {
             <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">
               Customer Journeys &amp; Business Impact
             </h2>
-            <Link to="/catalog" search={{ view: "overview" }} className="text-xs text-[var(--brand)] hover:underline">
+            <Link
+              to="/catalog"
+              search={{ view: "overview" }}
+              className="text-xs text-[var(--brand)] hover:underline"
+            >
               Journey outcomes →
             </Link>
           </div>
@@ -478,12 +491,18 @@ export default function HomePage() {
           ) : (
             <ul className="divide-y divide-[var(--border)] text-xs">
               {savedInvestigations.map((sv) => {
-                const targetPath = sv.signal_kind === "logs" ? "/logs" : sv.signal_kind === "metrics" ? "/metrics" : "/traces";
-                const cfg = (sv.config ?? {}) as { query?: string | null; service?: string; time_range?: { mode?: string; preset?: string; from_ms?: number; to_ms?: number } };
+                const targetPath =
+                  sv.signal_kind === "logs" ? "/logs" : sv.signal_kind === "metrics" ? "/metrics" : "/traces";
+                const cfg = (sv.config ?? {}) as {
+                  query?: string | null;
+                  service?: string;
+                  time_range?: { mode?: string; preset?: string; from_ms?: number; to_ms?: number };
+                };
                 const qs = new URLSearchParams();
                 if (cfg.query) qs.set("q", cfg.query);
                 if (cfg.service) qs.set("service", cfg.service);
-                if (cfg.time_range?.mode === "preset" && cfg.time_range.preset) qs.set("preset", cfg.time_range.preset);
+                if (cfg.time_range?.mode === "preset" && cfg.time_range.preset)
+                  qs.set("preset", cfg.time_range.preset);
                 const href = `${targetPath}${qs.toString() ? `?${qs.toString()}` : ""}`;
                 return (
                   <li key={sv.saved_view_id} className="flex items-center justify-between px-3 py-2">
@@ -584,11 +603,7 @@ export default function HomePage() {
                         <td>
                           <Badge
                             tone={
-                              a.severity === "critical"
-                                ? "bad"
-                                : a.severity === "warning"
-                                  ? "warn"
-                                  : "info"
+                              a.severity === "critical" ? "bad" : a.severity === "warning" ? "warn" : "info"
                             }
                           >
                             {a.severity}
@@ -628,7 +643,9 @@ export default function HomePage() {
                           <Link
                             to="/incidents/$incidentId"
                             params={{ incidentId: inc.incident_id }}
-                            onClick={() => saveReturnContext(window.location.pathname + window.location.search)}
+                            onClick={() =>
+                              saveReturnContext(window.location.pathname + window.location.search)
+                            }
                           >
                             {inc.title}
                           </Link>
@@ -636,11 +653,7 @@ export default function HomePage() {
                         <td>
                           <Badge
                             tone={
-                              inc.severity === "critical"
-                                ? "bad"
-                                : inc.severity === "high"
-                                  ? "warn"
-                                  : "info"
+                              inc.severity === "critical" ? "bad" : inc.severity === "high" ? "warn" : "info"
                             }
                           >
                             {inc.severity}
@@ -690,14 +703,31 @@ interface ReviewStatus {
 /** Worst agreed-expectation state across business-critical production services. */
 export function reviewStatus(items: ServiceReview[] | undefined, failed: boolean): ReviewStatus {
   const neutral = { color: "var(--muted)", background: "var(--surface-subtle)" };
-  if (failed) return { ...neutral, label: "Expectations unavailable", detail: "The service review could not be loaded." };
+  if (failed)
+    return {
+      ...neutral,
+      label: "Expectations unavailable",
+      detail: "The service review could not be loaded.",
+    };
   const live = (items ?? []).filter((item) => item.live && item.expectation);
-  if (live.length === 0) return { ...neutral, label: "No business-critical services", detail: "No live business-critical services in production." };
+  if (live.length === 0)
+    return {
+      ...neutral,
+      label: "No business-critical services",
+      detail: "No live business-critical services in production.",
+    };
   const count = (status: string) => live.filter((item) => item.expectation?.status === status).length;
-  const [breached, atRisk, unknown, compliant] = [count("breached"), count("at_risk"), count("unknown"), count("compliant")];
+  const [breached, atRisk, unknown, compliant] = [
+    count("breached"),
+    count("at_risk"),
+    count("unknown"),
+    count("compliant"),
+  ];
   const detail = `${compliant} compliant · ${atRisk} at risk · ${breached} breached · ${unknown} unknown across ${live.length} business-critical production services`;
-  if (breached > 0) return { label: "Expectations breached", detail, color: "var(--bad)", background: "var(--bad-bg)" };
-  if (atRisk > 0) return { label: "Expectations at risk", detail, color: "var(--warn)", background: "var(--warn-bg)" };
+  if (breached > 0)
+    return { label: "Expectations breached", detail, color: "var(--bad)", background: "var(--bad-bg)" };
+  if (atRisk > 0)
+    return { label: "Expectations at risk", detail, color: "var(--warn)", background: "var(--warn-bg)" };
   if (unknown > 0) return { ...neutral, label: "Expectations unknown", detail };
   return { label: "Within expectations", detail, color: "var(--good)", background: "var(--good-bg)" };
 }

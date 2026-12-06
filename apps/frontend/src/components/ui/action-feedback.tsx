@@ -12,7 +12,10 @@ export interface ActionFeedbackProps {
   className?: string;
 }
 
-const statusStyles: Record<Exclude<ActionFeedbackStatus, "idle">, { border: string; badge: string; label: string }> = {
+const statusStyles: Record<
+  Exclude<ActionFeedbackStatus, "idle">,
+  { border: string; badge: string; label: string }
+> = {
   pending: {
     border: "border-[var(--brand)]",
     badge: "text-[var(--brand)]",
@@ -60,9 +63,7 @@ export function ActionFeedback({
     >
       <div className="grid gap-0.5">
         <div className="flex items-center gap-2">
-          <span className={cn("text-xs font-bold uppercase tracking-wide", style.badge)}>
-            {style.label}
-          </span>
+          <span className={cn("text-xs font-bold uppercase tracking-wide", style.badge)}>{style.label}</span>
           <span className="font-semibold text-[var(--text)]">{message}</span>
         </div>
         {detail && <p className="m-0 text-xs text-[var(--muted)]">{detail}</p>}

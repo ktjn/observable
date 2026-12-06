@@ -158,13 +158,7 @@ test("obs-20-01 primary navigation exposes plain operational entry points", asyn
   await mockShellApi(page);
   await page.goto("/");
   const sidebar = page.getByLabel("Application sidebar");
-  for (const label of [
-    "Service Health",
-    "Incidents",
-    "Investigation",
-    "Customer Experience",
-    "Reporting",
-  ]) {
+  for (const label of ["Service Health", "Incidents", "Investigation", "Customer Experience", "Reporting"]) {
     await expect(sidebar.getByRole("link", { name: label, exact: true })).toBeVisible();
   }
 });

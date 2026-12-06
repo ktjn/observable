@@ -4,7 +4,9 @@ import { test, expect } from "@playwright/test";
 // playground build (fixture-backed inventory via runtime.nlq.execute's
 // inventory operation, plus runtime.infrastructure.get for drilldown) with
 // no /v1/* backend calls.
-test("infrastructure inventory and detail render from the runtime with no backend calls", async ({ page }) => {
+test("infrastructure inventory and detail render from the runtime with no backend calls", async ({
+  page,
+}) => {
   const requests: string[] = [];
   page.on("request", (req) => requests.push(new URL(req.url()).pathname));
 

@@ -16,10 +16,12 @@ const MOCK_VIEWER = {
 async function mockAuth(page: import("@playwright/test").Page, user = MOCK_USER) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: user }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 

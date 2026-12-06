@@ -68,6 +68,19 @@ function mergeStatusIntoSummary(
 
 // ── Services page ─────────────────────────────────────────────────────────────
 
+function SortIndicator({
+  column,
+  sortBy,
+  sortOrder,
+}: {
+  column: keyof ServiceSummary;
+  sortBy: keyof ServiceSummary;
+  sortOrder: "asc" | "desc";
+}) {
+  if (sortBy !== column) return null;
+  return <span aria-hidden="true"> {sortOrder === "asc" ? "▲" : "▼"}</span>;
+}
+
 export default function ServicesPage() {
   const [view, setView] = useState<ViewMode>("list");
   const [environment, setEnvironment] = useState<string>("all");
@@ -84,7 +97,11 @@ export default function ServicesPage() {
     [tenantId, environment],
   );
 
-  const { data: servicesData, isLoading, dataUpdatedAt } = useQuery({
+  const {
+    data: servicesData,
+    isLoading,
+    dataUpdatedAt,
+  } = useQuery({
     queryKey: summaryQueryKey,
     queryFn: () =>
       runtime.services.list(tenantId, {
@@ -106,10 +123,7 @@ export default function ServicesPage() {
     () => [
       {
         viewId: "service-status",
-        query:
-          environment === "all"
-            ? { kind: "service-status" }
-            : { kind: "service-status", environment },
+        query: environment === "all" ? { kind: "service-status" } : { kind: "service-status", environment },
         timeRange: viewTimeRange,
         queryKey: summaryQueryKey,
         applyData: (current, data) => {
@@ -121,10 +135,7 @@ export default function ServicesPage() {
             }
           }
           pushedStatusRef.current = nextMap;
-          return mergeStatusIntoSummary(
-            current as { items: ServiceSummary[] } | undefined,
-            nextMap,
-          );
+          return mergeStatusIntoSummary(current as { items: ServiceSummary[] } | undefined, nextMap);
         },
         applyDelta: (current, changes: ViewChange[]) => {
           const nextMap: ServiceStatusMap = { ...pushedStatusRef.current };
@@ -139,10 +150,7 @@ export default function ServicesPage() {
             }
           }
           pushedStatusRef.current = nextMap;
-          return mergeStatusIntoSummary(
-            current as { items: ServiceSummary[] } | undefined,
-            nextMap,
-          );
+          return mergeStatusIntoSummary(current as { items: ServiceSummary[] } | undefined, nextMap);
         },
       },
     ],
@@ -154,11 +162,9 @@ export default function ServicesPage() {
     views: subscriptionViews,
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lastUpdatedAt is the trigger that recomputes when a push lands; the merge reads pushedStatusRef, which is a ref and cannot be a dependency
   const items = useMemo(
-    () =>
-      mergeStatusIntoSummary(servicesData, pushedStatusRef.current)?.items ??
-      servicesData?.items ??
-      [],
+    () => mergeStatusIntoSummary(servicesData, pushedStatusRef.current)?.items ?? servicesData?.items ?? [],
     [servicesData, subscription.lastUpdatedAt],
   );
 
@@ -196,11 +202,6 @@ export default function ServicesPage() {
     }
   }
 
-  function SortIndicator({ column }: { column: keyof ServiceSummary }) {
-    if (sortBy !== column) return null;
-    return <span aria-hidden="true"> {sortOrder === "asc" ? "▲" : "▼"}</span>;
-  }
-
   return (
     <section className="page-stack">
       <div className="page-header">
@@ -214,34 +215,34 @@ export default function ServicesPage() {
             viewMode={subscription.status === "paused" ? "historical" : "live"}
             subscriptionStatus={subscription.status}
           />
-        <div className="flex items-center gap-1 border border-[var(--border)] rounded p-0.5">
-          <button
-            type="button"
-            onClick={() => setView("list")}
-            aria-pressed={view === "list"}
-            className={[
-              "px-3 py-1 text-xs font-bold rounded transition-colors",
-              view === "list"
-                ? "bg-[var(--brand)] text-[var(--bg)]"
-                : "text-[var(--muted)] hover:text-[var(--text)]",
-            ].join(" ")}
-          >
-            List
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("topology")}
-            aria-pressed={view === "topology"}
-            className={[
-              "px-3 py-1 text-xs font-bold rounded transition-colors",
-              view === "topology"
-                ? "bg-[var(--brand)] text-[var(--bg)]"
-                : "text-[var(--muted)] hover:text-[var(--text)]",
-            ].join(" ")}
-          >
-            Topology
-          </button>
-        </div>
+          <div className="flex items-center gap-1 border border-[var(--border)] rounded p-0.5">
+            <button
+              type="button"
+              onClick={() => setView("list")}
+              aria-pressed={view === "list"}
+              className={[
+                "px-3 py-1 text-xs font-bold rounded transition-colors",
+                view === "list"
+                  ? "bg-[var(--brand)] text-[var(--bg)]"
+                  : "text-[var(--muted)] hover:text-[var(--text)]",
+              ].join(" ")}
+            >
+              List
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("topology")}
+              aria-pressed={view === "topology"}
+              className={[
+                "px-3 py-1 text-xs font-bold rounded transition-colors",
+                view === "topology"
+                  ? "bg-[var(--brand)] text-[var(--bg)]"
+                  : "text-[var(--muted)] hover:text-[var(--text)]",
+              ].join(" ")}
+            >
+              Topology
+            </button>
+          </div>
         </div>
       </div>
 
@@ -262,10 +263,13 @@ export default function ServicesPage() {
           <p className="text-xs text-[var(--muted)]">
             Telemetry signals per service name. Health and agreed expectations are assessed per catalog
             service and environment class in the{" "}
-            <Link to="/catalog" search={{ view: "review" }} className="text-[var(--brand)] underline">service review</Link>.
+            <Link to="/catalog" search={{ view: "review" }} className="text-[var(--brand)] underline">
+              service review
+            </Link>
+            .
           </p>
 
-          <div
+          <section
             className="grid gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
             style={{ gridTemplateColumns: "repeat(4, minmax(140px, 1fr))" }}
             aria-label="Service summary"
@@ -278,7 +282,7 @@ export default function ServicesPage() {
               value={`${(stats.avgError * 100).toFixed(2)}%`}
               tone={stats.avgError > 0.01 ? "warn" : "good"}
             />
-          </div>
+          </section>
 
           <TablePanel>
             {isLoading ? (
@@ -289,24 +293,56 @@ export default function ServicesPage() {
               <table aria-label="Service catalog">
                 <thead>
                   <tr>
-                    <th aria-sort={sortBy === "service_name" ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}>
+                    <th
+                      aria-sort={
+                        sortBy === "service_name"
+                          ? sortOrder === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
                       <button type="button" className="sortable" onClick={() => handleSort("service_name")}>
-                        Service<SortIndicator column="service_name" />
+                        Service
+                        <SortIndicator column="service_name" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
-                    <th aria-sort={sortBy === "request_rate" ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}>
+                    <th
+                      aria-sort={
+                        sortBy === "request_rate"
+                          ? sortOrder === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
                       <button type="button" className="sortable" onClick={() => handleSort("request_rate")}>
-                        RPS<SortIndicator column="request_rate" />
+                        RPS
+                        <SortIndicator column="request_rate" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
-                    <th aria-sort={sortBy === "error_rate" ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}>
+                    <th
+                      aria-sort={
+                        sortBy === "error_rate" ? (sortOrder === "asc" ? "ascending" : "descending") : "none"
+                      }
+                    >
                       <button type="button" className="sortable" onClick={() => handleSort("error_rate")}>
-                        Error Rate<SortIndicator column="error_rate" />
+                        Error Rate
+                        <SortIndicator column="error_rate" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
-                    <th aria-sort={sortBy === "p95_latency_ms" ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}>
+                    <th
+                      aria-sort={
+                        sortBy === "p95_latency_ms"
+                          ? sortOrder === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
                       <button type="button" className="sortable" onClick={() => handleSort("p95_latency_ms")}>
-                        P95<SortIndicator column="p95_latency_ms" />
+                        P95
+                        <SortIndicator column="p95_latency_ms" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
                     <th>Alerts</th>
@@ -324,9 +360,7 @@ export default function ServicesPage() {
         </>
       )}
 
-      {view === "topology" && (
-        <TopologyView tenantId={tenantId} environment={environment} />
-      )}
+      {view === "topology" && <TopologyView tenantId={tenantId} environment={environment} />}
     </section>
   );
 }
@@ -365,7 +399,6 @@ function ServiceRow({ row }: { row: ServiceSummary }) {
     </tr>
   );
 }
-
 
 // ── Topology view ─────────────────────────────────────────────────────────────
 
@@ -428,16 +461,19 @@ function TopologyView({ tenantId, environment }: { tenantId: string; environment
                   gap: "0.25rem",
                 }}
               >
-                <a href={`/traces?caller=${encodeURIComponent(edgePopover.edge.caller)}&callee=${encodeURIComponent(edgePopover.edge.callee)}`}>
+                <a
+                  href={`/traces?caller=${encodeURIComponent(edgePopover.edge.caller)}&callee=${encodeURIComponent(edgePopover.edge.callee)}`}
+                >
                   View Traces
                 </a>
-                <a href={`/logs?service=${encodeURIComponent(edgePopover.edge.caller)}`}>
-                  View Logs
-                </a>
+                <a href={`/logs?service=${encodeURIComponent(edgePopover.edge.caller)}`}>View Logs</a>
               </div>
             )}
             {allServiceNames.length === 0 ? (
-              <EmptyState title="No services found" description="No services found in the selected time range." />
+              <EmptyState
+                title="No services found"
+                description="No services found in the selected time range."
+              />
             ) : (
               <div className="flex flex-col flex-1 gap-2 min-h-0">
                 {(!data || data.edges.length === 0) && (
@@ -480,4 +516,3 @@ function TopologyView({ tenantId, environment }: { tenantId: string; environment
     </>
   );
 }
-

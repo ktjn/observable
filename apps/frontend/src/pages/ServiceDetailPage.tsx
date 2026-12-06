@@ -13,10 +13,7 @@ import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { Panel } from "../components/ui/panel";
 import { StateLabel, type ServiceState } from "../components/ui/state";
-import {
-  TimeSeriesGraph,
-  TimeSeriesSeries,
-} from "../components/ui/time-series-graph";
+import { TimeSeriesGraph, type TimeSeriesSeries } from "../components/ui/time-series-graph";
 import { ServiceMetricsWorkspace } from "../features/metrics/ServiceMetricsWorkspace";
 import { ServiceInfraPanel } from "../components/ServiceInfraPanel";
 import { ServiceDeploymentsTab } from "../features/services/ServiceDeploymentsTab";
@@ -26,10 +23,7 @@ import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
 import { useReadonlyViewSubscription } from "../hooks/useReadonlyViewSubscription";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
-import {
-  deriveViewTimeRange,
-  type ViewSubscriptionDefinition,
-} from "../runtime/viewSubscriptionProtocol";
+import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import { LogExplorer } from "./LogSearch";
 import { TraceExplorer } from "./TraceSearch";
 
@@ -37,10 +31,11 @@ export default function ServiceDetailPage() {
   const { serviceId } = useParams({ strict: false });
   const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
-  if (!serviceId) {
-    return <LoadingState>Loading service overview…</LoadingState>;
-  }
-  const serviceName = decodeURIComponent(serviceId);
+  // Every hook has to run on every render: this component previously returned
+  // early when serviceId was missing, before useLocation/useGlobalDateRange/
+  // useQuery, so the hook count changed between renders and React threw
+  // "rendered fewer hooks than expected" as soon as serviceId appeared.
+  const serviceName = serviceId ? decodeURIComponent(serviceId) : "";
   const location = useLocation();
   const activeTab = signalTabFromPath(location.pathname);
   const { fromMs, toMs } = useGlobalDateRange();
@@ -57,7 +52,12 @@ export default function ServiceDetailPage() {
     // useGlobalDateRange), which changes this query's key and would
     // otherwise drop the whole page to empty/loading on every tick.
     placeholderData: keepPreviousData,
+    enabled: serviceId !== undefined,
   });
+
+  if (!serviceId) {
+    return <LoadingState>Loading service overview…</LoadingState>;
+  }
 
   if (isLoading) {
     return <LoadingState>Loading service overview…</LoadingState>;
@@ -66,20 +66,15 @@ export default function ServiceDetailPage() {
   if (isError || !data) {
     return (
       <section className="page-stack">
-        <Link to="/services" className="secondary-link">Back to services</Link>
+        <Link to="/services" className="secondary-link">
+          Back to services
+        </Link>
         <EmptyState title="Service not found" metadata={[serviceName]} />
       </section>
     );
   }
 
-  return (
-    <ServiceDetailView
-      service={data.service}
-      activeTab={activeTab}
-      fromMs={fromMs}
-      toMs={toMs}
-    />
-  );
+  return <ServiceDetailView service={data.service} activeTab={activeTab} fromMs={fromMs} toMs={toMs} />;
 }
 
 const UTC_MINUTE_FORMAT = new Intl.DateTimeFormat("en-US", {
@@ -98,17 +93,11 @@ function formatUtcMinute(ms: number): string {
   return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
 }
 
-function computeDelta<T>(
-  buckets: T[] | undefined,
-  getValue: (b: T) => number,
-): number | undefined {
+function computeDelta<T>(buckets: T[] | undefined, getValue: (b: T) => number): number | undefined {
   if (!buckets || buckets.length < 4) return undefined;
   const half = Math.floor(buckets.length / 2);
-  const prevAvg =
-    buckets.slice(0, half).reduce((s, b) => s + getValue(b), 0) / half;
-  const currAvg =
-    buckets.slice(half).reduce((s, b) => s + getValue(b), 0) /
-    (buckets.length - half);
+  const prevAvg = buckets.slice(0, half).reduce((s, b) => s + getValue(b), 0) / half;
+  const currAvg = buckets.slice(half).reduce((s, b) => s + getValue(b), 0) / (buckets.length - half);
   if (prevAvg === 0) return undefined;
   return (currAvg - prevAvg) / prevAvg;
 }
@@ -139,13 +128,7 @@ function ServiceDetailView({
   const seenStatusSnapshotRef = useRef(false);
 
   const { data: historyData, dataUpdatedAt } = useQuery({
-    queryKey: [
-      "service-response-time",
-      tenantId,
-      service.service_name,
-      fromMs,
-      toMs,
-    ],
+    queryKey: ["service-response-time", tenantId, service.service_name, fromMs, toMs],
     queryFn: () =>
       runtime.services.responseTimeHistory(tenantId, service.service_name, {
         from: fromMs,
@@ -155,10 +138,7 @@ function ServiceDetailView({
     placeholderData: keepPreviousData,
   });
 
-  const viewTimeRange = useMemo(
-    () => deriveViewTimeRange({ preset, fromMs, toMs }),
-    [preset, fromMs, toMs],
-  );
+  const viewTimeRange = useMemo(() => deriveViewTimeRange({ preset, fromMs, toMs }), [preset, fromMs, toMs]);
   const statusSubKey = useMemo(
     () => ["service-detail-status", tenantId, service.service_name, environment ?? "all"] as const,
     [tenantId, service.service_name, environment],
@@ -221,8 +201,7 @@ function ServiceDetailView({
               ? (current as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           const nextWm =
-            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano ===
-            "number"
+            typeof (pushed as { watermark_unix_nano?: unknown } | undefined)?.watermark_unix_nano === "number"
               ? (pushed as { watermark_unix_nano: number }).watermark_unix_nano
               : 0;
           if (nextWm > prevWm) {
@@ -237,23 +216,13 @@ function ServiceDetailView({
         },
       },
     ],
-    [
-      environment,
-      viewTimeRange,
-      statusSubKey,
-      watermarkSubKey,
-      queryClient,
-      tenantId,
-      service.service_name,
-    ],
+    [environment, viewTimeRange, statusSubKey, watermarkSubKey, queryClient, tenantId, service.service_name],
   );
-  const {
-    status: subscriptionStatusValue,
-    lastUpdatedAt: subscriptionLastUpdatedAt,
-  } = useReadonlyViewSubscription({
-    tenantId,
-    views: subscriptionViews,
-  });
+  const { status: subscriptionStatusValue, lastUpdatedAt: subscriptionLastUpdatedAt } =
+    useReadonlyViewSubscription({
+      tenantId,
+      views: subscriptionViews,
+    });
 
   const { data: reliabilityData } = useQuery({
     queryKey: ["service-reliability-report", tenantId, service.service_name, environment, fromMs, toMs],
@@ -322,8 +291,12 @@ function ServiceDetailView({
             viewMode={subscriptionStatusValue === "paused" ? "historical" : "live"}
             subscriptionStatus={subscriptionStatusValue}
           />
-          <Link to="/workbench" className="secondary-link">Ask in Workbench →</Link>
-          <Link to="/services" className="secondary-link">Back to services</Link>
+          <Link to="/workbench" className="secondary-link">
+            Ask in Workbench →
+          </Link>
+          <Link to="/services" className="secondary-link">
+            Back to services
+          </Link>
         </div>
       </div>
 
@@ -333,11 +306,10 @@ function ServiceDetailView({
           className="flex flex-wrap items-center justify-between gap-2 text-sm"
         >
           <div>
-            <div className="text-xs font-bold uppercase text-[var(--muted)]">
-              Interaction Responsiveness
-            </div>
+            <div className="text-xs font-bold uppercase text-[var(--muted)]">Interaction Responsiveness</div>
             <div className="text-xs text-[var(--muted)]">
-              Observed P95 latency: <strong className="text-[var(--text)]">{Math.round(service.p95_latency_ms)}ms</strong>
+              Observed P95 latency:{" "}
+              <strong className="text-[var(--text)]">{Math.round(service.p95_latency_ms)}ms</strong>
               {approvedLatencyTargetMs != null
                 ? ` vs approved target ${approvedLatencyTargetMs}ms`
                 : " · No approved latency target"}
@@ -347,7 +319,8 @@ function ServiceDetailView({
             <Badge tone="neutral">Unassessed — no approved target</Badge>
           ) : service.p95_latency_ms > approvedLatencyTargetMs ? (
             <Badge tone="bad">
-              Slow — breaching target ({Math.round(service.p95_latency_ms)}ms &gt; {approvedLatencyTargetMs}ms)
+              Slow — breaching target ({Math.round(service.p95_latency_ms)}ms &gt; {approvedLatencyTargetMs}
+              ms)
             </Badge>
           ) : (
             <Badge tone="good">
@@ -363,9 +336,7 @@ function ServiceDetailView({
           className="flex flex-wrap items-center justify-between gap-3 text-xs"
         >
           <div>
-            <div className="font-bold uppercase text-[var(--muted)]">
-              Related Context &amp; Commitments
-            </div>
+            <div className="font-bold uppercase text-[var(--muted)]">Related Context &amp; Commitments</div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               {relatedIncidents.length > 0 ? (
                 relatedIncidents.map((inc) => (
@@ -390,7 +361,8 @@ function ServiceDetailView({
                 params={{ serviceId: encodeURIComponent(service.service_name) }}
                 className="text-[var(--brand)] hover:underline"
               >
-                SLOs ({reliabilityData?.slos?.length ?? 0}) — {service.slo_breaching ? "Breaching" : "Meeting commitments"}
+                SLOs ({reliabilityData?.slos?.length ?? 0}) —{" "}
+                {service.slo_breaching ? "Breaching" : "Meeting commitments"}
               </Link>
               <span aria-hidden="true">·</span>
               <Link
@@ -405,7 +377,11 @@ function ServiceDetailView({
                 Dependencies &amp; topology
               </Link>
               <span aria-hidden="true">·</span>
-              <Link to="/catalog" search={{ view: "overview" }} className="text-[var(--brand)] hover:underline">
+              <Link
+                to="/catalog"
+                search={{ view: "overview" }}
+                className="text-[var(--brand)] hover:underline"
+              >
                 Customer journeys
               </Link>
             </div>
@@ -413,7 +389,7 @@ function ServiceDetailView({
         </div>
       </Panel>
 
-      <div
+      <section
         className="grid grid-cols-[repeat(4,minmax(140px,1fr))] gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
         aria-label="Service performance summary"
       >
@@ -438,24 +414,28 @@ function ServiceDetailView({
           delta={computeDelta(historyData?.buckets, (b) => b.p95_ms)}
           deltaPositiveTone="bad"
         />
-        <MetricCard label="Active Alerts" value={String(service.active_alert_count)} tone={service.active_alert_count > 0 ? "warn" : "good"} />
-      </div>
+        <MetricCard
+          label="Active Alerts"
+          value={String(service.active_alert_count)}
+          tone={service.active_alert_count > 0 ? "warn" : "good"}
+        />
+      </section>
 
-      <ResponseTimeGraphSection
-        serviceName={service.service_name}
-        fromMs={fromMs}
-        toMs={toMs}
-      />
+      <ResponseTimeGraphSection serviceName={service.service_name} fromMs={fromMs} toMs={toMs} />
 
-      <ServiceSignalTabs
-        serviceName={service.service_name}
-        activeTab={activeTab}
-      />
+      <ServiceSignalTabs serviceName={service.service_name} activeTab={activeTab} />
     </section>
   );
 }
 
-type ServiceSignalTab = "reliability" | "logs" | "metrics" | "traces" | "infrastructure" | "deployments" | "alerts";
+type ServiceSignalTab =
+  | "reliability"
+  | "logs"
+  | "metrics"
+  | "traces"
+  | "infrastructure"
+  | "deployments"
+  | "alerts";
 
 function signalTabFromPath(pathname: string): ServiceSignalTab {
   if (pathname.endsWith("/reliability")) return "reliability";
@@ -467,22 +447,16 @@ function signalTabFromPath(pathname: string): ServiceSignalTab {
   return "logs";
 }
 
-function ServiceSignalTabs({
-  serviceName,
-  activeTab,
-}: {
-  serviceName: string;
-  activeTab: ServiceSignalTab;
-}) {
+function ServiceSignalTabs({ serviceName, activeTab }: { serviceName: string; activeTab: ServiceSignalTab }) {
   const encodedService = encodeURIComponent(serviceName);
   const tabLinks = [
     { tab: "reliability" as const, label: "Reliability", to: "/services/$serviceId/reliability" },
-    { tab: "logs" as const,         label: "Logs",        to: "/services/$serviceId/logs" },
-    { tab: "metrics" as const,      label: "Metrics",     to: "/services/$serviceId/metrics" },
-    { tab: "traces" as const,       label: "Traces",      to: "/services/$serviceId/traces" },
+    { tab: "logs" as const, label: "Logs", to: "/services/$serviceId/logs" },
+    { tab: "metrics" as const, label: "Metrics", to: "/services/$serviceId/metrics" },
+    { tab: "traces" as const, label: "Traces", to: "/services/$serviceId/traces" },
     { tab: "infrastructure" as const, label: "Infrastructure", to: "/services/$serviceId/infrastructure" },
-    { tab: "deployments" as const,  label: "Deployments", to: "/services/$serviceId/deployments" },
-    { tab: "alerts" as const,       label: "Alerts",      to: "/services/$serviceId/alerts" },
+    { tab: "deployments" as const, label: "Deployments", to: "/services/$serviceId/deployments" },
+    { tab: "alerts" as const, label: "Alerts", to: "/services/$serviceId/alerts" },
   ];
 
   return (
@@ -505,9 +479,7 @@ function ServiceSignalTabs({
       {activeTab === "traces" && <ServiceTracesTab serviceName={serviceName} />}
       {activeTab === "infrastructure" && <ServiceInfraPanel serviceName={serviceName} />}
       {activeTab === "deployments" && <ServiceDeploymentsTab serviceName={serviceName} />}
-      {activeTab === "reliability" && (
-        <ServiceReliabilityTab serviceName={serviceName} />
-      )}
+      {activeTab === "reliability" && <ServiceReliabilityTab serviceName={serviceName} />}
       {activeTab === "alerts" && <ServiceAlertsTab />}
     </Panel>
   );
@@ -750,14 +722,14 @@ function ResponseTimeGraphSection({
           <span>
             Baseline ({compareRange.mode}):{" "}
             <strong className="text-[var(--text)]">
-              {formatUtcMinute(compareRange.fromMs)}–
-              {formatUtcMinute(compareRange.toMs)} UTC
+              {formatUtcMinute(compareRange.fromMs)}–{formatUtcMinute(compareRange.toMs)} UTC
             </strong>
           </span>
           <div className="flex flex-wrap items-center gap-2">
             {lengthMismatch && (
               <span className="font-semibold text-[var(--warn)]">
-                Period length differs ({Math.round(currentSpan / 60_000)}m vs {Math.round(baselineSpan / 60_000)}m)
+                Period length differs ({Math.round(currentSpan / 60_000)}m vs{" "}
+                {Math.round(baselineSpan / 60_000)}m)
               </span>
             )}
             {baselineMissingData && (

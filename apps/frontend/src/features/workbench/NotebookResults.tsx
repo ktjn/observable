@@ -61,9 +61,7 @@ export function NotebookResults({ runtime }: Props) {
 function InterpretedIrPanel({ ir }: { ir: NlqIr }) {
   return (
     <details className="text-xs" open>
-      <summary className="cursor-pointer select-none text-[var(--text-muted)]">
-        Interpreted IR
-      </summary>
+      <summary className="cursor-pointer select-none text-[var(--text-muted)]">Interpreted IR</summary>
       <pre className="mt-1 overflow-x-auto rounded bg-[var(--bg-code)] p-2 text-[0.7rem]">
         {JSON.stringify(ir, null, 2)}
       </pre>

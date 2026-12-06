@@ -1,6 +1,11 @@
 import { Outlet } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTheme, type ThemePreference, type ContrastPreference, type PalettePreference } from "../lib/theme";
+import {
+  useTheme,
+  type ThemePreference,
+  type ContrastPreference,
+  type PalettePreference,
+} from "../lib/theme";
 import { useTimeDisplay, TIME_FORMAT_OPTIONS } from "../lib/timeDisplay";
 import { GlobalDateRangePicker } from "./GlobalDateRangePicker";
 import { UserMenu } from "./UserMenu";
@@ -149,10 +154,9 @@ export function AppShell() {
   const { data: user, isLoading: authLoading } = useAuth();
   const location = useLocation();
 
-  const [navTree, setNavTree] = useState<NavTreeItem[]>(() =>
-    buildNavTree(!isOnboardingComplete()),
-  );
+  const [navTree, setNavTree] = useState<NavTreeItem[]>(() => buildNavTree(!isOnboardingComplete()));
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: location.pathname is the trigger, not a capture: isOnboardingComplete() reads storage, so the tree must rebuild on navigation
   useEffect(() => {
     setNavTree(buildNavTree(!isOnboardingComplete()));
   }, [location.pathname]);
@@ -198,7 +202,7 @@ export function AppShell() {
     <div className="app-shell">
       <aside className="sidebar" aria-label="Application sidebar">
         <div className="brand-lockup">
-          <div className="brand-mark" aria-label="Observable">OBSERVABLE</div>
+          <div className="brand-mark">OBSERVABLE</div>
         </div>
 
         <TreeNav items={navTree} />
@@ -212,7 +216,9 @@ export function AppShell() {
             onChange={(e) => setPreference(e.target.value as ThemePreference)}
           >
             {themeOptions.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
             ))}
           </select>
           <div className="field-label">Contrast</div>
@@ -223,7 +229,9 @@ export function AppShell() {
             onChange={(e) => setContrastPreference(e.target.value as ContrastPreference)}
           >
             {contrastOptions.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
             ))}
           </select>
           <div className="field-label">Palette</div>
@@ -234,7 +242,9 @@ export function AppShell() {
             onChange={(e) => setPalettePreference(e.target.value as PalettePreference)}
           >
             {paletteOptions.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
             ))}
           </select>
         </div>
@@ -243,7 +253,7 @@ export function AppShell() {
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-title">Platform — {tenantName}</div>
-          <div className="topbar-controls" aria-label="Global context">
+          <fieldset className="m-0 min-w-0 border-0 p-0 topbar-controls" aria-label="Global context">
             <GlobalDateRangePicker />
             <select
               aria-label="Time display format"
@@ -252,7 +262,9 @@ export function AppShell() {
               onChange={(e) => setFormat(e.target.value as typeof format)}
             >
               {TIME_FORMAT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
               ))}
             </select>
             <select
@@ -266,7 +278,9 @@ export function AppShell() {
               }}
             >
               {tenants.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
               ))}
             </select>
             <select
@@ -279,7 +293,9 @@ export function AppShell() {
             >
               <option value="">All envs</option>
               {environments.map((env) => (
-                <option key={env.environment} value={env.environment}>{env.environment}</option>
+                <option key={env.environment} value={env.environment}>
+                  {env.environment}
+                </option>
               ))}
             </select>
             {isPlayground && (
@@ -293,7 +309,7 @@ export function AppShell() {
               </Button>
             )}
             <UserMenu />
-          </div>
+          </fieldset>
         </header>
 
         <ConfirmDialog
@@ -318,11 +334,7 @@ export function AppShell() {
         <ScopeBar />
 
         <main className="content-shell">
-          {isAuthRoute || user ? (
-            <Outlet />
-          ) : (
-            <LoadingState>Checking session…</LoadingState>
-          )}
+          {isAuthRoute || user ? <Outlet /> : <LoadingState>Checking session…</LoadingState>}
         </main>
       </div>
 

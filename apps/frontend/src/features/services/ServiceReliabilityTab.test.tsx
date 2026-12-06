@@ -152,7 +152,7 @@ test("renders the reliability report tab with service-scoped summaries", async (
 
   expect(await screen.findByRole("heading", { name: "checkout" })).toBeInTheDocument();
   await screen.findByText("Checkout prod resolved");
-  const summary = screen.getByRole("group", { name: "Reliability summary" });
+  const summary = screen.getByRole("region", { name: "Reliability summary" });
   expect(within(summary).getByText("Incidents")).toBeInTheDocument();
   expect(within(summary).getByText("Open Incidents")).toBeInTheDocument();
   expect(within(summary).getByText("Firing SLOs")).toBeInTheDocument();

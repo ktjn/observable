@@ -20,7 +20,7 @@ const schema = `
     member_json TEXT NOT NULL
   )
 `;
-const rows = <T,>(db: SqliteDb, options: SqlOptions): T[] =>
+const rows = <T>(db: SqliteDb, options: SqlOptions): T[] =>
   (db.exec({ ...options, returnValue: "resultRows", rowMode: "object" }) as T[]) ?? [];
 
 export class SqliteMemberRepository {
@@ -45,7 +45,9 @@ export class SqliteMemberRepository {
   add(tenantId: string, email: string, role: TenantRole): MemberRecord {
     if (this.findByEmail(tenantId, email)) throw new Error("addMember failed: conflict");
     const member: MemberRecord = {
-      user_id: globalThis.crypto?.randomUUID?.() ?? `7d2b5e39-6c7f-4a83-9d45-${Date.now().toString(16).padStart(12, "0").slice(-12)}`,
+      user_id:
+        globalThis.crypto?.randomUUID?.() ??
+        `7d2b5e39-6c7f-4a83-9d45-${Date.now().toString(16).padStart(12, "0").slice(-12)}`,
       email,
       role,
       joined_at: new Date().toISOString(),

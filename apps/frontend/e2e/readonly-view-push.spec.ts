@@ -208,9 +208,7 @@ test.describe("read-only view SSE push subscriptions (Wave 5 join)", () => {
     expect(summaryFetchCount).toBe(1);
   });
 
-  test("catalog_service_health_panel_updates_directly_from_sse_replace_without_refetch", async ({
-    page,
-  }) => {
+  test("catalog_service_health_panel_updates_directly_from_sse_replace_without_refetch", async ({ page }) => {
     await installSseHarness(page);
     await mockCatalog(page);
 
@@ -280,9 +278,7 @@ test.describe("read-only view SSE push subscriptions (Wave 5 join)", () => {
       });
     });
 
-    await expect(
-      panel.getByRole("img", { name: "Health: Degraded, Current evidence" }),
-    ).toBeVisible();
+    await expect(panel.getByRole("img", { name: "Health: Degraded, Current evidence" })).toBeVisible();
     expect(reviewFetchCount).toBe(baselineFetches);
   });
 
@@ -340,12 +336,8 @@ test.describe("read-only view SSE push subscriptions (Wave 5 join)", () => {
     await page.route("**/v1/tenants/**/environments", (route) =>
       route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
     );
-    await page.route("**/v1/saved-views**", (route) =>
-      route.fulfill({ json: { items: [] } }),
-    );
-    await page.route("**/v1/traces/histogram**", (route) =>
-      route.fulfill({ json: { buckets: [] } }),
-    );
+    await page.route("**/v1/saved-views**", (route) => route.fulfill({ json: { items: [] } }));
+    await page.route("**/v1/traces/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
     await page.route("**/v1/nlq", (route) => {
       nlqFetchCount += 1;
       return route.fulfill({

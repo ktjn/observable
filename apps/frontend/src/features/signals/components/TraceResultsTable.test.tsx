@@ -19,15 +19,7 @@ vi.mock("@tanstack/react-virtual", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({
-    to,
-    params,
-    children,
-  }: {
-    to: string;
-    params?: Record<string, string>;
-    children: ReactNode;
-  }) => {
+  Link: ({ to, params, children }: { to: string; params?: Record<string, string>; children: ReactNode }) => {
     let href = to;
     if (params) {
       for (const [key, value] of Object.entries(params)) {
@@ -71,18 +63,14 @@ const traces: TraceResponse[] = [
 test("renders selectable trace rows for the global explorer", () => {
   const onSelect = vi.fn();
 
-  render(
-    <TraceResultsTable
-      traces={traces}
-      selectedTraceId={undefined}
-      onSelectTrace={onSelect}
-    />,
-  );
+  render(<TraceResultsTable traces={traces} selectedTraceId={undefined} onSelectTrace={onSelect} />);
 
   const table = screen.getByRole("table", { name: "Trace results" });
-  expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "Time", "Trace ID", "service.name", "Operation", "Duration", "Status",
-  ]);
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent),
+  ).toEqual(["Time", "Trace ID", "service.name", "Operation", "Duration", "Status"]);
   expect(within(table).getByRole("columnheader", { name: "Trace ID" })).toBeInTheDocument();
   expect(within(table).getByRole("columnheader", { name: "service.name" })).toBeInTheDocument();
   expect(within(table).getByText("GET /checkout")).toBeInTheDocument();
@@ -162,9 +150,11 @@ test("renders ordered canonical built-in and attribute columns through the share
     />,
   );
   const table = screen.getByRole("table", { name: "Trace results" });
-  expect(within(table).getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
-    "resource.k8s.pod.name", "span.http.route",
-  ]);
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((header) => header.textContent),
+  ).toEqual(["resource.k8s.pod.name", "span.http.route"]);
   expect(within(table).getByText("checkout-7f9")).toBeInTheDocument();
   expect(within(table).getByText("/checkout")).toBeInTheDocument();
 });
@@ -176,8 +166,12 @@ test("keeps heterogeneous rows aligned when a dynamic field is missing", () => {
   second.trace_id = "trace-without-route";
   second.spans[0].trace_id = second.trace_id;
   render(
-    <TraceResultsTable traces={[first, second]} selectedTraceId={undefined} onSelectTrace={vi.fn()}
-      visibleColumns={["trace_id", "span.http.route", "operation"]} />,
+    <TraceResultsTable
+      traces={[first, second]}
+      selectedTraceId={undefined}
+      onSelectTrace={vi.fn()}
+      visibleColumns={["trace_id", "span.http.route", "operation"]}
+    />,
   );
   const rows = within(screen.getByRole("table", { name: "Trace results" })).getAllByRole("row");
   expect(within(rows[1]).getAllByRole("cell")).toHaveLength(3);

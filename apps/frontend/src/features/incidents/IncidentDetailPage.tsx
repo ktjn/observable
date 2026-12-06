@@ -29,35 +29,54 @@ function displayZone(format: TimeFormat): string {
 
 function severityColor(severity: string): "bad" | "warn" | "neutral" {
   switch (severity) {
-    case "critical": return "bad";
-    case "warning":  return "warn";
-    default:         return "neutral";
+    case "critical":
+      return "bad";
+    case "warning":
+      return "warn";
+    default:
+      return "neutral";
   }
 }
 
 function statusColor(status: string): "bad" | "warn" | "good" | "neutral" {
   switch (status) {
-    case "triggered":    return "bad";
-    case "acknowledged": return "warn";
-    case "resolved":     return "good";
-    default:             return "neutral";
+    case "triggered":
+      return "bad";
+    case "acknowledged":
+      return "warn";
+    case "resolved":
+      return "good";
+    default:
+      return "neutral";
   }
 }
 
 function eventGlyph(eventType: string): string {
   switch (eventType) {
-    case "triggered":         return "▸";
-    case "alert_fired":       return "!";
-    case "alert_resolved":    return "✓";
-    case "acknowledged":      return "◎";
-    case "escalated":         return "!";
-    case "mitigated":         return "✓";
-    case "milestone":         return "◆";
-    case "exception":         return "!";
-    case "comment":           return "·";
-    case "status_change":     return "→";
-    case "deployment_linked": return "↑";
-    default:                  return "·";
+    case "triggered":
+      return "▸";
+    case "alert_fired":
+      return "!";
+    case "alert_resolved":
+      return "✓";
+    case "acknowledged":
+      return "◎";
+    case "escalated":
+      return "!";
+    case "mitigated":
+      return "✓";
+    case "milestone":
+      return "◆";
+    case "exception":
+      return "!";
+    case "comment":
+      return "·";
+    case "status_change":
+      return "→";
+    case "deployment_linked":
+      return "↑";
+    default:
+      return "·";
   }
 }
 
@@ -108,8 +127,7 @@ export function IncidentDetailPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: (newStatus: string) =>
-      runtime.incidents.updateStatus(tenantId, incidentId, newStatus),
+    mutationFn: (newStatus: string) => runtime.incidents.updateStatus(tenantId, incidentId, newStatus),
     onMutate: (newStatus) => {
       setFeedback({ status: "pending", message: `Updating incident status to ${newStatus}…` });
     },
@@ -137,9 +155,7 @@ export function IncidentDetailPage() {
       setConfirmResolveOpen(false);
       setFeedback({
         status: "success",
-        message: isElevated
-          ? "Incident resolved (recorded under elevated access)"
-          : "Incident resolved",
+        message: isElevated ? "Incident resolved (recorded under elevated access)" : "Incident resolved",
       });
       queryClient.invalidateQueries({ queryKey: ["incident", tenantId, incidentId] });
       queryClient.invalidateQueries({ queryKey: ["incidents", tenantId] });
@@ -156,8 +172,7 @@ export function IncidentDetailPage() {
   });
 
   const commentMutation = useMutation({
-    mutationFn: (message: string) =>
-      runtime.incidents.addComment(tenantId, incidentId, message),
+    mutationFn: (message: string) => runtime.incidents.addComment(tenantId, incidentId, message),
     onSuccess: () => {
       setCommentText("");
       queryClient.invalidateQueries({ queryKey: ["incident", tenantId, incidentId] });
@@ -353,7 +368,9 @@ export function IncidentDetailPage() {
         title="Resolve incident"
         description={`Resolve "${data.title}"?`}
         consequences="Resolving this incident marks it closed and stops active incident tracking. Ensure customer impact is mitigated before continuing."
-        elevatedContext={isElevated ? { scope: elevation?.scope, justification: elevation?.justification } : null}
+        elevatedContext={
+          isElevated ? { scope: elevation?.scope, justification: elevation?.justification } : null
+        }
         confirmLabel="Confirm resolve"
         cancelLabel="Cancel"
         variant="destructive"
@@ -371,9 +388,7 @@ export function IncidentDetailPage() {
           <div>
             <div className="field-label">Resolved</div>
             <div className="mt-1">
-              {data.resolved_at
-                ? formatTimestamp(isoToNs(data.resolved_at), format)
-                : "—"}
+              {data.resolved_at ? formatTimestamp(isoToNs(data.resolved_at), format) : "—"}
             </div>
           </div>
           <div>
@@ -382,9 +397,7 @@ export function IncidentDetailPage() {
               {data.owner || data.acknowledged_by ? (
                 <span>{data.owner ?? data.acknowledged_by}</span>
               ) : (
-                <Badge tone={data.severity === "critical" ? "bad" : "neutral"}>
-                  Unassigned
-                </Badge>
+                <Badge tone={data.severity === "critical" ? "bad" : "neutral"}>Unassigned</Badge>
               )}
               {canMutateIncidents && data.status !== "resolved" && (
                 <form
@@ -423,24 +436,23 @@ export function IncidentDetailPage() {
                   ? [data.impacted_service]
                   : []
               ).length > 0 ? (
-                (data.affected_services?.length
-                  ? data.affected_services
-                  : [data.impacted_service!]
-                ).map((svc) => (
-                  <Link
-                    key={svc}
-                    to="/services/$serviceId"
-                    params={{ serviceId: svc }}
-                    search={(prev: RootSearch) => ({
-                      ...prev,
-                      from: data.triggered_at,
-                      to: data.resolved_at ?? prev.to,
-                    })}
-                    className="text-[var(--brand)] hover:underline"
-                  >
-                    {svc}
-                  </Link>
-                ))
+                (data.affected_services?.length ? data.affected_services : [data.impacted_service!]).map(
+                  (svc) => (
+                    <Link
+                      key={svc}
+                      to="/services/$serviceId"
+                      params={{ serviceId: svc }}
+                      search={(prev: RootSearch) => ({
+                        ...prev,
+                        from: data.triggered_at,
+                        to: data.resolved_at ?? prev.to,
+                      })}
+                      className="text-[var(--brand)] hover:underline"
+                    >
+                      {svc}
+                    </Link>
+                  ),
+                )
               ) : (
                 <span className="text-[var(--muted)]">Unknown</span>
               )}
@@ -519,15 +531,12 @@ export function IncidentDetailPage() {
               if (dt !== 0) return dt;
               return a.event_type.localeCompare(b.event_type) || a.actor.localeCompare(b.actor);
             })
-            .map((event: IncidentEventItem & { clock_uncertain?: boolean }, idx: number) => {
-              const showLink =
-                LINKED_EVENT_TYPES.has(event.event_type) &&
-                data.triggered_by_rule_id !== null;
+            .map((event: IncidentEventItem & { clock_uncertain?: boolean }) => {
+              const showLink = LINKED_EVENT_TYPES.has(event.event_type) && data.triggered_by_rule_id !== null;
               const isClockUncertain =
-                Boolean(event.clock_uncertain) ||
-                Date.parse(event.event_time) > Date.now() + 60_000;
+                Boolean(event.clock_uncertain) || Date.parse(event.event_time) > Date.now() + 60_000;
               return (
-                <div key={idx} className="flex gap-3">
+                <div key={`${event.event_time}-${event.event_type}-${event.actor}`} className="flex gap-3">
                   <div className="font-mono text-base leading-none text-[var(--muted)] w-4 flex-shrink-0">
                     {eventGlyph(event.event_type)}
                   </div>
@@ -545,28 +554,24 @@ export function IncidentDetailPage() {
                       </time>
                       {isClockUncertain && <Badge tone="warn">Clock uncertain</Badge>}
                     </div>
-                  {event.message && (
-                    <p className="text-sm text-[var(--muted)] mt-0.5">{event.message}</p>
-                  )}
-                  <div className="flex items-center gap-3">
-                    <p className="text-xs text-[var(--muted)]">by {event.actor}</p>
-                    {showLink && (
-                      <Link
-                        to="/alerts/$ruleId"
-                        params={{ ruleId: data.triggered_by_rule_id! }}
-                        className="text-xs text-[var(--brand)] hover:underline"
-                      >
-                        → View rule
-                      </Link>
-                    )}
+                    {event.message && <p className="text-sm text-[var(--muted)] mt-0.5">{event.message}</p>}
+                    <div className="flex items-center gap-3">
+                      <p className="text-xs text-[var(--muted)]">by {event.actor}</p>
+                      {showLink && (
+                        <Link
+                          to="/alerts/$ruleId"
+                          params={{ ruleId: data.triggered_by_rule_id! }}
+                          className="text-xs text-[var(--brand)] hover:underline"
+                        >
+                          → View rule
+                        </Link>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-          {data.timeline.length === 0 && (
-            <p className="text-sm text-[var(--muted)]">No timeline events.</p>
-          )}
+              );
+            })}
+          {data.timeline.length === 0 && <p className="text-sm text-[var(--muted)]">No timeline events.</p>}
         </div>
       </Panel>
 
@@ -604,9 +609,7 @@ export function IncidentDetailPage() {
                     <span className="font-medium">{finding.title}</span>
                     <Badge tone={tone}>{label}</Badge>
                   </div>
-                  {finding.summary && (
-                    <p className="text-xs text-[var(--muted)]">{finding.summary}</p>
-                  )}
+                  {finding.summary && <p className="text-xs text-[var(--muted)]">{finding.summary}</p>}
                   {(finding.evidence_refs?.length ?? 0) > 0 && (
                     <p className="text-xs text-[var(--muted)]">
                       Evidence: {finding.evidence_refs!.join(", ")}

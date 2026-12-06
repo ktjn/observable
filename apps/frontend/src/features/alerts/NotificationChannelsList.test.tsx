@@ -66,9 +66,7 @@ test("renders channel list when channels are present", async () => {
 });
 
 test("renders ErrorState with retry when channels fail to load", async () => {
-  listMock
-    .mockRejectedValueOnce(new Error("network error"))
-    .mockResolvedValueOnce([]);
+  listMock.mockRejectedValueOnce(new Error("network error")).mockResolvedValueOnce([]);
   mockChannels();
 
   renderList();

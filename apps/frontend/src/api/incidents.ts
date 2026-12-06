@@ -42,17 +42,11 @@ export interface IncidentDetailResponse {
   findings?: IncidentFindingItem[];
 }
 
-export async function listIncidents(
-  _tenantId: string,
-  status?: string,
-): Promise<IncidentListResponse> {
+export async function listIncidents(_tenantId: string, status?: string): Promise<IncidentListResponse> {
   return dispatch<IncidentListResponse>({ method: "GET", path: "/v1/incidents", query: { status } });
 }
 
-export async function getIncident(
-  _tenantId: string,
-  incidentId: string,
-): Promise<IncidentDetailResponse> {
+export async function getIncident(_tenantId: string, incidentId: string): Promise<IncidentDetailResponse> {
   return dispatch<IncidentDetailResponse>({ method: "GET", path: `/v1/incidents/${incidentId}` });
 }
 

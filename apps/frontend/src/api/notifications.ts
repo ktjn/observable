@@ -31,9 +31,6 @@ export async function createNotificationChannel(
   });
 }
 
-export async function deleteNotificationChannel(
-  _tenantId: string,
-  channelId: string,
-): Promise<void> {
+export async function deleteNotificationChannel(_tenantId: string, channelId: string): Promise<void> {
   await dispatch({ method: "DELETE", path: `/v1/notifications/channels/${channelId}` });
 }

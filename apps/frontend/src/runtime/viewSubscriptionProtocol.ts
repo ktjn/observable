@@ -18,13 +18,7 @@ export const VIEW_SUBSCRIPTION_PROTOCOL_VERSION = 1;
 export const VIEW_SUBSCRIPTION_PATH = "/v1/ui/subscriptions/events";
 
 /** The SSE event names this client understands. */
-export const VIEW_SUBSCRIPTION_EVENT_NAMES = [
-  "snapshot",
-  "delta",
-  "replace",
-  "invalidate",
-  "reset",
-] as const;
+export const VIEW_SUBSCRIPTION_EVENT_NAMES = ["snapshot", "delta", "replace", "invalidate", "reset"] as const;
 
 export type ViewSubscriptionEventName = (typeof VIEW_SUBSCRIPTION_EVENT_NAMES)[number];
 
@@ -32,9 +26,7 @@ export type ViewSubscriptionEventName = (typeof VIEW_SUBSCRIPTION_EVENT_NAMES)[n
  * A rolling window keeps advancing its local clock; a fixed range is pinned
  * historical data, which never subscribes (PUSH-015, and the server rejects it).
  */
-export type ViewTimeRange =
-  | { mode: "rolling"; window: string }
-  | { mode: "fixed"; from: number; to: number };
+export type ViewTimeRange = { mode: "rolling"; window: string } | { mode: "fixed"; from: number; to: number };
 
 /** The allowlisted read-only view queries the server accepts. */
 export type ViewSubscriptionQuery =
@@ -52,9 +44,7 @@ export type ViewSubscriptionQuery =
   | { kind: "log-tail"; service?: string };
 
 /** A keyed change taken verbatim from a domain event. */
-export type ViewChange =
-  | { op: "upsert"; key: string; value: unknown }
-  | { op: "delete"; key: string };
+export type ViewChange = { op: "upsert"; key: string; value: unknown } | { op: "delete"; key: string };
 
 /** One per-view applied-revision acknowledgement item in a batched ACK POST (PUSH-022/023). */
 export interface ViewAckItem {
@@ -146,10 +136,7 @@ export interface ViewStreamHandlers {
  * is what lets playground-mode components behave identically (PUSH-010).
  */
 export interface ViewSubscriptionTransport {
-  open(
-    definitions: readonly ViewSubscriptionDefinition[],
-    handlers: ViewStreamHandlers,
-  ): ViewStreamHandle;
+  open(definitions: readonly ViewSubscriptionDefinition[], handlers: ViewStreamHandlers): ViewStreamHandle;
   /**
    * Optional batched applied-revision ACK sender (`POST /v1/ui/subscriptions/{id}/ack`,
    * PUSH-022 / PUSH-023). Fire-and-forget advisory flow-control signal.
@@ -194,10 +181,7 @@ function parseChanges(raw: unknown): ViewChange[] | null {
  * Parses one SSE event into a validated `ViewSubscriptionEvent`, or `null` when
  * the event name, protocol version or required tags cannot be vouched for.
  */
-export function parseViewSubscriptionEvent(
-  eventName: string,
-  rawData: string,
-): ViewSubscriptionEvent | null {
+export function parseViewSubscriptionEvent(eventName: string, rawData: string): ViewSubscriptionEvent | null {
   if (!(VIEW_SUBSCRIPTION_EVENT_NAMES as readonly string[]).includes(eventName)) {
     return null;
   }

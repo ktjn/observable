@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SelfObservabilityRoute } from "./selfObservability";
-import {
-  initSelfObservabilityRuntime,
-  recordSelfObservabilityRouteChange,
-} from "./selfObservabilityRuntime";
+import { initSelfObservabilityRuntime, recordSelfObservabilityRouteChange } from "./selfObservabilityRuntime";
 
 const route: SelfObservabilityRoute = {
   mode: "observer_instance",

@@ -28,10 +28,7 @@ export interface LiveTickNotification {
 }
 
 /** Builds the notification a completed tick's storage batch implies. */
-export function buildLiveTickNotification(
-  batch: StorageTelemetryBatch,
-  nowMs: number,
-): LiveTickNotification {
+export function buildLiveTickNotification(batch: StorageTelemetryBatch, nowMs: number): LiveTickNotification {
   const watermarkNs = String(BigInt(Math.floor(nowMs)) * 1_000_000n);
   return {
     type: "live-tick",
@@ -71,8 +68,7 @@ export function buildLiveTelemetryMicroBatch(params: {
   tickSeq: number;
   nowMs: number;
 }): StorageTelemetryBatch {
-  const { spans, logs, generatedSeries, generatedPoints, existingSeries, tickSeq, nowMs } =
-    params;
+  const { spans, logs, generatedSeries, generatedPoints, existingSeries, tickSeq, nowMs } = params;
   const nowNs = BigInt(Math.floor(nowMs)) * 1_000_000n;
   const baseSeed = (tickSeq * 2654435761 + 1013904223) >>> 0;
   let uuidCounter = 1;
@@ -154,10 +150,7 @@ export function buildLiveTelemetryMicroBatch(params: {
   }
   const existingSeriesIdByKey = new Map<string, string>();
   for (const s of existingSeries) {
-    existingSeriesIdByKey.set(
-      `${s.metric_name}\0${s.service_name}\0${s.environment}`,
-      s.metric_series_id
-    );
+    existingSeriesIdByKey.set(`${s.metric_name}\0${s.service_name}\0${s.environment}`, s.metric_series_id);
   }
 
   const latestByTargetSeries = new Map<string, ProcessedMetricPoint>();
@@ -199,7 +192,7 @@ function entityPhase(entityId: string): number {
  */
 export function modulateInfrastructureEntity(
   entity: InfrastructureEntitySummary,
-  nowMs: number
+  nowMs: number,
 ): InfrastructureEntitySummary {
   const tSec = nowMs / 1000;
   const phase = entityPhase(entity.entity_id);
@@ -220,10 +213,7 @@ export function modulateInfrastructureEntity(
       : null;
   const logRate =
     entity.log_rate_per_minute != null
-      ? Math.max(
-          1,
-          Math.round(entity.log_rate_per_minute * (1 + primaryWave * 0.15 + secondaryWave * 0.05))
-        )
+      ? Math.max(1, Math.round(entity.log_rate_per_minute * (1 + primaryWave * 0.15 + secondaryWave * 0.05)))
       : null;
   const errorRate =
     entity.error_rate != null

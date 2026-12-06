@@ -12,7 +12,7 @@ test("playground spike loads WASM + DuckDB-WASM under hash routing", async ({ pa
 
   await expect(page.getByTestId("spike-ready")).toHaveText(
     'ok: ping="observable-playground-wasm:42" rowCount=1',
-    { timeout: 30_000 }
+    { timeout: 30_000 },
   );
 
   const backendCalls = requests.filter((url) => new URL(url).pathname.startsWith("/v1/auth"));

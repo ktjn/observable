@@ -2,8 +2,16 @@ import type { InfrastructureEntitySummary, InfrastructureEntityType } from "../a
 import { modulateInfrastructureEntity } from "../playground/liveTick";
 
 type SqlValue = string | number | null;
-interface SqlOptions { sql: string; bind?: Record<string, SqlValue>; returnValue?: "resultRows"; rowMode?: "object"; }
-interface SqliteDb { exec(sql: string): unknown; exec(options: SqlOptions): unknown; }
+interface SqlOptions {
+  sql: string;
+  bind?: Record<string, SqlValue>;
+  returnValue?: "resultRows";
+  rowMode?: "object";
+}
+interface SqliteDb {
+  exec(sql: string): unknown;
+  exec(options: SqlOptions): unknown;
+}
 
 const TENANT = "00000000-0000-0000-0000-000000000001";
 export const DEMO_INFRA_IDS = {
@@ -21,7 +29,7 @@ const schema = `CREATE TABLE IF NOT EXISTS infrastructure_entities (
   tenant_id TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL,
   entity_json TEXT NOT NULL, PRIMARY KEY (tenant_id, entity_type, entity_id)
 )`;
-const rows = <T,>(db: SqliteDb, options: SqlOptions): T[] =>
+const rows = <T>(db: SqliteDb, options: SqlOptions): T[] =>
   (db.exec({ ...options, returnValue: "resultRows", rowMode: "object" }) as T[]) ?? [];
 
 /** Embedded browser inventory adapter for the playground runtime. */
@@ -31,7 +39,9 @@ export class SqliteInfrastructureRepository {
   static async open(): Promise<SqliteInfrastructureRepository> {
     const { default: init } = await import("@sqlite.org/sqlite-wasm");
     const sqlite3 = await init();
-    const repository = new SqliteInfrastructureRepository(new sqlite3.oo1.DB(":memory:", "c") as unknown as SqliteDb);
+    const repository = new SqliteInfrastructureRepository(
+      new sqlite3.oo1.DB(":memory:", "c") as unknown as SqliteDb,
+    );
     repository.db.exec(schema);
     repository.seed();
     return repository;
@@ -46,14 +56,15 @@ export class SqliteInfrastructureRepository {
     });
     const nowMs = Date.now();
     return result.map((row) =>
-      modulateInfrastructureEntity(
-        JSON.parse(String(row.entity_json)) as InfrastructureEntitySummary,
-        nowMs
-      )
+      modulateInfrastructureEntity(JSON.parse(String(row.entity_json)) as InfrastructureEntitySummary, nowMs),
     );
   }
 
-  get(tenantId: string, entityType: InfrastructureEntityType, entityId: string): InfrastructureEntitySummary | null {
+  get(
+    tenantId: string,
+    entityType: InfrastructureEntityType,
+    entityId: string,
+  ): InfrastructureEntitySummary | null {
     const row = rows<Record<string, SqlValue>>(this.db, {
       sql: "SELECT entity_json FROM infrastructure_entities WHERE tenant_id = $tenant_id AND entity_type = $entity_type AND entity_id = $entity_id",
       bind: { $tenant_id: tenantId, $entity_type: entityType, $entity_id: entityId },
@@ -61,7 +72,7 @@ export class SqliteInfrastructureRepository {
     return row
       ? modulateInfrastructureEntity(
           JSON.parse(String(row.entity_json)) as InfrastructureEntitySummary,
-          Date.now()
+          Date.now(),
         )
       : null;
   }
@@ -69,21 +80,170 @@ export class SqliteInfrastructureRepository {
   private seed(): void {
     const nowNs = Number(BigInt(Date.now()) * 1_000_000n);
     const fiveMinAgo = nowNs - 5 * 60_000_000_000;
-    const base = { environment: "production" as const, health_state: "healthy" as const, last_seen_unix_nano: nowNs };
+    const base = {
+      environment: "production" as const,
+      health_state: "healthy" as const,
+      last_seen_unix_nano: nowNs,
+    };
     const entities: InfrastructureEntitySummary[] = [
-      { ...base, entity_type: "host", entity_id: DEMO_INFRA_IDS.host1, display_name: "ip-10-42-1-14.ec2.internal", parent_id: null, parent_display_name: null, related_services: ["checkout", "payment", "web", "api-gateway", "inventory"], log_rate_per_minute: 48, error_rate: 0.02, restart_count: 0, cpu_usage: 38, memory_usage: 61, disk_usage: 47, network_io: 1204 },
-      { ...base, entity_type: "cluster", entity_id: DEMO_INFRA_IDS.cluster1, display_name: "prod-us-east-1", parent_id: DEMO_INFRA_IDS.host1, parent_display_name: "ip-10-42-1-14.ec2.internal", related_services: ["checkout", "payment", "api-gateway"], log_rate_per_minute: 36, error_rate: 0.03, restart_count: 0, cpu_usage: 45, memory_usage: 58, disk_usage: 40, network_io: 980 },
-      { ...base, entity_type: "namespace", entity_id: DEMO_INFRA_IDS.namespaceProd, display_name: "ecommerce-prod", parent_id: DEMO_INFRA_IDS.cluster1, parent_display_name: "prod-us-east-1", related_services: ["checkout", "payment", "api-gateway"], log_rate_per_minute: 29, error_rate: 0.03, restart_count: 1, cpu_usage: 41, memory_usage: 55, disk_usage: 39, network_io: 860 },
-      { ...base, entity_type: "pod", entity_id: DEMO_INFRA_IDS.podCheckout, display_name: "checkout-7f9d8b6c5-x2p4k", parent_id: DEMO_INFRA_IDS.namespaceProd, parent_display_name: "ecommerce-prod", related_services: ["checkout"], log_rate_per_minute: 12, error_rate: 0.01, restart_count: 0, cpu_usage: 33, memory_usage: 48, disk_usage: null, network_io: 310 },
-      { ...base, entity_type: "container", entity_id: DEMO_INFRA_IDS.containerCheckout, display_name: "checkout", parent_id: DEMO_INFRA_IDS.podCheckout, parent_display_name: "checkout-7f9d8b6c5-x2p4k", related_services: ["checkout"], log_rate_per_minute: 11, error_rate: 0.01, restart_count: 0, cpu_usage: 31, memory_usage: 46, disk_usage: null, network_io: 300 },
-      { ...base, entity_type: "pod", entity_id: DEMO_INFRA_IDS.podPayment, display_name: "payment-6c4d7a9b8-m8wqz", parent_id: DEMO_INFRA_IDS.namespaceProd, parent_display_name: "ecommerce-prod", related_services: ["payment"], health_state: "breach", last_seen_unix_nano: fiveMinAgo, log_rate_per_minute: 18, error_rate: 0.14, restart_count: 2, cpu_usage: 72, memory_usage: 81, disk_usage: null, network_io: 420 },
-      { ...base, entity_type: "container", entity_id: DEMO_INFRA_IDS.containerPayment, display_name: "payment", parent_id: DEMO_INFRA_IDS.podPayment, parent_display_name: "payment-6c4d7a9b8-m8wqz", related_services: ["payment"], health_state: "watch", last_seen_unix_nano: fiveMinAgo, log_rate_per_minute: 17, error_rate: 0.13, restart_count: 2, cpu_usage: 70, memory_usage: 79, disk_usage: null, network_io: 410 },
-      { ...base, entity_type: "pod", entity_id: DEMO_INFRA_IDS.podGateway, display_name: "api-gateway-5d8f9c7b4-k9n2m", parent_id: DEMO_INFRA_IDS.namespaceProd, parent_display_name: "ecommerce-prod", related_services: ["api-gateway"], log_rate_per_minute: 22, error_rate: 0.01, restart_count: 0, cpu_usage: 29, memory_usage: 44, disk_usage: null, network_io: 540 },
-      { ...base, entity_type: "container", entity_id: DEMO_INFRA_IDS.containerGateway, display_name: "api-gateway", parent_id: DEMO_INFRA_IDS.podGateway, parent_display_name: "api-gateway-5d8f9c7b4-k9n2m", related_services: ["api-gateway"], log_rate_per_minute: 21, error_rate: 0.01, restart_count: 0, cpu_usage: 27, memory_usage: 42, disk_usage: null, network_io: 525 },
+      {
+        ...base,
+        entity_type: "host",
+        entity_id: DEMO_INFRA_IDS.host1,
+        display_name: "ip-10-42-1-14.ec2.internal",
+        parent_id: null,
+        parent_display_name: null,
+        related_services: ["checkout", "payment", "web", "api-gateway", "inventory"],
+        log_rate_per_minute: 48,
+        error_rate: 0.02,
+        restart_count: 0,
+        cpu_usage: 38,
+        memory_usage: 61,
+        disk_usage: 47,
+        network_io: 1204,
+      },
+      {
+        ...base,
+        entity_type: "cluster",
+        entity_id: DEMO_INFRA_IDS.cluster1,
+        display_name: "prod-us-east-1",
+        parent_id: DEMO_INFRA_IDS.host1,
+        parent_display_name: "ip-10-42-1-14.ec2.internal",
+        related_services: ["checkout", "payment", "api-gateway"],
+        log_rate_per_minute: 36,
+        error_rate: 0.03,
+        restart_count: 0,
+        cpu_usage: 45,
+        memory_usage: 58,
+        disk_usage: 40,
+        network_io: 980,
+      },
+      {
+        ...base,
+        entity_type: "namespace",
+        entity_id: DEMO_INFRA_IDS.namespaceProd,
+        display_name: "ecommerce-prod",
+        parent_id: DEMO_INFRA_IDS.cluster1,
+        parent_display_name: "prod-us-east-1",
+        related_services: ["checkout", "payment", "api-gateway"],
+        log_rate_per_minute: 29,
+        error_rate: 0.03,
+        restart_count: 1,
+        cpu_usage: 41,
+        memory_usage: 55,
+        disk_usage: 39,
+        network_io: 860,
+      },
+      {
+        ...base,
+        entity_type: "pod",
+        entity_id: DEMO_INFRA_IDS.podCheckout,
+        display_name: "checkout-7f9d8b6c5-x2p4k",
+        parent_id: DEMO_INFRA_IDS.namespaceProd,
+        parent_display_name: "ecommerce-prod",
+        related_services: ["checkout"],
+        log_rate_per_minute: 12,
+        error_rate: 0.01,
+        restart_count: 0,
+        cpu_usage: 33,
+        memory_usage: 48,
+        disk_usage: null,
+        network_io: 310,
+      },
+      {
+        ...base,
+        entity_type: "container",
+        entity_id: DEMO_INFRA_IDS.containerCheckout,
+        display_name: "checkout",
+        parent_id: DEMO_INFRA_IDS.podCheckout,
+        parent_display_name: "checkout-7f9d8b6c5-x2p4k",
+        related_services: ["checkout"],
+        log_rate_per_minute: 11,
+        error_rate: 0.01,
+        restart_count: 0,
+        cpu_usage: 31,
+        memory_usage: 46,
+        disk_usage: null,
+        network_io: 300,
+      },
+      {
+        ...base,
+        entity_type: "pod",
+        entity_id: DEMO_INFRA_IDS.podPayment,
+        display_name: "payment-6c4d7a9b8-m8wqz",
+        parent_id: DEMO_INFRA_IDS.namespaceProd,
+        parent_display_name: "ecommerce-prod",
+        related_services: ["payment"],
+        health_state: "breach",
+        last_seen_unix_nano: fiveMinAgo,
+        log_rate_per_minute: 18,
+        error_rate: 0.14,
+        restart_count: 2,
+        cpu_usage: 72,
+        memory_usage: 81,
+        disk_usage: null,
+        network_io: 420,
+      },
+      {
+        ...base,
+        entity_type: "container",
+        entity_id: DEMO_INFRA_IDS.containerPayment,
+        display_name: "payment",
+        parent_id: DEMO_INFRA_IDS.podPayment,
+        parent_display_name: "payment-6c4d7a9b8-m8wqz",
+        related_services: ["payment"],
+        health_state: "watch",
+        last_seen_unix_nano: fiveMinAgo,
+        log_rate_per_minute: 17,
+        error_rate: 0.13,
+        restart_count: 2,
+        cpu_usage: 70,
+        memory_usage: 79,
+        disk_usage: null,
+        network_io: 410,
+      },
+      {
+        ...base,
+        entity_type: "pod",
+        entity_id: DEMO_INFRA_IDS.podGateway,
+        display_name: "api-gateway-5d8f9c7b4-k9n2m",
+        parent_id: DEMO_INFRA_IDS.namespaceProd,
+        parent_display_name: "ecommerce-prod",
+        related_services: ["api-gateway"],
+        log_rate_per_minute: 22,
+        error_rate: 0.01,
+        restart_count: 0,
+        cpu_usage: 29,
+        memory_usage: 44,
+        disk_usage: null,
+        network_io: 540,
+      },
+      {
+        ...base,
+        entity_type: "container",
+        entity_id: DEMO_INFRA_IDS.containerGateway,
+        display_name: "api-gateway",
+        parent_id: DEMO_INFRA_IDS.podGateway,
+        parent_display_name: "api-gateway-5d8f9c7b4-k9n2m",
+        related_services: ["api-gateway"],
+        log_rate_per_minute: 21,
+        error_rate: 0.01,
+        restart_count: 0,
+        cpu_usage: 27,
+        memory_usage: 42,
+        disk_usage: null,
+        network_io: 525,
+      },
     ];
-    for (const entity of entities) this.db.exec({
-      sql: "INSERT INTO infrastructure_entities (tenant_id, entity_type, entity_id, entity_json) VALUES ($tenant_id, $entity_type, $entity_id, $entity_json)",
-      bind: { $tenant_id: TENANT, $entity_type: entity.entity_type, $entity_id: entity.entity_id, $entity_json: JSON.stringify(entity) },
-    });
+    for (const entity of entities)
+      this.db.exec({
+        sql: "INSERT INTO infrastructure_entities (tenant_id, entity_type, entity_id, entity_json) VALUES ($tenant_id, $entity_type, $entity_id, $entity_json)",
+        bind: {
+          $tenant_id: TENANT,
+          $entity_type: entity.entity_type,
+          $entity_id: entity.entity_id,
+          $entity_json: JSON.stringify(entity),
+        },
+      });
   }
 }

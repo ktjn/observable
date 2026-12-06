@@ -11,5 +11,5 @@ initSelfObservabilityRuntime(selfObservabilityRoute);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
-  </StrictMode>
+  </StrictMode>,
 );

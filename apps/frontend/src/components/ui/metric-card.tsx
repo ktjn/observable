@@ -45,12 +45,7 @@ function Sparkline({ values }: { values: number[] }) {
       preserveAspectRatio="none"
       className="mt-2 block"
     >
-      <polyline
-        points={points}
-        fill="none"
-        stroke="var(--muted)"
-        strokeWidth={1.5}
-      />
+      <polyline points={points} fill="none" stroke="var(--muted)" strokeWidth={1.5} />
     </svg>
   );
 }
@@ -63,9 +58,7 @@ function DeltaBadge({
   deltaPositiveTone?: "good" | "bad";
 }) {
   if (delta === 0) {
-    return (
-      <span className="mt-1 block text-xs text-[var(--muted)]">No change</span>
-    );
+    return <span className="mt-1 block text-xs text-[var(--muted)]">No change</span>;
   }
 
   const pct = (delta * 100).toFixed(1);
@@ -73,19 +66,15 @@ function DeltaBadge({
   const label = `${delta >= 0 ? "increased" : "decreased"} ${Math.abs(delta * 100).toFixed(1)} percent vs previous window`;
 
   // positive delta: color depends on whether higher = worse (bad) or better (good)
-  const positiveColor =
-    deltaPositiveTone === "bad" ? "var(--bad)" : "var(--good)";
-  const negativeColor =
-    deltaPositiveTone === "bad" ? "var(--good)" : "var(--bad)";
+  const positiveColor = deltaPositiveTone === "bad" ? "var(--bad)" : "var(--good)";
+  const negativeColor = deltaPositiveTone === "bad" ? "var(--good)" : "var(--bad)";
   const color = delta > 0 ? positiveColor : negativeColor;
 
   return (
-    <span
-      className="mt-1 flex items-baseline gap-1"
-      aria-label={label}
-    >
+    <span className="mt-1 flex items-baseline gap-1" role="img" aria-label={label}>
       <span className="text-xs font-semibold" style={{ color }}>
-        {sign}{pct}%
+        {sign}
+        {pct}%
       </span>
       <span className="text-xs text-[var(--muted)]">vs prev window</span>
     </span>
@@ -103,16 +92,11 @@ export function MetricCard({
   ...props
 }: MetricCardProps) {
   return (
-    <article
-      className={cn("modern-panel border-t-[3px] p-3", toneClasses[tone], className)}
-      {...props}
-    >
+    <article className={cn("modern-panel border-t-[3px] p-3", toneClasses[tone], className)} {...props}>
       <div className="metric-label">{label}</div>
       <div className="mt-1.5 text-2xl font-extrabold tabular-nums">{value}</div>
       {sparkline !== undefined && <Sparkline values={sparkline} />}
-      {delta !== undefined && (
-        <DeltaBadge delta={delta} deltaPositiveTone={deltaPositiveTone} />
-      )}
+      {delta !== undefined && <DeltaBadge delta={delta} deltaPositiveTone={deltaPositiveTone} />}
     </article>
   );
 }

@@ -52,7 +52,12 @@ describe("HomePage heading structure", () => {
   test("panel section titles are real headings, nested above their empty-state message", () => {
     render(<HomePage />);
 
-    for (const title of ["Highest Error Rates", "Firing Alerts", "Open Incidents", "Saved & Recent Investigations"]) {
+    for (const title of [
+      "Highest Error Rates",
+      "Firing Alerts",
+      "Open Incidents",
+      "Saved & Recent Investigations",
+    ]) {
       expect(screen.getByRole("heading", { level: 2, name: title })).toBeInTheDocument();
     }
     for (const message of [

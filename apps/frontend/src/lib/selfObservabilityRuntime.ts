@@ -27,14 +27,8 @@ function eventDetail(
   kind: SelfObservabilityEventKind,
   extra: Omit<
     SelfObservabilityEventDetail,
-    | "kind"
-    | "mode"
-    | "tenant"
-    | "otlpEndpoint"
-    | "deploymentEnvironment"
-    | "cluster"
-    | "release"
-  > = {}
+    "kind" | "mode" | "tenant" | "otlpEndpoint" | "deploymentEnvironment" | "cluster" | "release"
+  > = {},
 ): SelfObservabilityEventDetail {
   return {
     kind,
@@ -61,7 +55,7 @@ export function initSelfObservabilityRuntime(route: SelfObservabilityRoute): () 
       eventDetail(route, "runtime-error", {
         pathname: window.location.pathname,
         message: event.message,
-      })
+      }),
     );
   };
 
@@ -70,7 +64,7 @@ export function initSelfObservabilityRuntime(route: SelfObservabilityRoute): () 
       eventDetail(route, "unhandled-rejection", {
         pathname: window.location.pathname,
         message: String(event.reason ?? "unknown"),
-      })
+      }),
     );
   };
 
@@ -91,7 +85,7 @@ export function initSelfObservabilityRuntime(route: SelfObservabilityRoute): () 
       eventDetail(route, "resource-load-error", {
         pathname: window.location.pathname,
         resourceUrl,
-      })
+      }),
     );
   };
 
@@ -106,9 +100,6 @@ export function initSelfObservabilityRuntime(route: SelfObservabilityRoute): () 
   };
 }
 
-export function recordSelfObservabilityRouteChange(
-  route: SelfObservabilityRoute,
-  pathname: string
-) {
+export function recordSelfObservabilityRouteChange(route: SelfObservabilityRoute, pathname: string) {
   dispatchSelfObservabilityEvent(eventDetail(route, "route-change", { pathname }));
 }

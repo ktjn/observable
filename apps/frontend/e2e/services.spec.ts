@@ -12,10 +12,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -76,14 +78,10 @@ test.describe("services list view", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
     await page.route("**/v1/services/summary**", (route) =>
-      route.fulfill({ json: FIXTURE_SUMMARY_RESPONSE })
+      route.fulfill({ json: FIXTURE_SUMMARY_RESPONSE }),
     );
-    await page.route("**/v1/services", (route) =>
-      route.fulfill({ json: FIXTURE_SERVICES_LIST })
-    );
-    await page.route("**/v1/topology**", (route) =>
-      route.fulfill({ json: FIXTURE_TOPOLOGY })
-    );
+    await page.route("**/v1/services", (route) => route.fulfill({ json: FIXTURE_SERVICES_LIST }));
+    await page.route("**/v1/topology**", (route) => route.fulfill({ json: FIXTURE_TOPOLOGY }));
   });
 
   test("renders service rows", async ({ page }) => {
@@ -126,7 +124,7 @@ test.describe("services list view", () => {
           llm_provider: "remote",
           webllm_model: null,
         },
-      })
+      }),
     );
     // A bare word like "notif" is detected as a search-mode shorthand query
     // client-side and sent as `/notif` — query-api's deterministic shorthand
@@ -149,7 +147,7 @@ test.describe("services list view", () => {
             query: "notif",
           },
         },
-      })
+      }),
     );
 
     await page.goto("/services");
@@ -219,14 +217,10 @@ test.describe("services view toggle", () => {
   test.beforeEach(async ({ page }) => {
     await mockAuth(page);
     await page.route("**/v1/services/summary**", (route) =>
-      route.fulfill({ json: FIXTURE_SUMMARY_RESPONSE })
+      route.fulfill({ json: FIXTURE_SUMMARY_RESPONSE }),
     );
-    await page.route("**/v1/services", (route) =>
-      route.fulfill({ json: FIXTURE_SERVICES_LIST })
-    );
-    await page.route("**/v1/topology**", (route) =>
-      route.fulfill({ json: FIXTURE_TOPOLOGY })
-    );
+    await page.route("**/v1/services", (route) => route.fulfill({ json: FIXTURE_SERVICES_LIST }));
+    await page.route("**/v1/topology**", (route) => route.fulfill({ json: FIXTURE_TOPOLOGY }));
   });
 
   test("List button is active by default", async ({ page }) => {

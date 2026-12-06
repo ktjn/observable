@@ -18,9 +18,9 @@ export function FleetManagementPage() {
 
       <Panel title="Fleet management is not yet available" eyebrow="Coming soon">
         <p className="max-w-2xl text-sm text-[var(--muted)]">
-          When available, this page will show a live inventory of all agents reporting to your
-          tenant — host identity, agent type and version, health status, and applied remote
-          configuration version. Agent remote configuration and upgrades will be managed here.
+          When available, this page will show a live inventory of all agents reporting to your tenant — host
+          identity, agent type and version, health status, and applied remote configuration version. Agent
+          remote configuration and upgrades will be managed here.
         </p>
       </Panel>
     </section>

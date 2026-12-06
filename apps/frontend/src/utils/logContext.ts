@@ -71,9 +71,7 @@ export function getLogFieldValue(log: LogRecord, key: string, format: TimeFormat
     case "span_id":
       return log.span_id ?? "";
     case "fingerprint":
-      return log.fingerprint !== null && log.fingerprint !== undefined
-        ? String(log.fingerprint)
-        : "";
+      return log.fingerprint !== null && log.fingerprint !== undefined ? String(log.fingerprint) : "";
     default:
       if (key.startsWith("log.")) return formatContextValue(log.attributes?.[key.slice(4)]);
       if (key.startsWith("resource."))

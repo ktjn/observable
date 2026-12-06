@@ -82,9 +82,7 @@ export function ExplorerControlsBar({
   const [sharedCopied, setSharedCopied] = useState(false);
   const [compareTarget, setCompareTarget] = useState("");
 
-  const activeComparisons = comparisonSubjects.filter((s) =>
-    selectedCompareIds.includes(s.id),
-  );
+  const activeComparisons = comparisonSubjects.filter((s) => selectedCompareIds.includes(s.id));
 
   function handleShare() {
     if (shareUrl && typeof navigator !== "undefined" && navigator.clipboard) {
@@ -96,7 +94,10 @@ export function ExplorerControlsBar({
   return (
     <div className="space-y-2" data-testid="explorer-controls-bar">
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <div className="flex items-center gap-1" role="group" aria-label="Visual exploration modes">
+        <fieldset
+          className="m-0 min-w-0 border-0 p-0 flex items-center gap-1"
+          aria-label="Visual exploration modes"
+        >
           {VISUAL_MODES.map((m) => (
             <Button
               key={m.id}
@@ -107,7 +108,7 @@ export function ExplorerControlsBar({
               {m.label}
             </Button>
           ))}
-        </div>
+        </fieldset>
 
         <select
           aria-label="Group results by"
@@ -155,11 +156,7 @@ export function ExplorerControlsBar({
         </Button>
 
         {shareUrl && (
-          <Button
-            variant="secondary"
-            data-testid="share-scoped-view-button"
-            onClick={handleShare}
-          >
+          <Button variant="secondary" data-testid="share-scoped-view-button" onClick={handleShare}>
             {sharedCopied ? "Shared link copied" : "Share scoped view"}
           </Button>
         )}
@@ -201,15 +198,12 @@ export function ExplorerControlsBar({
         <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="incremental-filter-chips">
           <span className="text-[var(--muted)]">Refinements:</span>
           {refinements.map((r, idx) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: index only disambiguates repeated field=value refinements; the chip is stateless
             <Badge key={`${r.field}-${r.value}-${idx}`} tone="info">
               {r.field}={r.value}
             </Badge>
           ))}
-          <Button
-            variant="ghost"
-            data-testid="undo-refinement-button"
-            onClick={onUndoRefinement}
-          >
+          <Button variant="ghost" data-testid="undo-refinement-button" onClick={onUndoRefinement}>
             Undo last refinement
           </Button>
         </div>
@@ -228,7 +222,8 @@ export function ExplorerControlsBar({
               <span className="text-[var(--muted)]">({anomalyCandidate.comparisonPeriod})</span>
             </div>
             <span className="text-[var(--muted)]">
-              Uncertainty: {anomalyCandidate.uncertaintyLabel} · Statistical suggestion, not a confirmed incident
+              Uncertainty: {anomalyCandidate.uncertaintyLabel} · Statistical suggestion, not a confirmed
+              incident
             </span>
           </div>
         </Panel>

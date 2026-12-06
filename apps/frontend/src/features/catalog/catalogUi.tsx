@@ -11,7 +11,12 @@ import { useRuntime } from "../../hooks/useRuntime";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useAuth } from "../../hooks/useAuth";
 import type {
-  CatalogPrincipal, CatalogRuntime, CoverageStatus, EnvironmentClass, ExpectationStatus, HealthState,
+  CatalogPrincipal,
+  CatalogRuntime,
+  CoverageStatus,
+  EnvironmentClass,
+  ExpectationStatus,
+  HealthState,
 } from "../../runtime/catalogContract";
 import { environmentClasses } from "../../runtime/catalogContract";
 
@@ -30,29 +35,49 @@ export function useCatalogQuery<T>(
     retry: false,
     gcTime: 0,
     // A refreshing view keeps what it shows until the new answer arrives.
-    ...(refreshMs ? { refetchInterval: refreshMs, refetchIntervalInBackground: false, placeholderData: keepPreviousData } : {}),
+    ...(refreshMs
+      ? { refetchInterval: refreshMs, refetchIntervalInBackground: false, placeholderData: keepPreviousData }
+      : {}),
   });
 }
 
 export function CatalogResult<T>({
-  query, label, children,
+  query,
+  label,
+  children,
 }: {
   query: UseQueryResult<T>;
   label: string;
   children: (data: T) => ReactNode;
 }) {
   if (query.isFetching || query.isPending) {
-    return <div role="status"><LoadingState>Loading {label}…</LoadingState></div>;
+    return (
+      <div role="status">
+        <LoadingState>Loading {label}…</LoadingState>
+      </div>
+    );
   }
   if (query.isError) {
-    return <ErrorState title={`Could not load ${label}`} description="Try again to request current information."
-      actions={<Button variant="secondary" onClick={() => void query.refetch()}>Retry</Button>} />;
+    return (
+      <ErrorState
+        title={`Could not load ${label}`}
+        description="Try again to request current information."
+        actions={
+          <Button variant="secondary" onClick={() => void query.refetch()}>
+            Retry
+          </Button>
+        }
+      />
+    );
   }
   return children(query.data);
 }
 
 export function CatalogTable({
-  title, headings, rows, empty,
+  title,
+  headings,
+  rows,
+  empty,
 }: {
   title: string;
   headings: string[];
@@ -63,21 +88,45 @@ export function CatalogTable({
   return (
     <TablePanel>
       <table aria-label={title} className="w-full text-left">
-        <thead><tr>{headings.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
-        <tbody>{rows.map(({ id, cells }) => (
-          <tr key={id}>{cells.map((cell, index) => <td key={headings[index]} className="break-words">{cell}</td>)}</tr>
-        ))}</tbody>
+        <thead>
+          <tr>
+            {headings.map((heading) => (
+              <th key={heading} scope="col">
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ id, cells }) => (
+            <tr key={id}>
+              {cells.map((cell, index) => (
+                <td key={headings[index]} className="break-words">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
       </table>
     </TablePanel>
   );
 }
 
 export function ServiceLink({ id, children }: { id: string; children: ReactNode }) {
-  return <Link to="/catalog/services/$serviceId" params={{ serviceId: id }} className="font-semibold underline">{children}</Link>;
+  return (
+    <Link to="/catalog/services/$serviceId" params={{ serviceId: id }} className="font-semibold underline">
+      {children}
+    </Link>
+  );
 }
 
 export function ProviderLink({ id, children }: { id: string; children: ReactNode }) {
-  return <Link to="/catalog/providers/$providerId" params={{ providerId: id }} className="font-semibold underline">{children}</Link>;
+  return (
+    <Link to="/catalog/providers/$providerId" params={{ providerId: id }} className="font-semibold underline">
+      {children}
+    </Link>
+  );
 }
 
 export function labelOf(value: string) {
@@ -92,19 +141,37 @@ export function principalName(principal: CatalogPrincipal | undefined | null) {
 
 export function CoverageLabel({ status }: { status: CoverageStatus }) {
   const tone = { covered: "good", partial: "warn", uncovered: "bad", unknown: "neutral" } as const;
-  return <Badge role="presentation" tone={tone[status]} className="text-xs normal-case">{labelOf(status)}</Badge>;
+  return (
+    <Badge role="presentation" tone={tone[status]} className="text-xs normal-case">
+      {labelOf(status)}
+    </Badge>
+  );
 }
 
-const healthTone = { normal: "good", degraded: "warn", unavailable: "bad", planned_maintenance: "info", unknown: "neutral" } as const;
+const healthTone = {
+  normal: "good",
+  degraded: "warn",
+  unavailable: "bad",
+  planned_maintenance: "info",
+  unknown: "neutral",
+} as const;
 const expectationTone = { compliant: "good", at_risk: "warn", breached: "bad", unknown: "neutral" } as const;
 
 /** Evaluated health; unknown is never toned like a healthy state. */
 export function HealthLabel({ state }: { state: HealthState }) {
-  return <Badge role="presentation" tone={healthTone[state] ?? "neutral"} className="text-xs normal-case">{labelOf(state)}</Badge>;
+  return (
+    <Badge role="presentation" tone={healthTone[state] ?? "neutral"} className="text-xs normal-case">
+      {labelOf(state)}
+    </Badge>
+  );
 }
 
 export function ExpectationLabel({ status }: { status: ExpectationStatus }) {
-  return <Badge role="presentation" tone={expectationTone[status] ?? "neutral"} className="text-xs normal-case">{labelOf(status)}</Badge>;
+  return (
+    <Badge role="presentation" tone={expectationTone[status] ?? "neutral"} className="text-xs normal-case">
+      {labelOf(status)}
+    </Badge>
+  );
 }
 
 const reasons: Record<string, string> = {
@@ -117,7 +184,7 @@ const reasons: Record<string, string> = {
 };
 
 export function reasonOf(reason: string | null | undefined) {
-  return reason ? reasons[reason] ?? labelOf(reason) : "—";
+  return reason ? (reasons[reason] ?? labelOf(reason)) : "—";
 }
 
 export const classLabels: Record<EnvironmentClass, string> = {
@@ -125,15 +192,25 @@ export const classLabels: Record<EnvironmentClass, string> = {
   non_production: "Non-production",
 };
 
-export function EnvironmentClassPicker({ value, onChange }: { value: EnvironmentClass; onChange: (value: EnvironmentClass) => void }) {
+export function EnvironmentClassPicker({
+  value,
+  onChange,
+}: {
+  value: EnvironmentClass;
+  onChange: (value: EnvironmentClass) => void;
+}) {
   return (
-    <div role="group" aria-label="Environment class" className="flex flex-wrap gap-2">
+    <fieldset aria-label="Environment class" className="m-0 min-w-0 border-0 p-0 flex flex-wrap gap-2">
       {environmentClasses.map((environmentClass) => (
-        <Button key={environmentClass} variant={environmentClass === value ? "primary" : "secondary"}
-          aria-pressed={environmentClass === value} onClick={() => onChange(environmentClass)}>
+        <Button
+          key={environmentClass}
+          variant={environmentClass === value ? "primary" : "secondary"}
+          aria-pressed={environmentClass === value}
+          onClick={() => onChange(environmentClass)}
+        >
           {classLabels[environmentClass]}
         </Button>
       ))}
-    </div>
+    </fieldset>
   );
 }

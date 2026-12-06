@@ -130,7 +130,7 @@
     --shadow-md: var(--ds-shadow-overlay);
     --radius-sm: var(--ds-radius-control);
     --radius-md: var(--ds-radius-surface);
-    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
 }
 
@@ -438,7 +438,6 @@
     --ds-color-data-series-other: #8b949e;
   }
 }
-
 
 body {
   margin: 0;
@@ -809,7 +808,7 @@ button.tree-link:hover {
   background: var(--surface-raised);
   color: var(--text);
   padding: 0 8px;
-  font-family: 'IBM Plex Mono', 'Courier New', monospace;
+  font-family: "IBM Plex Mono", "Courier New", monospace;
   font-size: 11px;
   border-radius: var(--radius-sm);
 }
@@ -817,19 +816,24 @@ button.tree-link:hover {
 .themed-select {
   appearance: none;
   padding-right: 24px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
     linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-position:
     calc(100% - 14px) center,
     calc(100% - 9px) center;
-  background-size: 5px 5px, 5px 5px;
+  background-size:
+    5px 5px,
+    5px 5px;
   background-repeat: no-repeat;
   cursor: pointer;
 }
 
 .themed-select:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent);
 }
 
 .context-pill.themed-select[aria-label="Tenant"] {
@@ -1095,7 +1099,7 @@ button.sortable:hover {
 }
 
 .deployment-timeline-commit {
-  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
 }
 
 .setup-actions {
@@ -1159,7 +1163,7 @@ button.sortable:hover {
   color: var(--muted);
   font-size: 10px;
   flex-shrink: 0;
-  font-family: 'IBM Plex Mono', monospace;
+  font-family: "IBM Plex Mono", monospace;
 }
 
 @media (max-width: 960px) {

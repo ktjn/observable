@@ -41,13 +41,13 @@ vi.mock("../hooks/useRuntime", () => ({
   }),
 }));
 
-vi.mock('react-grid-layout', () => {
+vi.mock("react-grid-layout", () => {
   type LayoutItem = { i: string; x: number; y: number; w: number; h: number };
   const MockRGL = ({
     children,
     onLayoutChange,
   }: {
-    children: import('react').ReactNode;
+    children: import("react").ReactNode;
     onLayoutChange: (layout: LayoutItem[]) => void;
   }) => (
     <div data-testid="rgl">
@@ -55,8 +55,8 @@ vi.mock('react-grid-layout', () => {
         type="button"
         onClick={() =>
           onLayoutChange([
-            { i: 'query-1', x: 3, y: 0, w: 6, h: 4 },
-            { i: 'text-1', x: 6, y: 0, w: 6, h: 2 },
+            { i: "query-1", x: 3, y: 0, w: 6, h: 4 },
+            { i: "text-1", x: 6, y: 0, w: 6, h: 2 },
           ])
         }
       >
@@ -65,7 +65,7 @@ vi.mock('react-grid-layout', () => {
       {children}
     </div>
   );
-  MockRGL.displayName = 'MockRGL';
+  MockRGL.displayName = "MockRGL";
   const useContainerWidth = () => ({ width: 1200, containerRef: { current: null }, mounted: true });
   return { GridLayout: MockRGL, useContainerWidth };
 });
@@ -252,7 +252,9 @@ test("add panel form shows text content field when kind is text", async () => {
   fireEvent.change(screen.getByDisplayValue("Query"), { target: { value: "text" } });
 
   expect(screen.getByPlaceholderText("Panel text content")).toBeInTheDocument();
-  expect(screen.queryByPlaceholderText("Natural language question, e.g. error rate over time")).not.toBeInTheDocument();
+  expect(
+    screen.queryByPlaceholderText("Natural language question, e.g. error rate over time"),
+  ).not.toBeInTheDocument();
 });
 
 test("add panel cancel button closes the form", async () => {
@@ -357,9 +359,7 @@ test("Done saves staged layout to API and exits edit mode", async () => {
     ),
   );
 
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Edit layout" })).toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.getByRole("button", { name: "Edit layout" })).toBeInTheDocument());
 });
 
 test("panel shows ErrorState when the panel query fails", async () => {

@@ -6,7 +6,7 @@ test("renders label and value without a copy button by default", () => {
   render(
     <dl>
       <DlRow label="service">checkout-api</DlRow>
-    </dl>
+    </dl>,
   );
   expect(screen.getByText("service")).toBeInTheDocument();
   expect(screen.getByText("checkout-api")).toBeInTheDocument();
@@ -19,11 +19,9 @@ test("renders a copy button when copyValue is provided", () => {
       <DlRow label="trace_id" copyValue="trace-abc-123">
         trace-abc…
       </DlRow>
-    </dl>
+    </dl>,
   );
-  expect(
-    screen.getByRole("button", { name: "Copy" })
-  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
 });
 
 test("clicking the add-column button calls onToggleColumn once", () => {
@@ -33,7 +31,7 @@ test("clicking the add-column button calls onToggleColumn once", () => {
       <DlRow label="log.error.type" onToggleColumn={onToggleColumn} columnVisible={false}>
         TimeoutError
       </DlRow>
-    </dl>
+    </dl>,
   );
 
   const button = screen.getByRole("button", { name: "Add log.error.type as a column" });
@@ -50,7 +48,7 @@ test("clicking the remove-column button calls onToggleColumn once", () => {
       <DlRow label="log.error.type" onToggleColumn={onToggleColumn} columnVisible={true}>
         TimeoutError
       </DlRow>
-    </dl>
+    </dl>,
   );
 
   const button = screen.getByRole("button", { name: "Remove log.error.type column" });

@@ -98,8 +98,12 @@ test.describe("Phase 4 S2: Reliability objectives (SLIs, SLO approval, tiers, an
     await expect(cards).toHaveCount(2);
 
     // Approved SLO shows SLI outcome/scope and Approved badge
-    await expect(cards.nth(0).getByTestId("slo-sli-definition")).toContainText("HTTP requests succeeding without 5xx");
-    await expect(cards.nth(0).getByTestId("slo-sli-definition")).toContainText("ingress HTTP spans excluding /healthz");
+    await expect(cards.nth(0).getByTestId("slo-sli-definition")).toContainText(
+      "HTTP requests succeeding without 5xx",
+    );
+    await expect(cards.nth(0).getByTestId("slo-sli-definition")).toContainText(
+      "ingress HTTP spans excluding /healthz",
+    );
     await expect(cards.nth(0).getByTestId("slo-approval-status")).toHaveText("Approved");
 
     // SLO lacking an approver is NOT reported as approved
@@ -116,7 +120,9 @@ test.describe("Phase 4 S2: Reliability objectives (SLIs, SLO approval, tiers, an
     );
   });
 
-  test("OBS-06-03 & OBS-06-04: internal SLO vs contractual SLA distinction, error budget, and missing evidence disclosure", async ({ page }) => {
+  test("OBS-06-03 & OBS-06-04: internal SLO vs contractual SLA distinction, error budget, and missing evidence disclosure", async ({
+    page,
+  }) => {
     const now = new Date().toISOString();
     await mockSloGovernanceApi(page, [
       {

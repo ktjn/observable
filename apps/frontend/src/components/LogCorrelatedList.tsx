@@ -34,9 +34,7 @@ export function LogCorrelatedList({ traceId, spanId }: Props) {
         showTraceLink
         timeFormat={format}
       />
-      {focusedLogId && (
-        <LogContextView logId={focusedLogId} onClose={() => setFocusedLogId(undefined)} />
-      )}
+      {focusedLogId && <LogContextView logId={focusedLogId} onClose={() => setFocusedLogId(undefined)} />}
     </div>
   );
 }

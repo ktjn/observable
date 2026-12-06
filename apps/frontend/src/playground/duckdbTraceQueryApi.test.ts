@@ -6,9 +6,7 @@ describe("DuckDbTraceQueryApi", () => {
     const query = vi.fn().mockResolvedValue({ toArray: () => [{ trace_id: "trace" }] });
     const api = new DuckDbTraceQueryApi({ query });
 
-    await expect(api.executePlanned("SELECT trace_id FROM spans")).resolves.toEqual([
-      { trace_id: "trace" },
-    ]);
+    await expect(api.executePlanned("SELECT trace_id FROM spans")).resolves.toEqual([{ trace_id: "trace" }]);
     expect(query).toHaveBeenCalledWith("SELECT trace_id FROM spans");
   });
 

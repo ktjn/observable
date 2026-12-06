@@ -96,9 +96,7 @@ test("renders a no_data rule with a deadman condition label", async () => {
 
   renderPage();
 
-  await waitFor(() =>
-    expect(screen.getByText("No data for 300s from checkout")).toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.getByText("No data for 300s from checkout")).toBeInTheDocument());
 });
 
 test("rule name links to the rule detail page", async () => {
@@ -266,9 +264,7 @@ test("Change detection form rejects a blank metric name", async () => {
   const form = screen.getByRole("form", { name: "Create alert rule" });
   fireEvent.submit(form);
 
-  await waitFor(() =>
-    expect(screen.getByText("Metric name is required")).toBeInTheDocument(),
-  );
+  await waitFor(() => expect(screen.getByText("Metric name is required")).toBeInTheDocument());
   expect(createMock).not.toHaveBeenCalled();
 });
 

@@ -29,8 +29,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
-    Link: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { children?: React.ReactNode }) =>
-      <a {...props}>{children}</a>,
+    Link: ({
+      children,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { children?: React.ReactNode }) => (
+      <a {...props}>{children}</a>
+    ),
   };
 });
 
@@ -77,14 +81,12 @@ beforeEach(() => {
 });
 
 test("renders page header with Reliability eyebrow", async () => {
-  
   renderPage();
   await waitFor(() => screen.getByRole("heading", { level: 1, name: "Incidents" }));
   expect(screen.getByText("Reliability")).toBeInTheDocument();
 });
 
 test("renders MetricCard summary row with correct counts", async () => {
-  
   renderPage();
   // Wait for the data to load by checking for a metric value or the table content
   await waitFor(() => expect(screen.getByText("Database CPU spike")).toBeInTheDocument());
@@ -98,7 +100,7 @@ test("renders MetricCard summary row with correct counts", async () => {
   expect(resolvedLabels.length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText("MTTR")).toBeInTheDocument();
   // 3 total, 1 triggered, 1 acknowledged, 1 resolved
-  expect(screen.getByRole("group", { name: "Incident summary" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Incident summary" })).toBeInTheDocument();
   // Verify numeric values are rendered (Total=3, each status=1, MTTR=30m)
   expect(screen.getByText("3")).toBeInTheDocument();
   expect(screen.getAllByText("1").length).toBeGreaterThanOrEqual(3);
@@ -106,7 +108,6 @@ test("renders MetricCard summary row with correct counts", async () => {
 });
 
 test("renders filter pills and filters table on click", async () => {
-  
   renderPage();
   await waitFor(() => screen.getByText("Database CPU spike"));
 

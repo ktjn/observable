@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildPolylinePoints, buildSeriesSegments, toX, toY, pixelToMs, TimeSeriesGraph } from "./time-series-graph";
+import {
+  buildPolylinePoints,
+  buildSeriesSegments,
+  toX,
+  toY,
+  pixelToMs,
+  TimeSeriesGraph,
+} from "./time-series-graph";
 import { render } from "@testing-library/react";
 import { fireEvent } from "@testing-library/react";
 import { vi } from "vitest";
@@ -41,7 +48,9 @@ describe("buildPolylinePoints", () => {
   });
   it("maps a single point correctly", () => {
     const series = {
-      key: "s", label: "S", color: "#fff",
+      key: "s",
+      label: "S",
+      color: "#fff",
       points: [{ timestampMs: 50, value: 50 }],
     };
     // toX(50, 0, 100, 400) = 200; toY(50, 50, 50, 10, 70) = 40 (zero-range midpoint)
@@ -49,7 +58,9 @@ describe("buildPolylinePoints", () => {
   });
   it("maps two points spanning the full range", () => {
     const series = {
-      key: "s", label: "S", color: "#fff",
+      key: "s",
+      label: "S",
+      color: "#fff",
       points: [
         { timestampMs: 0, value: 0 },
         { timestampMs: 100, value: 100 },
@@ -76,14 +87,7 @@ describe("pixelToMs", () => {
 describe("TimeSeriesGraph brush", () => {
   it("does not fire onRangeSelect when prop is not provided", () => {
     const onRangeSelect = vi.fn();
-    render(
-      <TimeSeriesGraph
-        series={[]}
-        rangeStartMs={1000}
-        rangeEndMs={2000}
-        ariaLabel="test graph"
-      />
-    );
+    render(<TimeSeriesGraph series={[]} rangeStartMs={1000} rangeEndMs={2000} ariaLabel="test graph" />);
     const svg = document.querySelector("svg")!;
     fireEvent.pointerDown(svg, { clientX: 10 });
     fireEvent.pointerUp(svg, { clientX: 50 });
@@ -101,11 +105,11 @@ describe("TimeSeriesGraph brush", () => {
         rangeEndMs={rangeEndMs}
         onRangeSelect={onRangeSelect}
         ariaLabel="test graph"
-      />
+      />,
     );
     const svg = document.querySelector("svg")!;
     Object.defineProperty(svg, "getBoundingClientRect", {
-      value: () => ({ left: 0, width: 400, top: 0, height: 80 } as DOMRect),
+      value: () => ({ left: 0, width: 400, top: 0, height: 80 }) as DOMRect,
     });
     fireEvent.pointerDown(svg, { clientX: 0, pointerId: 1 });
     fireEvent.pointerMove(svg, { clientX: 200, pointerId: 1 });
@@ -141,7 +145,7 @@ describe("TimeSeriesGraph change events", () => {
             metadata: null,
           },
         ]}
-      />
+      />,
     );
     expect(container.querySelector('[aria-label="feature_flag: Enabled new flow"]')).not.toBeNull();
   });

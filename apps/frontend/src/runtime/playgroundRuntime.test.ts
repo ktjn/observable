@@ -130,8 +130,10 @@ describe("playgroundRuntime.nlq.execute — locked-service raw IR shorthand", ()
       },
     });
 
-    expect(executeTraceTable).toHaveBeenCalledWith(expect.objectContaining({
-      filters: [{ field: "service", op: "=", value: "checkout" }],
-    }));
+    expect(executeTraceTable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: [{ field: "service", op: "=", value: "checkout" }],
+      }),
+    );
   });
 });

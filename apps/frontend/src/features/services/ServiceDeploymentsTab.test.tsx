@@ -76,17 +76,12 @@ describe("ServiceDeploymentsTab", () => {
   });
 
   it("passes service_name filter to listDeployments", async () => {
-    const spy = vi
-      .spyOn(deploymentsApi, "listDeployments")
-      .mockResolvedValue({ items: [] });
+    const spy = vi.spyOn(deploymentsApi, "listDeployments").mockResolvedValue({ items: [] });
 
     render(<ServiceDeploymentsTab serviceName="checkout" />, { wrapper });
 
     await waitFor(() => expect(spy).toHaveBeenCalled());
-    expect(spy).toHaveBeenCalledWith(
-      "test-tenant",
-      expect.objectContaining({ service_name: "checkout" }),
-    );
+    expect(spy).toHaveBeenCalledWith("test-tenant", expect.objectContaining({ service_name: "checkout" }));
   });
 
   it("shows success badge tone for successful deployments", async () => {
@@ -105,8 +100,6 @@ describe("ServiceDeploymentsTab", () => {
 
     render(<ServiceDeploymentsTab serviceName="checkout" />, { wrapper });
 
-    await waitFor(() =>
-      expect(screen.getByText("No deployments found.")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText("No deployments found.")).toBeInTheDocument());
   });
 });

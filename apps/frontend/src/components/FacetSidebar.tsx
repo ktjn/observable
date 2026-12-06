@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Facets } from "../api/logs";
+import type { Facets } from "../api/logs";
 
 export const AUTHORIZED_FACET_DIMENSIONS = new Set([
   "service",
@@ -88,43 +88,33 @@ export function FacetSidebar({
   return (
     <aside className="facet-sidebar" aria-label={ariaLabel}>
       <div className="field-label mb-4">Facets</div>
-      {facets && Object.entries(facets).map(([field, values]) => (
-        <div key={field} className="facet-group">
-          <h2 className="facet-title">
-            {field.replace("_", " ")}
-          </h2>
-          <div className="facet-list">
-            {values.map((v) => (
-              <div
-                key={v.value}
-                role="button"
-                tabIndex={0}
-                aria-label={`${v.value} ${v.count}`}
-                onClick={() => onFacetClick(field, v.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onFacetClick(field, v.value);
-                  }
-                }}
-                className="facet-item"
-              >
-                <span className="facet-value">{v.value}</span>
-                <span className="facet-count">{v.count}</span>
-              </div>
-            ))}
+      {facets &&
+        Object.entries(facets).map(([field, values]) => (
+          <div key={field} className="facet-group">
+            <h2 className="facet-title">{field.replace("_", " ")}</h2>
+            <div className="facet-list">
+              {values.map((v) => (
+                <button
+                  key={v.value}
+                  type="button"
+                  aria-label={`${v.value} ${v.count}`}
+                  onClick={() => onFacetClick(field, v.value)}
+                  className="facet-item w-full border-0 text-left"
+                >
+                  <span className="facet-value">{v.value}</span>
+                  <span className="facet-count">{v.count}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
       {onCustomAttributeFilter && (
         <form
           onSubmit={handleCustomSubmit}
           data-testid="custom-attribute-filter"
           className="mt-4 border-t border-[var(--border)] pt-3 space-y-1.5"
         >
-          <div className="text-[11px] font-bold uppercase text-[var(--muted)]">
-            Any recorded attribute
-          </div>
+          <div className="text-[11px] font-bold uppercase text-[var(--muted)]">Any recorded attribute</div>
           <input
             type="text"
             aria-label="Attribute name"

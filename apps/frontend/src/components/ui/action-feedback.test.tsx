@@ -9,9 +9,7 @@ describe("ActionFeedback", () => {
   });
 
   it("announces pending and completed states via status live region", () => {
-    const { rerender } = render(
-      <ActionFeedback status="pending" message="Acknowledging incident…" />,
-    );
+    const { rerender } = render(<ActionFeedback status="pending" message="Acknowledging incident…" />);
     expect(screen.getByRole("status")).toHaveTextContent("In progress");
     expect(screen.getByRole("status")).toHaveTextContent("Acknowledging incident…");
 

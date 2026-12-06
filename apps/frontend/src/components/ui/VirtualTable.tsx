@@ -29,8 +29,7 @@ export function VirtualTable<T>({
   const virtualRows = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();
   const paddingTop = virtualRows.length > 0 ? virtualRows[0].start : 0;
-  const paddingBottom =
-    virtualRows.length > 0 ? totalSize - virtualRows[virtualRows.length - 1].end : 0;
+  const paddingBottom = virtualRows.length > 0 ? totalSize - virtualRows[virtualRows.length - 1].end : 0;
 
   return (
     <div
@@ -41,18 +40,16 @@ export function VirtualTable<T>({
         <thead className="sticky top-0 z-10 bg-[var(--surface)]">{renderHead()}</thead>
         <tbody>
           {paddingTop > 0 && (
+            // biome-ignore lint/a11y/noAriaHiddenOnFocusable: virtualisation spacer, not a data row
             <tr aria-hidden="true">
               <td colSpan={999} style={{ height: paddingTop, padding: 0, border: 0 }} />
             </tr>
           )}
           {virtualRows.map((virtualRow) =>
-            renderRow(
-              rows[virtualRow.index],
-              (el) => virtualizer.measureElement(el),
-              virtualRow.index,
-            ),
+            renderRow(rows[virtualRow.index], (el) => virtualizer.measureElement(el), virtualRow.index),
           )}
           {paddingBottom > 0 && (
+            // biome-ignore lint/a11y/noAriaHiddenOnFocusable: virtualisation spacer, not a data row
             <tr aria-hidden="true">
               <td colSpan={999} style={{ height: paddingBottom, padding: 0, border: 0 }} />
             </tr>

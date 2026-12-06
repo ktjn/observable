@@ -19,7 +19,7 @@ export function LoadingState({
         aria-hidden="true"
         className={cn(
           "border border-[var(--border)] bg-[var(--surface)] motion-safe:animate-pulse",
-          className
+          className,
         )}
         {...props}
       />

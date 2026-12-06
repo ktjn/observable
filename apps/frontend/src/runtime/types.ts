@@ -1,8 +1,5 @@
 import type { TraceHistogramResponse, TraceListResponse, TraceResponse } from "../api/traces";
-import type {
-  LogHistogramResponse,
-  LogListResponse,
-} from "../api/logs";
+import type { LogHistogramResponse, LogListResponse } from "../api/logs";
 import type { TenantListResponse, EnvironmentListResponse } from "../api/tenants";
 import type { NlqRequest, NlqResponse } from "../api/nlq";
 import type {
@@ -21,7 +18,12 @@ import type {
 } from "../api/services";
 import type { MetricCatalogResponse, MetricPointsResponse, MetricCatalogEntry } from "../api/metrics";
 import type { ListChangeEventsResponse, ListChangeEventsParams } from "../api/changeEvents";
-import type { AlertRuleListResponse, AlertRuleDetailResponse, CreateRuleRequest, CreateRuleResponse } from "../api/alerts";
+import type {
+  AlertRuleListResponse,
+  AlertRuleDetailResponse,
+  CreateRuleRequest,
+  CreateRuleResponse,
+} from "../api/alerts";
 import type { IncidentDetailResponse, IncidentListResponse } from "../api/incidents";
 import type { ListDeploymentsParams, ListDeploymentsResponse } from "../api/deployments";
 import type { CreateSloRequest, SloDefinitionItem, SloListResponse } from "../api/slos";
@@ -39,17 +41,8 @@ import type {
   InfrastructureEntityType,
   InfrastructureInventoryResponse,
 } from "../api/infrastructure";
-import type {
-  FirstSignalStatus,
-  LlmModelsResult,
-  PlatformConfig,
-  SaveLlmConfigParams,
-} from "../api/setup";
-import type {
-  CreateTokenRequest,
-  CreateTokenResponse,
-  TokenListResponse,
-} from "../api/tokens";
+import type { FirstSignalStatus, LlmModelsResult, PlatformConfig, SaveLlmConfigParams } from "../api/setup";
+import type { CreateTokenRequest, CreateTokenResponse, TokenListResponse } from "../api/tokens";
 import type { MemberListResponse, MemberRecord, TenantRole } from "../api/admin-members";
 import type { TenantUsageReportResponse } from "../api/usage";
 import type { MeResponse } from "../api/auth";
@@ -149,12 +142,12 @@ export interface RuntimeApi {
     summary(
       tenantId: string,
       serviceName: string,
-      params: ServiceSummaryParams
+      params: ServiceSummaryParams,
     ): Promise<ServiceDetailResponse>;
     responseTimeHistory(
       tenantId: string,
       serviceName: string,
-      params: { from?: number; to?: number; buckets?: number }
+      params: { from?: number; to?: number; buckets?: number },
     ): Promise<ResponseTimeHistoryResponse>;
   };
   topology: {
@@ -180,30 +173,30 @@ export interface RuntimeApi {
     acknowledge(
       tenantId: string,
       incidentId: string,
-      payload?: { actor?: string; message?: string }
+      payload?: { actor?: string; message?: string },
     ): Promise<IncidentDetailResponse>;
     updateStatus(
       tenantId: string,
       incidentId: string,
       status: string,
-      payload?: { actor?: string; message?: string }
+      payload?: { actor?: string; message?: string },
     ): Promise<IncidentDetailResponse>;
     resolve(
       tenantId: string,
       incidentId: string,
-      payload?: { actor?: string; message?: string }
+      payload?: { actor?: string; message?: string },
     ): Promise<IncidentDetailResponse>;
     addComment(
       tenantId: string,
       incidentId: string,
       message: string,
-      actor?: string
+      actor?: string,
     ): Promise<IncidentDetailResponse>;
     linkDeployment(
       tenantId: string,
       incidentId: string,
       deploymentId: string,
-      payload?: { actor?: string; message?: string }
+      payload?: { actor?: string; message?: string },
     ): Promise<IncidentDetailResponse>;
   };
   slos: {
@@ -225,7 +218,7 @@ export interface RuntimeApi {
       tenantId: string,
       savedViewId: string,
       userId: string,
-      relation: "owner" | "editor" | "viewer"
+      relation: "owner" | "editor" | "viewer",
     ): Promise<void>;
     revokeGrant(tenantId: string, savedViewId: string, userId: string): Promise<void>;
   };
@@ -234,7 +227,7 @@ export interface RuntimeApi {
     get(
       tenantId: string,
       entityType: InfrastructureEntityType,
-      entityId: string
+      entityId: string,
     ): Promise<InfrastructureDetailResponse>;
   };
   setup: {

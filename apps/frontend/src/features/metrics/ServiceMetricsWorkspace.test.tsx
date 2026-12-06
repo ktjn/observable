@@ -123,9 +123,7 @@ test("does not show the previous metric's data points while a newly selected met
 
   renderWorkspace();
 
-  await waitFor(() =>
-    expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111"),
-  );
+  await waitFor(() => expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("111"));
 
   fireEvent.click(screen.getByRole("row", { name: "Select b.request_latency" }));
 
@@ -134,7 +132,5 @@ test("does not show the previous metric's data points while a newly selected met
 
   resolveSecondMetric?.();
 
-  await waitFor(() =>
-    expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("7"),
-  );
+  await waitFor(() => expect(screen.getByTestId("time-series-accessible-table")).toHaveTextContent("7"));
 });

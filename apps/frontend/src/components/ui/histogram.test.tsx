@@ -36,13 +36,13 @@ function make10Buckets(): HistogramBucket<Cat>[] {
 describe("Histogram", () => {
   test("renders an SVG element", () => {
     renderHistogram();
-    const group = screen.getByRole("group", { name: "Test histogram" });
+    const group = screen.getByRole("region", { name: "Test histogram" });
     expect(group.querySelector("svg")).toBeInTheDocument();
   });
 
   test("renders one bar segment per non-zero category with the expected title", () => {
     renderHistogram();
-    const group = screen.getByRole("group", { name: "Test histogram" });
+    const group = screen.getByRole("region", { name: "Test histogram" });
     expect(group.querySelector("[title='0 ok: 5']")).toBeInTheDocument();
     expect(group.querySelector("[title='1000 ok: 1']")).toBeInTheDocument();
     expect(group.querySelector("[title='1000 error: 2']")).toBeInTheDocument();
@@ -50,16 +50,26 @@ describe("Histogram", () => {
 
   test("does not render a segment for a zero-count category", () => {
     renderHistogram();
-    const group = screen.getByRole("group", { name: "Test histogram" });
+    const group = screen.getByRole("region", { name: "Test histogram" });
     expect(group.querySelector("[title='0 error: 0']")).not.toBeInTheDocument();
   });
 
   test("calls onRangeSelect with bucket boundaries on drag", () => {
     const onRangeSelect = vi.fn();
     renderHistogram(onRangeSelect);
-    const group = screen.getByRole("group", { name: "Test histogram" });
+    const group = screen.getByRole("region", { name: "Test histogram" });
     const svg = group.querySelector("svg")!;
-    const rect = { left: 0, width: 200, top: 0, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON() {} };
+    const rect = {
+      left: 0,
+      width: 200,
+      top: 0,
+      height: 100,
+      right: 200,
+      bottom: 100,
+      x: 0,
+      y: 0,
+      toJSON() {},
+    };
     svg.getBoundingClientRect = () => rect as DOMRect;
     svg.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, bubbles: true }));
     svg.dispatchEvent(new PointerEvent("pointermove", { clientX: 190, bubbles: true }));
@@ -211,7 +221,7 @@ describe("Histogram", () => {
 
   test("shows tooltip with time label and total count on bar mouseenter", () => {
     renderHistogram(vi.fn());
-    const group = screen.getByRole("group", { name: "Test histogram" });
+    const group = screen.getByRole("region", { name: "Test histogram" });
     const gElements = group.querySelectorAll("svg g");
     expect(gElements.length).toBeGreaterThan(0);
     fireEvent.mouseEnter(gElements[0]);
@@ -224,7 +234,7 @@ describe("Histogram", () => {
 
   test("tooltip disappears on bar mouseleave", () => {
     renderHistogram(vi.fn());
-    const group = screen.getByRole("group", { name: "Test histogram" });
+    const group = screen.getByRole("region", { name: "Test histogram" });
     const gElements = group.querySelectorAll("svg g");
     fireEvent.mouseEnter(gElements[0]);
     expect(screen.getByTestId("histogram-tooltip")).toBeInTheDocument();

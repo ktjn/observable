@@ -81,10 +81,7 @@ const baseDetail: IncidentDetailResponse = {
   ],
 };
 
-function mockIncident(
-  detail: IncidentDetailResponse,
-  topology?: Promise<TopologyResponse>
-) {
+function mockIncident(detail: IncidentDetailResponse, topology?: Promise<TopologyResponse>) {
   vi.mocked(useRuntime).mockReturnValue({
     incidents: { list: vi.fn(), get: vi.fn(async () => detail) },
     topology: { get: topology ? vi.fn(() => topology) : vi.fn() },
@@ -163,7 +160,7 @@ test("renders Impacted Services panel when impacted_service is set", async () =>
           p95_latency_ms: 120,
         },
       ],
-    })
+    }),
   );
   renderPage();
   await waitFor(() => screen.getByText("Impacted Services"));
@@ -214,9 +211,7 @@ test("renders responder action buttons and allows acknowledging and resolving", 
   await waitFor(() => expect(acknowledgeMock).toHaveBeenCalledWith("test-tenant", "inc-1"));
 
   fireEvent.click(investBtn);
-  await waitFor(() =>
-    expect(updateStatusMock).toHaveBeenCalledWith("test-tenant", "inc-1", "investigating")
-  );
+  await waitFor(() => expect(updateStatusMock).toHaveBeenCalledWith("test-tenant", "inc-1", "investigating"));
 
   fireEvent.click(resolveBtn);
   expect(resolveMock).not.toHaveBeenCalled();

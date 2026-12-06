@@ -41,7 +41,7 @@ function mockFetchOnce(status: number, body: unknown) {
       ok: status >= 200 && status < 300,
       status,
       json: async () => body,
-    })
+    }),
   );
 }
 
@@ -75,16 +75,16 @@ describe("prepareNlqQuery", () => {
 
   test("throws a descriptive error on non-ok response", async () => {
     mockFetchOnce(400, { error: "bad request" });
-    await expect(
-      prepareNlqQuery(DEFAULT_TENANT_ID, { question: "p99 latency" })
-    ).rejects.toThrow("bad request");
+    await expect(prepareNlqQuery(DEFAULT_TENANT_ID, { question: "p99 latency" })).rejects.toThrow(
+      "bad request",
+    );
   });
 
   test("surfaces the backend's error message on a transient 503, not a misconfiguration message", async () => {
     mockFetchOnce(503, { error: "data store temporarily unavailable, please retry" });
-    await expect(
-      prepareNlqQuery(DEFAULT_TENANT_ID, { question: "p99 latency" })
-    ).rejects.toThrow("data store temporarily unavailable, please retry");
+    await expect(prepareNlqQuery(DEFAULT_TENANT_ID, { question: "p99 latency" })).rejects.toThrow(
+      "data store temporarily unavailable, please retry",
+    );
   });
 
   test("sends the request via POST with credentials", async () => {
@@ -99,7 +99,7 @@ describe("prepareNlqQuery", () => {
           "Content-Type": "application/json",
         }),
         body: JSON.stringify({ question: "p99 latency", service_name: "checkout" }),
-      })
+      }),
     );
   });
 });
@@ -119,16 +119,16 @@ describe("completeNlqQuery", () => {
 
   test("throws a descriptive error on non-ok response", async () => {
     mockFetchOnce(404, { error: "unknown or expired NLQ session" });
-    await expect(
-      completeNlqQuery(DEFAULT_TENANT_ID, "session-1", "raw response")
-    ).rejects.toThrow("unknown or expired NLQ session");
+    await expect(completeNlqQuery(DEFAULT_TENANT_ID, "session-1", "raw response")).rejects.toThrow(
+      "unknown or expired NLQ session",
+    );
   });
 
   test("surfaces the backend's error message on a transient 503, not a misconfiguration message", async () => {
     mockFetchOnce(503, { error: "data store temporarily unavailable, please retry" });
-    await expect(
-      completeNlqQuery(DEFAULT_TENANT_ID, "session-1", "raw response")
-    ).rejects.toThrow("data store temporarily unavailable, please retry");
+    await expect(completeNlqQuery(DEFAULT_TENANT_ID, "session-1", "raw response")).rejects.toThrow(
+      "data store temporarily unavailable, please retry",
+    );
   });
 
   test("sends session_token and raw_llm_response in the body", async () => {
@@ -139,7 +139,7 @@ describe("completeNlqQuery", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ session_token: "session-1", raw_llm_response: "raw response" }),
-      })
+      }),
     );
   });
 });

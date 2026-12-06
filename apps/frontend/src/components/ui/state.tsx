@@ -27,23 +27,51 @@ export const stateLabels: Record<ServiceState, string> = Object.fromEntries(
 function StateIcon({ shape }: { shape: Shape }) {
   const common = { fill: "currentColor", stroke: "currentColor", strokeWidth: 1.5 };
   return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 12 12" className="h-3 w-3 flex-shrink-0" data-shape={shape}>
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 12 12"
+      className="h-3 w-3 flex-shrink-0"
+      data-shape={shape}
+    >
       {shape === "circle" && <circle cx="6" cy="6" r="5" {...common} />}
       {shape === "triangle" && <path d="M6 1 11 11H1Z" {...common} />}
       {shape === "square" && <rect x="1.5" y="1.5" width="9" height="9" {...common} />}
       {shape === "diamond" && <path d="M6 0.8 11.2 6 6 11.2 0.8 6Z" {...common} />}
-      {shape === "ring" && <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth={1.5} strokeDasharray="2 1.5" />}
+      {shape === "ring" && (
+        <circle
+          cx="6"
+          cy="6"
+          r="4.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeDasharray="2 1.5"
+        />
+      )}
     </svg>
   );
 }
 
 /** A service state: icon shape, visible text and an accessible name that includes the reason. */
-export function StateLabel({ state, reason, subject = "Health" }: { state: ServiceState; reason?: string; subject?: string }) {
+export function StateLabel({
+  state,
+  reason,
+  subject = "Health",
+}: {
+  state: ServiceState;
+  reason?: string;
+  subject?: string;
+}) {
   const { label, shape, tone } = states[state] ?? states.unknown;
   const name = `${subject}: ${label}${reason ? `, ${reason}` : ""}`;
   return (
-    <span role="img" aria-label={name} data-state={state}
-      className={cn("inline-flex items-center gap-1 text-xs font-semibold", tone)}>
+    <span
+      role="img"
+      aria-label={name}
+      data-state={state}
+      className={cn("inline-flex items-center gap-1 text-xs font-semibold", tone)}
+    >
       <StateIcon shape={shape} />
       <span aria-hidden="true">{label}</span>
     </span>
@@ -58,7 +86,11 @@ function seconds(value: number) {
 
 /** What a view covers and how current it is: period, scope, last update and auto-refresh. */
 export function FreshnessNote({
-  scope, freshnessSeconds, updatedAt, refreshSeconds, subscriptionStatus,
+  scope,
+  freshnessSeconds,
+  updatedAt,
+  refreshSeconds,
+  subscriptionStatus,
 }: {
   scope: string;
   freshnessSeconds?: number | null;
@@ -72,11 +104,13 @@ export function FreshnessNote({
     : "Does not refresh automatically";
   const parts = [
     scope,
-    freshnessSeconds ? `Evidence older than ${seconds(freshnessSeconds)} is stale` : "Freshness bound unavailable",
+    freshnessSeconds
+      ? `Evidence older than ${seconds(freshnessSeconds)} is stale`
+      : "Freshness bound unavailable",
     updatedAt ? `Updated ${new Date(updatedAt).toLocaleTimeString()}` : "Not updated yet",
   ];
   return (
-    <p aria-label="View freshness" className="m-0 text-xs text-[var(--muted)]">
+    <p role="note" aria-label="View freshness" className="m-0 text-xs text-[var(--muted)]">
       {parts.join(" · ")}
       {" · "}
       {hasStream ? (
@@ -102,10 +136,22 @@ const dataStates: Record<DataStateKind, { title: string; detail: string }> = {
   restricted: { title: "Restricted", detail: "You are not permitted to see this evidence." },
 };
 
-export function DataState({ kind, compact, children }: { kind: DataStateKind; compact?: boolean; children?: ReactNode }) {
+export function DataState({
+  kind,
+  compact,
+  children,
+}: {
+  kind: DataStateKind;
+  compact?: boolean;
+  children?: ReactNode;
+}) {
   const { title, detail } = dataStates[kind];
   if (compact) {
-    return <span data-data-state={kind} className="text-xs italic text-[var(--muted)]" title={detail}>{title}</span>;
+    return (
+      <span data-data-state={kind} className="text-xs italic text-[var(--muted)]" title={detail}>
+        {title}
+      </span>
+    );
   }
   return (
     <div role="status" data-data-state={kind} className="modern-panel grid gap-1 p-3 text-sm">
@@ -118,13 +164,20 @@ export function DataState({ kind, compact, children }: { kind: DataStateKind; co
 /** Maps an evidence or issue status from the providers to a data state, or null when current. */
 export function dataStateOf(status: string | null | undefined): DataStateKind | null {
   switch (status) {
-    case "current": return null;
-    case "missing": return "empty";
-    case "stale": return "stale";
-    case "restricted": return "restricted";
-    case "insufficient": return "incomplete";
-    case "delayed": return "delayed";
-    default: return "unavailable";
+    case "current":
+      return null;
+    case "missing":
+      return "empty";
+    case "stale":
+      return "stale";
+    case "restricted":
+      return "restricted";
+    case "insufficient":
+      return "incomplete";
+    case "delayed":
+      return "delayed";
+    default:
+      return "unavailable";
   }
 }
 
@@ -148,8 +201,12 @@ export function ConfidenceNotice({ confidence }: { confidence: Confidence | unde
   const affected = confidence?.affected.map((f) => functionLabels[f] ?? f) ?? [];
   const degraded = confidence?.confidence === "degraded";
   return (
-    <div role="status" aria-label="Platform confidence" data-confidence={confidence?.confidence ?? "unknown"}
-      className="modern-panel grid gap-1 border-l-4 border-[var(--warn)] p-3 text-sm">
+    <div
+      role="status"
+      aria-label="Platform confidence"
+      data-confidence={confidence?.confidence ?? "unknown"}
+      className="modern-panel grid gap-1 border-l-4 border-[var(--warn)] p-3 text-sm"
+    >
       <strong>{degraded ? "Loss of confidence" : "Platform confidence unknown"}</strong>
       <span>
         {affected.length
@@ -170,6 +227,7 @@ const unfitLabels: Record<string, string> = {
 /** Why a review is not fit for a decision, in words. */
 export function unfitReason(reason: string) {
   if (unfitLabels[reason]) return unfitLabels[reason];
-  if (reason.startsWith("evidence_")) return `evidence is ${reason.slice("evidence_".length).replace(/_/g, " ")}`;
+  if (reason.startsWith("evidence_"))
+    return `evidence is ${reason.slice("evidence_".length).replace(/_/g, " ")}`;
   return reason.replace(/_/g, " ");
 }

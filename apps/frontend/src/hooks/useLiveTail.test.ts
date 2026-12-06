@@ -10,12 +10,18 @@ vi.mock("./useRuntime", () => ({
 
 import { useRuntime } from "./useRuntime";
 
-const tailMock = vi.fn<(tenantId: string, params: {
-  service?: string;
-  severity?: number;
-  since_unix_nano?: string;
-  limit?: number;
-}) => Promise<LogListResponse>>();
+const tailMock =
+  vi.fn<
+    (
+      tenantId: string,
+      params: {
+        service?: string;
+        severity?: number;
+        since_unix_nano?: string;
+        limit?: number;
+      },
+    ) => Promise<LogListResponse>
+  >();
 
 describe("appendAndTrim", () => {
   it("keeps last N when combined length exceeds max", () => {
@@ -76,9 +82,7 @@ describe("useLiveTail", () => {
       total: 2,
       facets: {},
     });
-    const { result } = renderHook(() =>
-      useLiveTail({ tenantId: "t1", enabled: true })
-    );
+    const { result } = renderHook(() => useLiveTail({ tenantId: "t1", enabled: true }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -94,7 +98,9 @@ describe("useLiveTail", () => {
       facets: {},
     });
     renderHook(() => useLiveTail({ tenantId: "t1", enabled: true }));
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     await act(async () => {
       vi.advanceTimersByTime(5_000);
       await Promise.resolve();
@@ -105,17 +111,15 @@ describe("useLiveTail", () => {
 
   it("caps accumulator at 500 rows across two ticks", async () => {
     const make300 = (offset: number) =>
-      Array.from({ length: 300 }, (_, i) =>
-        makeLog(String(offset + i), offset + i + 1)
-      );
+      Array.from({ length: 300 }, (_, i) => makeLog(String(offset + i), offset + i + 1));
     tailMock
       .mockResolvedValueOnce({ logs: make300(0), total: 300, facets: {} })
       .mockResolvedValue({ logs: make300(300), total: 300, facets: {} });
 
-    const { result } = renderHook(() =>
-      useLiveTail({ tenantId: "t1", enabled: true })
-    );
-    await act(async () => { await Promise.resolve(); });
+    const { result } = renderHook(() => useLiveTail({ tenantId: "t1", enabled: true }));
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(result.current.logs).toHaveLength(300);
     await act(async () => {
       vi.advanceTimersByTime(5_000);
@@ -130,11 +134,12 @@ describe("useLiveTail", () => {
       total: 1,
       facets: {},
     });
-    const { result, rerender } = renderHook(
-      ({ enabled }) => useLiveTail({ tenantId: "t1", enabled }),
-      { initialProps: { enabled: true } }
-    );
-    await act(async () => { await Promise.resolve(); });
+    const { result, rerender } = renderHook(({ enabled }) => useLiveTail({ tenantId: "t1", enabled }), {
+      initialProps: { enabled: true },
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(result.current.logs).toHaveLength(1);
     rerender({ enabled: false });
     expect(result.current.logs).toEqual([]);
@@ -143,17 +148,19 @@ describe("useLiveTail", () => {
 
   it("surfaces error and keeps accumulator on fetch failure", async () => {
     tailMock.mockRejectedValue(new Error("network error"));
-    const { result } = renderHook(() =>
-      useLiveTail({ tenantId: "t1", enabled: true })
-    );
-    await act(async () => { await Promise.resolve(); });
+    const { result } = renderHook(() => useLiveTail({ tenantId: "t1", enabled: true }));
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(result.current.error?.message).toBe("network error");
     expect(result.current.logs).toEqual([]);
   });
 
   it("does not poll on an interval while pushActive is true", async () => {
     renderHook(() => useLiveTail({ tenantId: "t1", enabled: true, pushActive: true }));
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(tailMock).toHaveBeenCalledTimes(1);
     await act(async () => {
       vi.advanceTimersByTime(20_000);
@@ -164,7 +171,9 @@ describe("useLiveTail", () => {
 
   it("falls back to interval polling while pushActive is false", async () => {
     renderHook(() => useLiveTail({ tenantId: "t1", enabled: true, pushActive: false }));
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(tailMock).toHaveBeenCalledTimes(1);
     await act(async () => {
       vi.advanceTimersByTime(5_000);
@@ -174,10 +183,10 @@ describe("useLiveTail", () => {
   });
 
   it("refresh() still fetches on demand while pushActive is true", async () => {
-    const { result } = renderHook(() =>
-      useLiveTail({ tenantId: "t1", enabled: true, pushActive: true })
-    );
-    await act(async () => { await Promise.resolve(); });
+    const { result } = renderHook(() => useLiveTail({ tenantId: "t1", enabled: true, pushActive: true }));
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(tailMock).toHaveBeenCalledTimes(1);
     await act(async () => {
       await result.current.refresh();
@@ -196,13 +205,17 @@ describe("useLiveTail", () => {
       ({ pushActive }) => useLiveTail({ tenantId: "t1", enabled: true, pushActive }),
       { initialProps: { pushActive: false } },
     );
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(result.current.logs).toHaveLength(1);
     expect(tailMock).toHaveBeenCalledTimes(1);
 
     tailMock.mockResolvedValue({ logs: [], total: 0, facets: {} });
     rerender({ pushActive: true });
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     // Toggling pushActive must not re-trigger the initial-fetch/cursor-reset
     // effect: no extra fetch beyond the interval effect tearing down.

@@ -59,10 +59,7 @@ function wrapper({ children }: { children: ReactNode }) {
 test("loading a saved view calls onLoad with its config", async () => {
   mockRuntime();
   const onLoad = vi.fn();
-  render(
-    <SavedViewsControl tenantId="tenant-1" currentConfig={baseConfig} onLoad={onLoad} />,
-    { wrapper },
-  );
+  render(<SavedViewsControl tenantId="tenant-1" currentConfig={baseConfig} onLoad={onLoad} />, { wrapper });
 
   fireEvent.click(screen.getByRole("button", { name: /saved views/i }));
   await waitFor(() => screen.getByText("Errors in checkout"));
@@ -73,10 +70,7 @@ test("loading a saved view calls onLoad with its config", async () => {
 
 test("saving the current view calls savedViews.create with the current config", async () => {
   mockRuntime();
-  render(
-    <SavedViewsControl tenantId="tenant-1" currentConfig={baseConfig} onLoad={vi.fn()} />,
-    { wrapper },
-  );
+  render(<SavedViewsControl tenantId="tenant-1" currentConfig={baseConfig} onLoad={vi.fn()} />, { wrapper });
 
   fireEvent.click(screen.getByRole("button", { name: /saved views/i }));
   await waitFor(() => screen.getByText("Errors in checkout"));
@@ -136,9 +130,17 @@ test("supports traces signal kind for listing and saving", async () => {
     time_range: { mode: "preset" as const, preset: "1h" },
     visible_columns: ["service.name", "duration"],
   };
-  render(<SavedViewsControl tenantId="tenant-1" signalKind="traces" currentConfig={traceConfig} onLoad={vi.fn()} />, {
-    wrapper,
-  });
+  render(
+    <SavedViewsControl
+      tenantId="tenant-1"
+      signalKind="traces"
+      currentConfig={traceConfig}
+      onLoad={vi.fn()}
+    />,
+    {
+      wrapper,
+    },
+  );
 
   fireEvent.click(screen.getByRole("button", { name: /saved views/i }));
   await waitFor(() => expect(listMock).toHaveBeenCalledWith("tenant-1", "traces"));

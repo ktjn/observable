@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  type MemberRecord,
-  type TenantRole,
-} from "../../api/admin-members";
+import type { MemberRecord, TenantRole } from "../../api/admin-members";
 import { Badge } from "../../components/ui/badge";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { EmptyState } from "../../components/ui/empty-state";
@@ -176,7 +173,7 @@ export function MemberManagementPage() {
             <button type="submit" className="button-primary" disabled={addMutation.isPending}>
               {addMutation.isPending ? "Adding…" : "Add"}
             </button>
-            {addError && <p className="w-full text-xs text-[var(--error)]">{addError}</p>}
+            {addError && <p className="w-full text-xs text-[var(--status-danger)]">{addError}</p>}
           </form>
         </Panel>
       )}
@@ -216,9 +213,7 @@ export function MemberManagementPage() {
                             </span>
                           )}
                         </div>
-                        {member.name && (
-                          <div className="text-xs text-[var(--muted)]">{member.email}</div>
-                        )}
+                        {member.name && <div className="text-xs text-[var(--muted)]">{member.email}</div>}
                         <div className="text-xs text-[var(--muted)]">
                           <CopyableText value={member.user_id} label="Copy user id" mono />
                         </div>
@@ -251,6 +246,7 @@ export function MemberManagementPage() {
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-3">
                             <button
+                              type="button"
                               className="text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                               onClick={() => revokeMutation.mutate(member.user_id)}
                               disabled={revokeMutation.isPending}
@@ -260,7 +256,8 @@ export function MemberManagementPage() {
                             </button>
                             {!isSelf && (
                               <button
-                                className="text-xs text-[var(--error)] hover:opacity-80 transition-opacity"
+                                type="button"
+                                className="text-xs text-[var(--status-danger)] hover:opacity-80 transition-opacity"
                                 onClick={() => handleRemove(member)}
                                 disabled={removeMutation.isPending}
                                 aria-label={`Remove ${member.email}`}

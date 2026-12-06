@@ -39,12 +39,7 @@ export function SignalQueryForm({
   badge,
 }: SignalQueryFormProps) {
   return (
-    <form
-      aria-label={formLabel}
-      role="form"
-      onSubmit={onSubmit}
-      className="flex gap-2 max-[640px]:flex-col"
-    >
+    <form aria-label={formLabel} onSubmit={onSubmit} className="flex gap-2 max-[640px]:flex-col">
       <ShorthandHint className="relative z-30 group min-w-[260px] flex-1">
         <div className="relative">
           <Input
@@ -58,17 +53,11 @@ export function SignalQueryForm({
             data-testid={inputTestId}
           />
           {badge && (
-            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">
-              {badge}
-            </span>
+            <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">{badge}</span>
           )}
         </div>
       </ShorthandHint>
-      <Button
-        type="submit"
-        disabled={isLoading || !value.trim()}
-        data-testid={submitTestId}
-      >
+      <Button type="submit" disabled={isLoading || !value.trim()} data-testid={submitTestId}>
         {isLoading ? loadingLabel : idleLabel}
       </Button>
       {onReset && value.trim() && (

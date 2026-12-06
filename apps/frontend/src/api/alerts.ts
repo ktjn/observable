@@ -42,11 +42,7 @@ export async function createAlertRule(
   return dispatch<CreateRuleResponse>({ method: "POST", path: "/v1/admin/alerts/rules", body: req });
 }
 
-export async function silenceAlertRule(
-  _tenantId: string,
-  ruleId: string,
-  silenced: boolean,
-): Promise<void> {
+export async function silenceAlertRule(_tenantId: string, ruleId: string, silenced: boolean): Promise<void> {
   await dispatch({
     method: "PATCH",
     path: `/v1/admin/alerts/rules/${ruleId}/silence`,
@@ -97,10 +93,7 @@ export function assessRunbookGuidance(rule: {
   return { status: "current", flaggedToOwner: false };
 }
 
-export async function getAlertRule(
-  _tenantId: string,
-  ruleId: string,
-): Promise<AlertRuleDetailResponse> {
+export async function getAlertRule(_tenantId: string, ruleId: string): Promise<AlertRuleDetailResponse> {
   return dispatch<AlertRuleDetailResponse>({ method: "GET", path: `/v1/alerts/rules/${ruleId}` });
 }
 

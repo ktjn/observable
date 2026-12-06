@@ -136,12 +136,7 @@ export function FeedbackControl({
 
   return (
     <div data-testid="feedback-control" className="inline-flex items-center gap-2 text-xs">
-      <Button
-        variant="ghost"
-        aria-expanded={open}
-        aria-controls={formId}
-        onClick={() => setOpen((v) => !v)}
-      >
+      <Button variant="ghost" aria-expanded={open} aria-controls={formId} onClick={() => setOpen((v) => !v)}>
         Report display issue
       </Button>
       {submitted && <Badge tone="good">Feedback submitted for {route}</Badge>}

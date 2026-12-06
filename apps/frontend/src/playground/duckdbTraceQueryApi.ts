@@ -16,7 +16,7 @@ export class DuckDbTraceQueryApi {
     const result = await this.conn.query(
       "SELECT trace_id, span_id, parent_span_id, service_name, operation_name, duration_ns, " +
         "status_code, environment, start_time_unix_nano FROM spans " +
-        `WHERE trace_id = '${escapedTraceId}' ORDER BY start_time_unix_nano`
+        `WHERE trace_id = '${escapedTraceId}' ORDER BY start_time_unix_nano`,
     );
     return result.toArray();
   }

@@ -21,10 +21,13 @@ export function ServiceInfraPanel({ serviceName }: Props) {
   });
 
   if (isLoading) return <LoadingState>Loading infrastructure…</LoadingState>;
-if (isError) return <ErrorState title="Could not load infrastructure" />;
-if (!data?.items.length) {
+  if (isError) return <ErrorState title="Could not load infrastructure" />;
+  if (!data?.items.length) {
     return (
-      <EmptyState title="No infrastructure entities" description="No infrastructure entities observed for this service." />
+      <EmptyState
+        title="No infrastructure entities"
+        description="No infrastructure entities observed for this service."
+      />
     );
   }
 
@@ -56,14 +59,10 @@ function EntityCard({ entity }: { entity: InfrastructureEntitySummary }) {
       </a>
       <HealthDot state={entity.health_state} />
       {entity.cpu_usage !== null && (
-        <span className="text-[var(--muted)] text-xs">
-          CPU {Math.round(entity.cpu_usage * 100)}%
-        </span>
+        <span className="text-[var(--muted)] text-xs">CPU {Math.round(entity.cpu_usage * 100)}%</span>
       )}
       {entity.memory_usage !== null && (
-        <span className="text-[var(--muted)] text-xs">
-          Mem {Math.round(entity.memory_usage * 100)}%
-        </span>
+        <span className="text-[var(--muted)] text-xs">Mem {Math.round(entity.memory_usage * 100)}%</span>
       )}
     </div>
   );

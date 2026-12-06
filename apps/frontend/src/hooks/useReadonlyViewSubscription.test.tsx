@@ -113,9 +113,7 @@ describe("useReadonlyViewSubscription", () => {
     });
     await flush();
     await act(async () => {
-      fake.control.delta("health", [
-        { op: "upsert", key: "payments", value: { health: "degraded" } },
-      ]);
+      fake.control.delta("health", [{ op: "upsert", key: "payments", value: { health: "degraded" } }]);
       await Promise.resolve();
     });
     expect(queryClient.getQueryData(HEALTH_KEY)).toEqual({ payments: { health: "degraded" } });
@@ -124,6 +122,7 @@ describe("useReadonlyViewSubscription", () => {
   it("preserves consumer component state across a reconnect", async () => {
     let mountCount = 0;
 
+    // biome-ignore lint/correctness/noComponentHookFactories: test-only consumer that must close over mountCount to observe remounts
     function Consumer() {
       const { status } = useReadonlyViewSubscription({
         tenantId: TENANT_A,
@@ -178,9 +177,7 @@ describe("useReadonlyViewSubscription", () => {
     expect(queryClient.getQueryData(HEALTH_KEY)).toEqual({ payments: { health: "normal" } });
 
     await act(async () => {
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: LS_TENANT_ID, newValue: TENANT_B }),
-      );
+      window.dispatchEvent(new StorageEvent("storage", { key: LS_TENANT_ID, newValue: TENANT_B }));
     });
 
     expect(result.current.status).toBe("idle");
@@ -195,9 +192,7 @@ describe("useReadonlyViewSubscription", () => {
     );
     await flush();
     await act(async () => {
-      window.dispatchEvent(
-        new StorageEvent("storage", { key: LS_TENANT_ID, newValue: TENANT_A }),
-      );
+      window.dispatchEvent(new StorageEvent("storage", { key: LS_TENANT_ID, newValue: TENANT_A }));
     });
     expect(result.current.status).toBe("live");
   });

@@ -44,9 +44,7 @@ export async function submitNlqWithProvider(
   onPhase?.("checking_gpu");
   const gpuSupport = await checkWebGpuSupport();
   if (!gpuSupport.supported) {
-    throw new Error(
-      `WebLLM is configured but this browser doesn't support it: ${gpuSupport.reason}`,
-    );
+    throw new Error(`WebLLM is configured but this browser doesn't support it: ${gpuSupport.reason}`);
   }
 
   onPhase?.("preparing");

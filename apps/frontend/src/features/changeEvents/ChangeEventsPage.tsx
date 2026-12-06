@@ -17,10 +17,14 @@ const EVENT_TYPES: ChangeEventType[] = ["config_change", "feature_flag", "migrat
 
 function eventTypeTone(eventType: ChangeEventType): "good" | "bad" | "warn" | "info" {
   switch (eventType) {
-    case "incident":      return "bad";
-    case "feature_flag":  return "info";
-    case "migration":     return "warn";
-    default:              return "info";
+    case "incident":
+      return "bad";
+    case "feature_flag":
+      return "info";
+    case "migration":
+      return "warn";
+    default:
+      return "info";
   }
 }
 
@@ -76,12 +80,14 @@ export default function ChangeEventsPage() {
         >
           <SelectOption value="all">All types</SelectOption>
           {EVENT_TYPES.map((t) => (
-            <SelectOption key={t} value={t}>{t}</SelectOption>
+            <SelectOption key={t} value={t}>
+              {t}
+            </SelectOption>
           ))}
         </Select>
       </div>
 
-      <div
+      <section
         className="grid gap-3"
         style={{ gridTemplateColumns: "repeat(3, minmax(100px, 1fr))" }}
         aria-label="Change events summary"
@@ -97,7 +103,7 @@ export default function ChangeEventsPage() {
           value={String(items.filter((e: ChangeEvent) => e.event_type === "incident").length)}
           tone={items.some((e: ChangeEvent) => e.event_type === "incident") ? "bad" : "good"}
         />
-      </div>
+      </section>
 
       {items.length === 0 ? (
         <EmptyState
@@ -122,9 +128,7 @@ export default function ChangeEventsPage() {
                 <tr key={ev.change_event_id} className="modern-table-row">
                   <td className="py-2 pr-4">
                     <div className="font-semibold text-[var(--text-strong)]">{ev.title}</div>
-                    {ev.description && (
-                      <div className="text-xs text-[var(--muted)]">{ev.description}</div>
-                    )}
+                    {ev.description && <div className="text-xs text-[var(--muted)]">{ev.description}</div>}
                   </td>
                   <td className="py-2 pr-4">
                     <Badge tone={eventTypeTone(ev.event_type)}>{ev.event_type}</Badge>

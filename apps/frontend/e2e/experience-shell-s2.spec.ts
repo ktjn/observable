@@ -57,7 +57,13 @@ async function mockS2Api(page: Page) {
     return route.fulfill({
       json: {
         buckets: [
-          { start_ms: now - 30 * 60_000, end_ms: now - 20 * 60_000, p50_ms: 45, p95_ms: 180, request_rate: 12.5 },
+          {
+            start_ms: now - 30 * 60_000,
+            end_ms: now - 20 * 60_000,
+            p50_ms: 45,
+            p95_ms: 180,
+            request_rate: 12.5,
+          },
           { start_ms: now - 20 * 60_000, end_ms: now - 10 * 60_000, p50_ms: 0, p95_ms: 0, request_rate: 0 },
           { start_ms: now - 10 * 60_000, end_ms: now, p50_ms: 52, p95_ms: 210, request_rate: 14.2 },
         ],
@@ -138,9 +144,7 @@ async function mockS2Api(page: Page) {
                         rule_revision: 2,
                       },
                     ],
-                    interruptions: [
-                      { started_at: from, ended_at: to, worst_state: "unavailable" },
-                    ],
+                    interruptions: [{ started_at: from, ended_at: to, worst_state: "unavailable" }],
                   },
                 }
               : {}),
@@ -179,7 +183,12 @@ async function mockS2Api(page: Page) {
             service: checkoutService,
             live: true,
             state: "degraded",
-            freshness: { status: "current", last_evidence_at: "2026-11-14T06:59:45Z", age_seconds: 15, bound_seconds: 300 },
+            freshness: {
+              status: "current",
+              last_evidence_at: "2026-11-14T06:59:45Z",
+              age_seconds: 15,
+              bound_seconds: 300,
+            },
             issues: { status: "current", open: 2 },
             fit_for_decision: true,
             unfit_reasons: [],
@@ -188,7 +197,12 @@ async function mockS2Api(page: Page) {
             service: billingService,
             live: true,
             state: "normal",
-            freshness: { status: "current", last_evidence_at: "2026-11-14T06:59:45Z", age_seconds: 15, bound_seconds: 300 },
+            freshness: {
+              status: "current",
+              last_evidence_at: "2026-11-14T06:59:45Z",
+              age_seconds: 15,
+              bound_seconds: 300,
+            },
             issues: { status: "current", open: 0 },
             fit_for_decision: true,
             unfit_reasons: [],
@@ -201,7 +215,9 @@ async function mockS2Api(page: Page) {
 }
 
 test.describe("Phase 3 S2: Service reporting & scoped summary", () => {
-  test("OBS-13-01: accountable services and critical issues remain visible despite personal filters", async ({ page }) => {
+  test("OBS-13-01: accountable services and critical issues remain visible despite personal filters", async ({
+    page,
+  }) => {
     await mockS2Api(page);
     await page.goto("/");
 
@@ -227,7 +243,9 @@ test.describe("Phase 3 S2: Service reporting & scoped summary", () => {
     await expect(page.getByTestId("overview-accountable-critical-issues")).toContainText("2 open issues");
   });
 
-  test("OBS-13-02: monthly service review reproduces past period and service histogram discloses period and partial coverage", async ({ page }) => {
+  test("OBS-13-02: monthly service review reproduces past period and service histogram discloses period and partial coverage", async ({
+    page,
+  }) => {
     await mockS2Api(page);
     await page.goto("/catalog?view=review");
 

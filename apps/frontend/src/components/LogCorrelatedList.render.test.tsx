@@ -100,9 +100,7 @@ test("shows empty message when no correlated logs found", async () => {
   mockLogs({ search: Promise.resolve({ logs: [], total: 0, facets: {} }) });
 
   render(<LogCorrelatedList traceId="trace-abc" />, { wrapper });
-  await waitFor(() =>
-    expect(screen.getByText(/No correlated logs found/)).toBeInTheDocument()
-  );
+  await waitFor(() => expect(screen.getByText(/No correlated logs found/)).toBeInTheDocument());
 });
 
 test("shows all logs when no span selected", async () => {
@@ -111,9 +109,7 @@ test("shows all logs when no span selected", async () => {
   });
 
   render(<LogCorrelatedList traceId="trace-abc" />, { wrapper });
-  await waitFor(() =>
-    expect(screen.getByText("trace level message")).toBeInTheDocument()
-  );
+  await waitFor(() => expect(screen.getByText("trace level message")).toBeInTheDocument());
   expect(screen.getByText("span level message")).toBeInTheDocument();
 });
 
@@ -123,9 +119,7 @@ test("filters to span and trace-level logs when spanId is provided", async () =>
   });
 
   render(<LogCorrelatedList traceId="trace-abc" spanId="span-111" />, { wrapper });
-  await waitFor(() =>
-    expect(screen.getByText("span level message")).toBeInTheDocument()
-  );
+  await waitFor(() => expect(screen.getByText("span level message")).toBeInTheDocument());
   expect(screen.getByText("trace level message")).toBeInTheDocument();
 });
 
@@ -138,7 +132,7 @@ test("clicking a log row opens the context view with Surrounding Logs heading", 
   render(<LogCorrelatedList traceId="trace-abc" />, { wrapper });
   await waitFor(() => screen.getByText("trace level message"));
 
-  const row = screen.getByText("trace level message").closest('[role="listitem"]')!;
+  const row = screen.getByText("trace level message").closest('[role="button"]')!;
   fireEvent.click(row);
   expect(screen.getByText(/Surrounding Logs/)).toBeInTheDocument();
 });
@@ -150,7 +144,7 @@ test("span-linked log renders trace link with span aria-label", async () => {
 
   render(<LogCorrelatedList traceId="trace-abc" />, { wrapper });
   await waitFor(() =>
-    expect(screen.getByRole("link", { name: `View span ${spanLog.span_id}` })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: `View span ${spanLog.span_id}` })).toBeInTheDocument(),
   );
   const link = screen.getByRole("link", { name: `View span ${spanLog.span_id}` });
   expect(link).toHaveAttribute("href", "/traces/trace-abc");
@@ -163,6 +157,6 @@ test("trace-level log renders trace link with trace aria-label", async () => {
 
   render(<LogCorrelatedList traceId="trace-abc" />, { wrapper });
   await waitFor(() =>
-    expect(screen.getByRole("link", { name: `View trace ${traceLog.trace_id}` })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: `View trace ${traceLog.trace_id}` })).toBeInTheDocument(),
   );
 });

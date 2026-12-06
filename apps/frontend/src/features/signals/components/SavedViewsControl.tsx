@@ -2,11 +2,7 @@ import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../../components/ui/button";
 import { CopyableText } from "../../../components/ui/copy-button";
-import type {
-  AnyViewConfig,
-  SavedView,
-  SignalKind,
-} from "../../../api/savedViews";
+import type { AnyViewConfig, SavedView, SignalKind } from "../../../api/savedViews";
 import { useRuntime } from "../../../hooks/useRuntime";
 
 export interface SavedViewsControlProps<T extends AnyViewConfig = AnyViewConfig> {
@@ -78,7 +74,12 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
 
   const addGrantMutation = useMutation({
     mutationFn: () =>
-      runtime.savedViews.addGrant(tenantId, managingViewId as string, newGrantUserId.trim(), newGrantRelation),
+      runtime.savedViews.addGrant(
+        tenantId,
+        managingViewId as string,
+        newGrantUserId.trim(),
+        newGrantRelation,
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["saved-view-grants", tenantId, managingViewId] });
       setNewGrantUserId("");
@@ -86,7 +87,8 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
   });
 
   const revokeGrantMutation = useMutation({
-    mutationFn: (userId: string) => runtime.savedViews.revokeGrant(tenantId, managingViewId as string, userId),
+    mutationFn: (userId: string) =>
+      runtime.savedViews.revokeGrant(tenantId, managingViewId as string, userId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["saved-view-grants", tenantId, managingViewId] });
     },
@@ -99,7 +101,10 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
         aria-expanded={isOpen}
         aria-haspopup="true"
         aria-controls={listId}
-        onClick={() => { if (isOpen) setManagingViewId(null); setIsOpen((v) => !v); }}
+        onClick={() => {
+          if (isOpen) setManagingViewId(null);
+          setIsOpen((v) => !v);
+        }}
       >
         Saved Views
       </Button>
@@ -110,7 +115,10 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
         >
           <ul className="max-h-72 overflow-y-auto">
             {views.map((view) => (
-              <li key={view.saved_view_id} className="flex flex-col gap-1 border-b border-[var(--border)] py-1 last:border-0">
+              <li
+                key={view.saved_view_id}
+                className="flex flex-col gap-1 border-b border-[var(--border)] py-1 last:border-0"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
@@ -156,7 +164,8 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
                       {grants.map((grant) => (
                         <li key={grant.user_id} className="flex items-center justify-between gap-2 text-xs">
                           <span>
-                            <CopyableText value={grant.user_id} label="Copy user id" mono /> ({grant.relation})
+                            <CopyableText value={grant.user_id} label="Copy user id" mono /> ({grant.relation}
+                            )
                           </span>
                           <button
                             type="button"
@@ -181,9 +190,7 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
                       <select
                         aria-label="Relation"
                         value={newGrantRelation}
-                        onChange={(e) =>
-                          setNewGrantRelation(e.target.value as "owner" | "editor" | "viewer")
-                        }
+                        onChange={(e) => setNewGrantRelation(e.target.value as "owner" | "editor" | "viewer")}
                         className="border border-[var(--border)] bg-[var(--surface)] px-1 py-1 text-xs"
                       >
                         <option value="viewer">Viewer</option>
@@ -202,9 +209,7 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
                 )}
               </li>
             ))}
-            {views.length === 0 && (
-              <li className="py-1 text-xs text-[var(--muted)]">No saved views yet.</li>
-            )}
+            {views.length === 0 && <li className="py-1 text-xs text-[var(--muted)]">No saved views yet.</li>}
           </ul>
           <div className="mt-2 border-t border-[var(--border)] pt-2">
             {isSaving ? (

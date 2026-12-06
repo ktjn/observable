@@ -69,9 +69,7 @@ export function NotificationChannelsList() {
   return (
     <div className="space-y-4">
       <Toolbar aria-label="Notification actions" className="justify-end">
-        <Button onClick={() => setIsCreating((v) => !v)}>
-          {isCreating ? "Cancel" : "New Channel"}
-        </Button>
+        <Button onClick={() => setIsCreating((v) => !v)}>{isCreating ? "Cancel" : "New Channel"}</Button>
       </Toolbar>
 
       {isCreating && (
@@ -79,7 +77,9 @@ export function NotificationChannelsList() {
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="chan-name">Channel name</label>
+                <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="chan-name">
+                  Channel name
+                </label>
                 <Input
                   id="chan-name"
                   placeholder="e.g. Production Webhook"
@@ -89,7 +89,9 @@ export function NotificationChannelsList() {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="chan-url">Webhook URL</label>
+                <label className="text-xs font-bold uppercase text-[var(--muted)]" htmlFor="chan-url">
+                  Webhook URL
+                </label>
                 <Input
                   id="chan-url"
                   placeholder="https://..."

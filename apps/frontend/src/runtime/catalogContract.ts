@@ -150,7 +150,14 @@ export interface ServiceReview {
   unfit_reasons?: string[];
   /** Historical transitions and interruptions when reproducing a past period (OBS-13-02). */
   history?: {
-    transitions: { at: string; from_state: string | null; to_state: string; evidence_status: string; rule_id?: string; rule_revision?: number }[];
+    transitions: {
+      at: string;
+      from_state: string | null;
+      to_state: string;
+      evidence_status: string;
+      rule_id?: string;
+      rule_revision?: number;
+    }[];
     interruptions: { started_at: string; ended_at?: string | null; worst_state: string }[];
   } | null;
   /** Single reviews carry their own confidence and period; pages carry them once. */
@@ -196,7 +203,10 @@ export interface ReviewPeriodFilter {
   accountable?: boolean;
 }
 
-export type ReviewPage = CatalogPage<ServiceReview> & { confidence?: PlatformConfidence; period?: ReviewPeriod };
+export type ReviewPage = CatalogPage<ServiceReview> & {
+  confidence?: PlatformConfidence;
+  period?: ReviewPeriod;
+};
 
 /** One business-critical service in `GET /v1/overview/services`. */
 export interface OverviewItem {
@@ -218,7 +228,12 @@ export interface ServiceOverview {
 }
 
 export interface CatalogRuntime {
-  services(tenant: string, offset: number, query: string, signal?: AbortSignal): Promise<CatalogPage<CatalogService>>;
+  services(
+    tenant: string,
+    offset: number,
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<CatalogPage<CatalogService>>;
   service(tenant: string, id: string, signal?: AbortSignal): Promise<CatalogServiceRecord | null>;
   coverage(tenant: string, signal?: AbortSignal): Promise<CatalogPage<CatalogCoverage>>;
   assessment(tenant: string, id: string, signal?: AbortSignal): Promise<CatalogAssessment | null>;
@@ -227,7 +242,12 @@ export interface CatalogRuntime {
   provider(tenant: string, id: string, signal?: AbortSignal): Promise<CatalogProviderRecord | null>;
   providerGaps(tenant: string, signal?: AbortSignal): Promise<CatalogPage<CatalogProviderGap>>;
   ownerlessAssets(tenant: string, signal?: AbortSignal): Promise<CatalogPage<CatalogAsset>>;
-  review(tenant: string, id: string, environmentClass: EnvironmentClass, signal?: AbortSignal): Promise<ServiceReview | null>;
+  review(
+    tenant: string,
+    id: string,
+    environmentClass: EnvironmentClass,
+    signal?: AbortSignal,
+  ): Promise<ServiceReview | null>;
   reviews(
     tenant: string,
     environmentClass: EnvironmentClass,
@@ -236,5 +256,10 @@ export interface CatalogRuntime {
     signal?: AbortSignal,
     options?: ReviewPeriodFilter,
   ): Promise<ReviewPage>;
-  overview(tenant: string, environmentClass: EnvironmentClass, offset: number, signal?: AbortSignal): Promise<ServiceOverview>;
+  overview(
+    tenant: string,
+    environmentClass: EnvironmentClass,
+    offset: number,
+    signal?: AbortSignal,
+  ): Promise<ServiceOverview>;
 }

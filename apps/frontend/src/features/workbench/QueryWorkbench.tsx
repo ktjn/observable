@@ -8,7 +8,13 @@ import {
   createIdleWorkbenchQueryStateMap,
   type WorkbenchQueryState as WorkbenchQueryStateRuntime,
 } from "./workbenchRuntime";
-import { createStarterWorkbenchState, decodeWorkbenchState, encodeWorkbenchState, type NotebookStateV1, type WorkbenchSignal } from "./workbenchState";
+import {
+  createStarterWorkbenchState,
+  decodeWorkbenchState,
+  encodeWorkbenchState,
+  type NotebookStateV1,
+  type WorkbenchSignal,
+} from "./workbenchState";
 import { NotebookBlock } from "./NotebookBlock";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { useTenantContext } from "../../hooks/useTenantContext";
@@ -49,9 +55,7 @@ export default function QueryWorkbench() {
   });
   const provider = config?.llm_provider ?? "remote";
 
-  const [notebook, setNotebook] = useState<NotebookStateV1>(() =>
-    decodeWorkbenchState(search.state),
-  );
+  const [notebook, setNotebook] = useState<NotebookStateV1>(() => decodeWorkbenchState(search.state));
   const [runStateById, setRunStateById] = useState<Record<string, WorkbenchQueryState>>(() =>
     createIdleWorkbenchQueryStateMap(notebook.blocks.map((block) => block.id)),
   );
@@ -75,7 +79,10 @@ export default function QueryWorkbench() {
     setNotebook((current) => updater(current));
   }
 
-  function updateBlock(id: string, updater: (draft: NotebookStateV1["blocks"][number]) => NotebookStateV1["blocks"][number]) {
+  function updateBlock(
+    id: string,
+    updater: (draft: NotebookStateV1["blocks"][number]) => NotebookStateV1["blocks"][number],
+  ) {
     updateNotebook((current) => ({
       ...current,
       activeBlockId: id,

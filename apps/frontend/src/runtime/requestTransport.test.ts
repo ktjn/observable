@@ -10,7 +10,9 @@ const executeLogHistogramMock = vi.fn(async () => ({ buckets: [] }));
 const executeLogsSearchMock = vi.fn(async () => ({ logs: [], total: 0, facets: {} }));
 const executeLogsContextMock = vi.fn(async () => ({ logs: [] }));
 const executeLogsTailMock = vi.fn(async () => ({ logs: [] }));
-const executeTraceTableMock = vi.fn(async (): Promise<{ rows: unknown[]; sql: string }> => ({ rows: [], sql: "" }));
+const executeTraceTableMock = vi.fn(
+  async (): Promise<{ rows: unknown[]; sql: string }> => ({ rows: [], sql: "" }),
+);
 const executeTraceDetailMock = vi.fn(async (): Promise<{ spans: unknown[] }> => ({ spans: [] }));
 const executeTraceHistogramMock = vi.fn(async () => ({ buckets: [] }));
 const executeServiceSummariesMock = vi.fn(async (): Promise<{ items: unknown[] }> => ({ items: [] }));
@@ -278,9 +280,9 @@ describe("wasmTransport", () => {
   });
 
   it("rejects an unregistered route rather than silently returning nothing", async () => {
-    await expect(
-      wasmTransport.dispatch({ method: "GET", path: "/v1/not-a-real-route" }),
-    ).rejects.toThrow("no wasm handler registered for GET /v1/not-a-real-route");
+    await expect(wasmTransport.dispatch({ method: "GET", path: "/v1/not-a-real-route" })).rejects.toThrow(
+      "no wasm handler registered for GET /v1/not-a-real-route",
+    );
   });
 
   it("resolves /v1/topology, converting ISO query params back to nanoseconds", async () => {
@@ -288,7 +290,12 @@ describe("wasmTransport", () => {
     await wasmTransport.dispatch({
       method: "GET",
       path: "/v1/topology",
-      query: { from: "2026-01-01T00:00:00.000Z", to: "2026-01-01T01:00:00.000Z", environment: "prod", service: "checkout" },
+      query: {
+        from: "2026-01-01T00:00:00.000Z",
+        to: "2026-01-01T01:00:00.000Z",
+        environment: "prod",
+        service: "checkout",
+      },
     });
     expect(executeTopologyMock).toHaveBeenCalledWith({
       fromNs: String(BigInt(Date.parse("2026-01-01T00:00:00.000Z")) * 1_000_000n),
@@ -486,7 +493,10 @@ describe("wasmTransport", () => {
       ],
       sql: "",
     });
-    const result = await wasmTransport.dispatch<{ traces: { trace_id: string; spans: unknown[] }[]; total: number }>({
+    const result = await wasmTransport.dispatch<{
+      traces: { trace_id: string; spans: unknown[] }[];
+      total: number;
+    }>({
       method: "GET",
       path: "/v1/traces",
       query: { service: "checkout", limit: 10 },
@@ -516,9 +526,9 @@ describe("wasmTransport", () => {
   it("rejects /v1/traces/:traceId when the engine finds no spans", async () => {
     executeTraceDetailMock.mockClear();
     executeTraceDetailMock.mockResolvedValueOnce({ spans: [] });
-    await expect(
-      wasmTransport.dispatch({ method: "GET", path: "/v1/traces/missing" }),
-    ).rejects.toThrow("Not found: missing");
+    await expect(wasmTransport.dispatch({ method: "GET", path: "/v1/traces/missing" })).rejects.toThrow(
+      "Not found: missing",
+    );
   });
 
   it("does not let /v1/traces/:traceId swallow the literal /v1/traces/histogram route", async () => {
@@ -631,10 +641,12 @@ describe("wasmTransport", () => {
       body: { name: "x", metric_name: "m", operator: "gt", threshold: 1 },
     });
     expect(result.rule_id).toBe("new-rule-id");
-    expect(mockAlertRepo.create).toHaveBeenCalledWith(
-      expect.any(String),
-      { name: "x", metric_name: "m", operator: "gt", threshold: 1 },
-    );
+    expect(mockAlertRepo.create).toHaveBeenCalledWith(expect.any(String), {
+      name: "x",
+      metric_name: "m",
+      operator: "gt",
+      threshold: 1,
+    });
   });
 
   it("resolves PATCH /v1/admin/alerts/rules/:ruleId/silence", async () => {
@@ -680,9 +692,9 @@ describe("wasmTransport", () => {
 
   it("rejects GET /v1/incidents/:incidentId when the incident doesn't exist", async () => {
     mockIncidentRepo.get.mockReset().mockReturnValue(null);
-    await expect(
-      wasmTransport.dispatch({ method: "GET", path: "/v1/incidents/missing" }),
-    ).rejects.toThrow("Failed to get incident: 404");
+    await expect(wasmTransport.dispatch({ method: "GET", path: "/v1/incidents/missing" })).rejects.toThrow(
+      "Failed to get incident: 404",
+    );
   });
 
   it("resolves POST /v1/incidents/:incidentId/acknowledge", async () => {
@@ -703,7 +715,9 @@ describe("wasmTransport", () => {
       path: "/v1/incidents/i1/status",
       body: { status: "resolved", actor: "me" },
     });
-    expect(mockIncidentRepo.updateStatus).toHaveBeenCalledWith(expect.any(String), "i1", "resolved", { actor: "me" });
+    expect(mockIncidentRepo.updateStatus).toHaveBeenCalledWith(expect.any(String), "i1", "resolved", {
+      actor: "me",
+    });
   });
 
   it("resolves POST /v1/incidents/:incidentId/resolve", async () => {
@@ -733,7 +747,9 @@ describe("wasmTransport", () => {
       path: "/v1/incidents/i1/link-deployment",
       body: { deployment_id: "d1", actor: "me" },
     });
-    expect(mockIncidentRepo.linkDeployment).toHaveBeenCalledWith(expect.any(String), "i1", "d1", { actor: "me" });
+    expect(mockIncidentRepo.linkDeployment).toHaveBeenCalledWith(expect.any(String), "i1", "d1", {
+      actor: "me",
+    });
   });
 
   it("resolves GET /v1/slos", async () => {
@@ -864,7 +880,10 @@ describe("wasmTransport", () => {
       entity_id: "p1",
       related_services: ["checkout"],
     });
-    const result = await wasmTransport.dispatch<{ entity: { entity_id: string }; links: Record<string, string> }>({
+    const result = await wasmTransport.dispatch<{
+      entity: { entity_id: string };
+      links: Record<string, string>;
+    }>({
       method: "GET",
       path: "/v1/infrastructure/pod/p1",
     });
@@ -1085,7 +1104,10 @@ describe("wasmTransport", () => {
 
   it("resolves GET /v1/dashboards", async () => {
     mockDashboardRepo.list.mockReset().mockReturnValue({ items: [{ dashboard_id: "d1" }] });
-    const result = await wasmTransport.dispatch<{ items: unknown[] }>({ method: "GET", path: "/v1/dashboards" });
+    const result = await wasmTransport.dispatch<{ items: unknown[] }>({
+      method: "GET",
+      path: "/v1/dashboards",
+    });
     expect(result.items).toHaveLength(1);
   });
 

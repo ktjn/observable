@@ -105,9 +105,7 @@ test.describe("Phase 3 S5: Access-aware UI, existence hiding & elevated access",
         },
       }),
     );
-    await page.route("**/v1/topology/map**", (route) =>
-      route.fulfill({ json: { nodes: [], edges: [] } }),
-    );
+    await page.route("**/v1/topology/map**", (route) => route.fulfill({ json: { nodes: [], edges: [] } }));
 
     // Restricted shared link reveals neither existence nor restricted details/actions.
     await page.goto("/incidents/inc-secret");
@@ -157,9 +155,7 @@ test.describe("Phase 3 S5: Access-aware UI, existence hiding & elevated access",
     await page.route("**/v1/incidents/inc-1/resolve", (route) =>
       route.fulfill({ json: { status: "resolved" } }),
     );
-    await page.route("**/v1/topology/map**", (route) =>
-      route.fulfill({ json: { nodes: [], edges: [] } }),
-    );
+    await page.route("**/v1/topology/map**", (route) => route.fulfill({ json: { nodes: [], edges: [] } }));
 
     await page.goto("/incidents/inc-1");
     await expect(page.getByTestId("active-org-context")).toContainText("observable · admin");
@@ -169,12 +165,8 @@ test.describe("Phase 3 S5: Access-aware UI, existence hiding & elevated access",
 
     // Confirmation dialog visibly marks elevated access before acting.
     await page.getByRole("button", { name: "Resolve" }).click();
-    await expect(page.getByTestId("elevated-action-disclosure")).toContainText(
-      "Elevated access active",
-    );
-    await expect(page.getByTestId("elevated-action-disclosure")).toContainText(
-      "SEV-1 mitigation",
-    );
+    await expect(page.getByTestId("elevated-action-disclosure")).toContainText("Elevated access active");
+    await expect(page.getByTestId("elevated-action-disclosure")).toContainText("SEV-1 mitigation");
 
     await page.getByRole("button", { name: "Confirm resolve" }).click();
     await expect(page.getByTestId("action-feedback")).toContainText(

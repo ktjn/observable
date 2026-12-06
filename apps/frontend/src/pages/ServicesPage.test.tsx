@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
-import * as servicesApi from "../api/services";
+import type * as servicesApi from "../api/services";
 import ServicesPage from "./ServicesPage";
 
 const listMock = vi.fn();

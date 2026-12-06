@@ -29,7 +29,7 @@ async function runSpike(seed: number): Promise<SpikeResult> {
   const duckdb = await import("@duckdb/duckdb-wasm");
   const bundle = await duckdb.selectBundle(duckdb.getJsDelivrBundles());
   const dbWorkerUrl = URL.createObjectURL(
-    new Blob([`importScripts("${bundle.mainWorker}");`], { type: "text/javascript" })
+    new Blob([`importScripts("${bundle.mainWorker}");`], { type: "text/javascript" }),
   );
   const dbWorker = new Worker(dbWorkerUrl);
   const logger = new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING);
@@ -55,6 +55,9 @@ workerSelf.onmessage = async (event) => {
     const result = await runSpike(event.data.seed);
     workerSelf.postMessage({ type: "spike-result", result });
   } catch (err) {
-    workerSelf.postMessage({ type: "spike-error", message: err instanceof Error ? err.message : String(err) });
+    workerSelf.postMessage({
+      type: "spike-error",
+      message: err instanceof Error ? err.message : String(err),
+    });
   }
 };

@@ -16,7 +16,7 @@ export const TabsList = forwardRef<
       ref={ref}
       className={cn(
         "relative inline-flex min-h-8 items-end gap-0 border-b border-[var(--border-strong)] bg-transparent",
-        className
+        className,
       )}
       {...props}
     />
@@ -36,7 +36,7 @@ export const TabsTab = forwardRef<
         "data-[selected]:border-[var(--brand)] data-[selected]:text-[var(--text)] data-[selected]:font-semibold",
         "hover:text-[var(--text)]",
         "focus-visible:ring-1 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg)]",
-        className
+        className,
       )}
       {...props}
     />
@@ -47,13 +47,7 @@ export const TabsPanel = forwardRef<
   ElementRef<typeof DesignedTabs.Panel>,
   ComponentPropsWithoutRef<typeof DesignedTabs.Panel>
 >(function TabsPanel({ className, ...props }, ref) {
-  return (
-    <DesignedTabs.Panel
-      ref={ref}
-      className={cn("outline-none", className)}
-      {...props}
-    />
-  );
+  return <DesignedTabs.Panel ref={ref} className={cn("outline-none", className)} {...props} />;
 });
 
 export const Tabs = {

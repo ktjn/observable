@@ -12,7 +12,9 @@ test("catalog navigation shows coverage, gaps, providers and ownerless assets", 
   await expect(page.getByRole("row", { name: /Objective.*Open/ })).toBeVisible();
   await page.getByRole("link", { name: "Providers", exact: true }).click();
   await expect(page.getByRole("row", { name: /Payment Gateway.*Material/ })).toBeVisible();
-  await expect(page.getByRole("row", { name: /Card Tokenizer.*Unregistered provider.*Tokenize cards/ })).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Card Tokenizer.*Unregistered provider.*Tokenize cards/ }),
+  ).toBeVisible();
   await page.getByRole("link", { name: "Payment Gateway", exact: true }).click();
   await expect(page.getByText("Processing agreement")).toBeVisible();
   await expect(page.getByRole("row", { name: /Authorize payments.*Checkout/ })).toBeVisible();
@@ -39,10 +41,12 @@ const MOCK_USER = {
 async function mockAuth(page: import("@playwright/test").Page) {
   await page.route("**/v1/auth/me", (route) => route.fulfill({ json: MOCK_USER }));
   await page.route("**/v1/tenants", (route) =>
-    route.fulfill({ json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] } })
+    route.fulfill({
+      json: { tenants: [{ id: "00000000-0000-0000-0000-000000000001", name: "observable" }] },
+    }),
   );
   await page.route("**/v1/tenants/**/environments", (route) =>
-    route.fulfill({ json: { environments: [{ environment: "prod" }] } })
+    route.fulfill({ json: { environments: [{ environment: "prod" }] } }),
   );
 }
 
@@ -119,11 +123,19 @@ test.describe("trace drilldown", () => {
           type: "frame",
           frame: {
             data: [
-              { trace_id: TRACE_ID, root_service: "checkout", root_operation: "GET /order", duration_ms: 150, status_code: "ERROR", environment: "prod", start_time_unix_nano: T_NS },
+              {
+                trace_id: TRACE_ID,
+                root_service: "checkout",
+                root_operation: "GET /order",
+                duration_ms: 150,
+                status_code: "ERROR",
+                environment: "prod",
+                start_time_unix_nano: T_NS,
+              },
             ],
           },
         },
-      })
+      }),
     );
     await page.route("**/v1/traces/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
     await page.route(`**/v1/traces/${TRACE_ID}`, (route) =>
@@ -131,11 +143,31 @@ test.describe("trace drilldown", () => {
         json: {
           trace_id: TRACE_ID,
           spans: [
-            { tenant_id: "00000000-0000-0000-0000-000000000001", trace_id: TRACE_ID, span_id: "span001", service_name: "checkout", operation_name: "GET /order", start_time_unix_nano: 1_000_000_000, end_time_unix_nano: 6_000_000_000, duration_ns: 5_000_000_000, status_code: "ERROR" },
-            { tenant_id: "00000000-0000-0000-0000-000000000001", trace_id: TRACE_ID, span_id: "span002", service_name: "payments", operation_name: "POST /charge", start_time_unix_nano: 2_000_000_000, end_time_unix_nano: 5_000_000_000, duration_ns: 3_000_000_000, status_code: "OK" },
+            {
+              tenant_id: "00000000-0000-0000-0000-000000000001",
+              trace_id: TRACE_ID,
+              span_id: "span001",
+              service_name: "checkout",
+              operation_name: "GET /order",
+              start_time_unix_nano: 1_000_000_000,
+              end_time_unix_nano: 6_000_000_000,
+              duration_ns: 5_000_000_000,
+              status_code: "ERROR",
+            },
+            {
+              tenant_id: "00000000-0000-0000-0000-000000000001",
+              trace_id: TRACE_ID,
+              span_id: "span002",
+              service_name: "payments",
+              operation_name: "POST /charge",
+              start_time_unix_nano: 2_000_000_000,
+              end_time_unix_nano: 5_000_000_000,
+              duration_ns: 3_000_000_000,
+              status_code: "OK",
+            },
           ],
         },
-      })
+      }),
     );
     await page.route("**/v1/logs**", (route) => route.fulfill({ json: { logs: [], total: 0, facets: {} } }));
 
@@ -157,19 +189,35 @@ test.describe("service drilldown", () => {
       route.fulfill({
         json: {
           items: [
-            { service_name: "checkout", request_rate: 42.5, error_rate: 0.001, p95_latency_ms: 85, slo_breaching: false, active_alert_count: 0, latest_deployment: "v1.4.2" },
+            {
+              service_name: "checkout",
+              request_rate: 42.5,
+              error_rate: 0.001,
+              p95_latency_ms: 85,
+              slo_breaching: false,
+              active_alert_count: 0,
+              latest_deployment: "v1.4.2",
+            },
           ],
         },
-      })
+      }),
     );
     await page.route("**/v1/services", (route) => route.fulfill({ json: { items: ["checkout"] } }));
     await page.route("**/v1/topology**", (route) => route.fulfill({ json: { edges: [] } }));
     await page.route("**/v1/services/checkout/summary**", (route) =>
       route.fulfill({
         json: {
-          service: { service_name: "checkout", request_rate: 42.5, error_rate: 0.001, p95_latency_ms: 85, slo_breaching: false, active_alert_count: 0, latest_deployment: "v1.4.2" },
+          service: {
+            service_name: "checkout",
+            request_rate: 42.5,
+            error_rate: 0.001,
+            p95_latency_ms: 85,
+            slo_breaching: false,
+            active_alert_count: 0,
+            latest_deployment: "v1.4.2",
+          },
         },
-      })
+      }),
     );
     await page.route("**/v1/deployments**", (route) => route.fulfill({ json: { items: [] } }));
     await page.route("**/v1/infrastructure**", (route) => route.fulfill({ json: { items: [] } }));
@@ -193,14 +241,36 @@ test.describe("services view toggle", () => {
       route.fulfill({
         json: {
           items: [
-            { service_name: "checkout", request_rate: 42.5, error_rate: 0.001, p95_latency_ms: 85, slo_breaching: false, active_alert_count: 0, latest_deployment: "v1.4.2" },
+            {
+              service_name: "checkout",
+              request_rate: 42.5,
+              error_rate: 0.001,
+              p95_latency_ms: 85,
+              slo_breaching: false,
+              active_alert_count: 0,
+              latest_deployment: "v1.4.2",
+            },
           ],
         },
-      })
+      }),
     );
-    await page.route("**/v1/services", (route) => route.fulfill({ json: { items: ["checkout", "payments"] } }));
+    await page.route("**/v1/services", (route) =>
+      route.fulfill({ json: { items: ["checkout", "payments"] } }),
+    );
     await page.route("**/v1/topology**", (route) =>
-      route.fulfill({ json: { edges: [{ caller: "checkout", callee: "payments", request_count: 1000, error_rate: 0.02, p95_latency_ms: 45 }] } })
+      route.fulfill({
+        json: {
+          edges: [
+            {
+              caller: "checkout",
+              callee: "payments",
+              request_count: 1000,
+              error_rate: 0.02,
+              p95_latency_ms: 45,
+            },
+          ],
+        },
+      }),
     );
   });
 
@@ -232,19 +302,46 @@ test.describe("alerts tab navigation", () => {
       route.fulfill({
         json: {
           items: [
-            { rule_id: "r1", name: "High Error Rate", metric_name: "error_rate", operator: "gt", threshold: 0.05, severity: "critical", silenced: false, state: "active", firing: true, last_fired_at: "2026-05-15T10:00:00Z", notification_channels: [], auto_trigger_incident: true },
+            {
+              rule_id: "r1",
+              name: "High Error Rate",
+              metric_name: "error_rate",
+              operator: "gt",
+              threshold: 0.05,
+              severity: "critical",
+              silenced: false,
+              state: "active",
+              firing: true,
+              last_fired_at: "2026-05-15T10:00:00Z",
+              notification_channels: [],
+              auto_trigger_incident: true,
+            },
           ],
         },
-      })
+      }),
     );
     await page.route("**/v1/slos**", (route) =>
       route.fulfill({
         json: {
           items: [
-            { slo_id: "slo-1", service_name: "checkout", environment: "prod", sli_type: "availability", target: 0.999, window_days: 30, burn_rate_fast_threshold: 14.4, burn_rate_slow_threshold: 1.0, description: "Checkout availability SLO", firing: false, last_fired_at: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+            {
+              slo_id: "slo-1",
+              service_name: "checkout",
+              environment: "prod",
+              sli_type: "availability",
+              target: 0.999,
+              window_days: 30,
+              burn_rate_fast_threshold: 14.4,
+              burn_rate_slow_threshold: 1.0,
+              description: "Checkout availability SLO",
+              firing: false,
+              last_fired_at: null,
+              created_at: "2026-01-01T00:00:00Z",
+              updated_at: "2026-01-01T00:00:00Z",
+            },
           ],
         },
-      })
+      }),
     );
     await page.route("**/v1/notifications/channels**", (route) => route.fulfill({ json: [] }));
   });
@@ -265,9 +362,11 @@ test.describe("alerts tab navigation", () => {
     await page.screenshot({ path: "e2e/screenshots/nav-alerts-channels-tab.png", fullPage: true });
   });
 
-  test("Notification Channels tab shows ErrorState with retry when the channels request fails", async ({ page }) => {
+  test("Notification Channels tab shows ErrorState with retry when the channels request fails", async ({
+    page,
+  }) => {
     await page.route("**/v1/notifications/channels**", (route) =>
-      route.fulfill({ status: 500, json: { error: "internal error" } })
+      route.fulfill({ status: 500, json: { error: "internal error" } }),
     );
     await page.goto("/alerts");
     await page.waitForSelector("table[aria-label='Alert rules']");
@@ -297,15 +396,25 @@ test.describe("dashboard navigation", () => {
       route.fulfill({
         json: {
           items: [
-            { dashboard_id: "dash-1", name: "Checkout Overview", panels: [], created_at: "2026-05-05T00:00:00Z" },
+            {
+              dashboard_id: "dash-1",
+              name: "Checkout Overview",
+              panels: [],
+              created_at: "2026-05-05T00:00:00Z",
+            },
           ],
         },
-      })
+      }),
     );
     await page.route("**/v1/dashboards/dash-1", (route) =>
       route.fulfill({
-        json: { dashboard_id: "dash-1", name: "Checkout Overview", panels: [], created_at: "2026-05-05T00:00:00Z" },
-      })
+        json: {
+          dashboard_id: "dash-1",
+          name: "Checkout Overview",
+          panels: [],
+          created_at: "2026-05-05T00:00:00Z",
+        },
+      }),
     );
     await page.route("**/v1/nlq", (route) => route.fulfill({ json: { type: "frame", frame: { data: [] } } }));
 
@@ -322,13 +431,18 @@ test.describe("dashboard navigation", () => {
       route.fulfill({
         json: {
           items: [
-            { dashboard_id: "dash-1", name: "Checkout Overview", panels: [], created_at: "2026-05-05T00:00:00Z" },
+            {
+              dashboard_id: "dash-1",
+              name: "Checkout Overview",
+              panels: [],
+              created_at: "2026-05-05T00:00:00Z",
+            },
           ],
         },
-      })
+      }),
     );
     await page.route("**/v1/dashboards/dash-1", (route) =>
-      route.fulfill({ status: 500, json: { error: "internal error" } })
+      route.fulfill({ status: 500, json: { error: "internal error" } }),
     );
 
     await page.goto("/dashboards");
@@ -345,12 +459,32 @@ test.describe("dashboard navigation", () => {
 test.describe("field column toggles", () => {
   test("log field action toggles a synchronized table column", async ({ page }) => {
     await mockAuth(page);
-    await page.route("**/v1/nlq", (route) => route.fulfill({ json: { type: "frame", frame: { data: [{
-      log_id: "log-field-column", timestamp_unix_nano: T_NS, observed_timestamp_unix_nano: T_NS,
-      severity_number: 9, body: "unique log column row", service_name: "log-column-service-536",
-      environment: "prod", host_id: "host-field-column", trace_id: null, span_id: null,
-      fingerprint: null, attributes: {}, resource_attributes: {},
-    }] } } }));
+    await page.route("**/v1/nlq", (route) =>
+      route.fulfill({
+        json: {
+          type: "frame",
+          frame: {
+            data: [
+              {
+                log_id: "log-field-column",
+                timestamp_unix_nano: T_NS,
+                observed_timestamp_unix_nano: T_NS,
+                severity_number: 9,
+                body: "unique log column row",
+                service_name: "log-column-service-536",
+                environment: "prod",
+                host_id: "host-field-column",
+                trace_id: null,
+                span_id: null,
+                fingerprint: null,
+                attributes: {},
+                resource_attributes: {},
+              },
+            ],
+          },
+        },
+      }),
+    );
     await page.route("**/v1/logs/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
 
     await page.goto("/logs");
@@ -370,11 +504,26 @@ test.describe("field column toggles", () => {
 
   test("trace field action toggles a synchronized table column", async ({ page }) => {
     await mockAuth(page);
-    await page.route("**/v1/nlq", (route) => route.fulfill({ json: { type: "frame", frame: { data: [{
-      trace_id: "trace-field-column-536", root_service: "trace-column-service-536",
-      root_operation: "GET /unique-trace-column-536", duration_ms: 25, status_code: "OK",
-      environment: "prod", start_time_unix_nano: T_NS,
-    }] } } }));
+    await page.route("**/v1/nlq", (route) =>
+      route.fulfill({
+        json: {
+          type: "frame",
+          frame: {
+            data: [
+              {
+                trace_id: "trace-field-column-536",
+                root_service: "trace-column-service-536",
+                root_operation: "GET /unique-trace-column-536",
+                duration_ms: 25,
+                status_code: "OK",
+                environment: "prod",
+                start_time_unix_nano: T_NS,
+              },
+            ],
+          },
+        },
+      }),
+    );
     await page.route("**/v1/traces/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
 
     await page.goto("/traces");
@@ -396,9 +545,7 @@ test.describe("field column toggles", () => {
 // ── Panel overflow regression ────────────────────────────────────────────────
 
 test.describe("panel overflow (regression)", () => {
-  test("long unbroken log message wraps instead of overflowing the page horizontally", async ({
-    page,
-  }) => {
+  test("long unbroken log message wraps instead of overflowing the page horizontally", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await mockAuth(page);
     const longMessage = "verylongunbrokentokenwithnospacesatallthatcouldcauseoverflow".repeat(5);
@@ -426,11 +573,9 @@ test.describe("panel overflow (regression)", () => {
             ],
           },
         },
-      })
+      }),
     );
-    await page.route("**/v1/logs/histogram**", (route) =>
-      route.fulfill({ json: { buckets: [] } })
-    );
+    await page.route("**/v1/logs/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
     await page.goto("/logs");
     await page.waitForSelector('[aria-label="Log results"]');
     await page.locator('[aria-label="Log results"] tbody tr').first().click();
@@ -477,11 +622,9 @@ test.describe("panel overflow (regression)", () => {
             ],
           },
         },
-      })
+      }),
     );
-    await page.route("**/v1/logs/histogram**", (route) =>
-      route.fulfill({ json: { buckets: [] } })
-    );
+    await page.route("**/v1/logs/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
     await page.goto("/logs");
     await page.waitForSelector('[aria-label="Log results"]');
     await page.locator('[aria-label="Log results"] tbody tr').first().click();
@@ -526,11 +669,9 @@ test.describe("panel overflow (regression)", () => {
             },
           ],
         },
-      })
+      }),
     );
-    await page.route("**/v1/logs**", (route) =>
-      route.fulfill({ json: { logs: [], total: 0, facets: {} } })
-    );
+    await page.route("**/v1/logs**", (route) => route.fulfill({ json: { logs: [], total: 0, facets: {} } }));
 
     await page.goto(`/traces/${TRACE_ID}`);
     await page.waitForSelector("text=GET /order");
@@ -578,11 +719,9 @@ test.describe("panel screenshots (post-fix baselines)", () => {
             ],
           },
         },
-      })
+      }),
     );
-    await page.route("**/v1/logs/histogram**", (route) =>
-      route.fulfill({ json: { buckets: [] } })
-    );
+    await page.route("**/v1/logs/histogram**", (route) => route.fulfill({ json: { buckets: [] } }));
     await page.goto("/logs");
     await page.waitForSelector('[aria-label="Log results"]');
     await page.locator('[aria-label="Log results"] tbody tr').first().click();
@@ -640,11 +779,9 @@ test.describe("panel screenshots (post-fix baselines)", () => {
             },
           ],
         },
-      })
+      }),
     );
-    await page.route("**/v1/logs**", (route) =>
-      route.fulfill({ json: { logs: [], total: 0, facets: {} } })
-    );
+    await page.route("**/v1/logs**", (route) => route.fulfill({ json: { logs: [], total: 0, facets: {} } }));
     await page.goto(`/traces/${TRACE_ID}`);
     await page.waitForSelector("text=GET /order");
     await page.locator('[role="button"]', { hasText: /checkout.*GET/ }).click();
