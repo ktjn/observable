@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { CommandPalette } from "./command-palette";
+import type { RuntimeApi } from "../../runtime/types";
 
 const mockNavigate = vi.fn();
 
@@ -93,4 +94,62 @@ test("clicking a trace lookup result navigates to /traces/:traceId", () => {
   fireEvent.click(traceItem);
   expect(mockNavigate).toHaveBeenCalledWith({ to: `/traces/${traceId}` });
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+test("includes admin, setup, and compare trace navigation entries", () => {
+  render(<CommandPalette open={true} onClose={vi.fn()} />);
+  const input = screen.getByRole("combobox");
+
+  fireEvent.change(input, { target: { value: "members" } });
+  expect(screen.getByText("Admin Members")).toBeInTheDocument();
+
+  fireEvent.change(input, { target: { value: "tokens" } });
+  expect(screen.getByText("API Tokens")).toBeInTheDocument();
+
+  fireEvent.change(input, { target: { value: "identity" } });
+  expect(screen.getByText("Identity Settings")).toBeInTheDocument();
+
+  fireEvent.change(input, { target: { value: "compare traces" } });
+  expect(screen.getByText("Compare Traces")).toBeInTheDocument();
+});
+
+test("searches dashboards, alert rules, and infrastructure entities via runtime", async () => {
+  const onClose = vi.fn();
+  const mockRuntime = {
+    dashboards: {
+      list: vi.fn().mockResolvedValue({
+        items: [{ dashboard_id: "dash-1", name: "Checkout Latency Dashboard" }],
+      }),
+    },
+    alerts: {
+      list: vi.fn().mockResolvedValue({
+        items: [{ rule_id: "rule-9", name: "High Error Budget Burn" }],
+      }),
+    },
+    infrastructure: {
+      list: vi.fn().mockResolvedValue({
+        items: [{ entity_type: "host", entity_id: "web-01", display_name: "web-01.prod" }],
+      }),
+    },
+  } as unknown as RuntimeApi;
+
+  render(<CommandPalette open={true} onClose={onClose} tenantId="t-1" runtime={mockRuntime} />);
+
+  const input = screen.getByRole("combobox");
+  fireEvent.change(input, { target: { value: "web-01" } });
+
+  await waitFor(() => {
+    expect(screen.getByText("Infra: web-01.prod (host)")).toBeInTheDocument();
+  });
+
+  fireEvent.click(screen.getByText("Infra: web-01.prod (host)"));
+  expect(mockNavigate).toHaveBeenCalledWith({ to: "/infrastructure/host/web-01" });
+
+  fireEvent.change(input, { target: { value: "High Error Budget" } });
+  fireEvent.click(screen.getByText("Alert: High Error Budget Burn"));
+  expect(mockNavigate).toHaveBeenCalledWith({ to: "/alerts/rule-9" });
+
+  fireEvent.change(input, { target: { value: "Checkout Latency Dashboard" } });
+  fireEvent.click(screen.getByText("Dashboard: Checkout Latency Dashboard"));
+  expect(mockNavigate).toHaveBeenCalledWith({ to: "/dashboards/dash-1" });
 });

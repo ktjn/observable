@@ -66,7 +66,18 @@ export function useTimeDisplay(): TimeDisplayContextValue {
   return value;
 }
 
+export function useOptionalTimeDisplay(): Pick<TimeDisplayContextValue, "format" | "density"> {
+  const value = useContext(TimeDisplayContext);
+  if (value) return value;
+  const storedDensity =
+    typeof window !== "undefined" && window.localStorage.getItem(DISPLAY_DENSITY_STORAGE_KEY) === "compact"
+      ? "compact"
+      : "comfortable";
+  return { format: getStoredTimeFormat(), density: storedDensity };
+}
+
 export function getStoredTimeFormat(): TimeFormat {
+  if (typeof window === "undefined") return DEFAULT_TIME_FORMAT;
   const stored = window.localStorage.getItem(TIME_FORMAT_STORAGE_KEY);
   return isTimeFormat(stored) ? stored : DEFAULT_TIME_FORMAT;
 }

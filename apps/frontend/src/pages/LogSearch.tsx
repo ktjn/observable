@@ -95,7 +95,7 @@ export function LogExplorer({
   serviceName,
 }: LogExplorerProps) {
   const { format } = useTimeDisplay();
-  const { preset, fromMs, toMs, setPreset, setCustomRange } = useGlobalDateRange();
+  const { preset, fromMs, toMs, setPreset, setCustomRange, clearCustomRange } = useGlobalDateRange();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
 
@@ -383,6 +383,8 @@ export function LogExplorer({
             categoryColors={levelBarClasses}
             format={(ms) => formatBucketLabel(ms, format)}
             onRangeSelect={setCustomRange}
+            onResetZoom={clearCustomRange}
+            selectedRange={preset === null ? { fromMs, toMs } : undefined}
             onBucketCountChange={setBucketCount}
             ariaLabel="Log volume histogram"
             title="Logs over time"

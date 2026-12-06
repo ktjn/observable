@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, test, expect } from "vitest";
 import { VisualizationPanel } from "./VisualizationPanel";
 import type { VisualizationFrame } from "../../api/nlq";
@@ -10,6 +10,10 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 
 function renderViz(frame: VisualizationFrame) {
   return render(<VisualizationPanel frame={frame} />, { wrapper: Wrapper });
+}
+
+function switchToTable() {
+  fireEvent.click(screen.getByRole("button", { name: "Table" }));
 }
 
 function baseFrame(overrides: Partial<VisualizationFrame> = {}): VisualizationFrame {
@@ -48,16 +52,24 @@ describe("VisualizationPanel", () => {
     expect(screen.getByTestId("viz-empty")).toBeInTheDocument();
   });
 
-  test("renders timeseries table with correct frame_type attribute", () => {
+  test("renders timeseries chart by default with correct frame_type attribute and toggles to table", () => {
     const frame = baseFrame({
       frame_type: "timeseries",
       x_field: "bucket",
       y_field: "value",
-      data: [{ bucket: "2026-01-01 10:00", value: 120.5 }],
+      series_field: "service_name",
+      data: [
+        { bucket: "2026-01-01 10:00:00", value: 120.5, service_name: "checkout" },
+        { bucket: "2026-01-01 10:05:00", value: 180.0, service_name: "checkout" },
+      ],
     });
     renderViz(frame);
-    expect(screen.getByTestId("timeseries-table")).toBeInTheDocument();
     expect(screen.getByTestId("viz-panel")).toHaveAttribute("data-frame-type", "timeseries");
+    expect(screen.getByTestId("timeseries-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("timeseries-chart").querySelector("svg")).toBeInTheDocument();
+
+    switchToTable();
+    expect(screen.getByTestId("timeseries-table")).toBeInTheDocument();
   });
 
   test("timeseries table shows x_field column header", () => {
@@ -68,6 +80,7 @@ describe("VisualizationPanel", () => {
       data: [{ bucket: "10:00", avg_latency: 42.1 }],
     });
     renderViz(frame);
+    switchToTable();
     expect(screen.getByText("Time bucket")).toBeInTheDocument();
     expect(screen.getByText("42.100")).toBeInTheDocument();
   });
@@ -81,11 +94,12 @@ describe("VisualizationPanel", () => {
       data: [{ bucket: "10:00", value: 55.0, service_name: "checkout" }],
     });
     renderViz(frame);
+    switchToTable();
     expect(screen.getByText("service_name")).toBeInTheDocument();
     expect(screen.getByText("checkout")).toBeInTheDocument();
   });
 
-  test("renders histogram table with bar distribution column", () => {
+  test("renders histogram column chart by default and toggles to table with distribution bar", () => {
     const frame = baseFrame({
       frame_type: "histogram",
       x_field: "bound",
@@ -96,11 +110,16 @@ describe("VisualizationPanel", () => {
       ],
     });
     renderViz(frame);
+    const chart = screen.getByTestId("histogram-chart");
+    expect(chart).toBeInTheDocument();
+    expect(chart.querySelectorAll("svg rect").length).toBeGreaterThanOrEqual(2);
+
+    switchToTable();
     expect(screen.getByTestId("histogram-table")).toBeInTheDocument();
     expect(screen.getByText("Distribution")).toBeInTheDocument();
   });
 
-  test("renders topk table with rank column", () => {
+  test("renders topk horizontal bar chart by default and toggles to table with rank column", () => {
     const frame = baseFrame({
       frame_type: "topk",
       x_field: "service_name",
@@ -111,17 +130,29 @@ describe("VisualizationPanel", () => {
       ],
     });
     renderViz(frame);
+    const chart = screen.getByTestId("topk-chart");
+    expect(chart).toBeInTheDocument();
+    expect(chart).toHaveTextContent("#1");
+    expect(chart).toHaveTextContent("checkout");
+
+    switchToTable();
     expect(screen.getByTestId("topk-table")).toBeInTheDocument();
     expect(screen.getByText("#1")).toBeInTheDocument();
     expect(screen.getByText("#2")).toBeInTheDocument();
   });
 
-  test("renders distribution table with all returned stats", () => {
+  test("renders distribution stat cards by default and toggles to table with all returned stats", () => {
     const frame = baseFrame({
       frame_type: "distribution",
       data: [{ p50: 10, p90: 50, p95: 80, p99: 200, min_val: 1, max_val: 500 }],
     });
     renderViz(frame);
+    const cards = screen.getByTestId("distribution-cards");
+    expect(cards).toBeInTheDocument();
+    expect(cards).toHaveTextContent("p50 (median)");
+    expect(cards).toHaveTextContent("p99");
+
+    switchToTable();
     expect(screen.getByTestId("distribution-table")).toBeInTheDocument();
     expect(screen.getByText("p50 (median)")).toBeInTheDocument();
     expect(screen.getByText("p99")).toBeInTheDocument();
@@ -136,6 +167,7 @@ describe("VisualizationPanel", () => {
       data: [{ p99: 200, average: 45, median: 30 }],
     });
     renderViz(frame);
+    switchToTable();
     expect(screen.getByTestId("distribution-table")).toBeInTheDocument();
     expect(screen.getByText("p99")).toBeInTheDocument();
     expect(screen.getByText("average")).toBeInTheDocument();
@@ -145,13 +177,14 @@ describe("VisualizationPanel", () => {
     expect(screen.queryByText("p90")).not.toBeInTheDocument();
   });
 
-  test("renders generic table for table frame type", () => {
+  test("renders generic table for table frame type without chart toggle", () => {
     const frame = baseFrame({
       frame_type: "table",
       data: [{ ts: "2026-01-01", metric_name: "cpu_usage", value: 0.75 }],
     });
     renderViz(frame);
     expect(screen.getByTestId("generic-table")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chart" })).not.toBeInTheDocument();
     // metric_name maps to display label "Metric"
     expect(screen.getByText("Metric")).toBeInTheDocument();
   });
@@ -173,6 +206,7 @@ describe("VisualizationPanel", () => {
       data: [{ bucket: "10:00", value: 42 }],
     });
     renderViz(frame);
+    switchToTable();
     expect(screen.getByText("42")).toBeInTheDocument();
   });
 
@@ -184,6 +218,7 @@ describe("VisualizationPanel", () => {
       data: [{ bucket: "10:00", value: 3.14159 }],
     });
     renderViz(frame);
+    switchToTable();
     expect(screen.getByText("3.142")).toBeInTheDocument();
   });
 
@@ -195,6 +230,7 @@ describe("VisualizationPanel", () => {
       data: [{ bucket: null, value: undefined }],
     });
     renderViz(frame);
+    expect(screen.getByTestId("timeseries-table")).toBeInTheDocument();
     // Both bucket and value should show em-dash
     const dashes = screen.getAllByText("—");
     expect(dashes.length).toBeGreaterThanOrEqual(2);
@@ -206,6 +242,7 @@ describe("VisualizationPanel", () => {
       data: [{ p95: 4.237, median: 3.1, average: 3.5 }],
     });
     renderViz(frame);
+    switchToTable();
     expect(screen.getByTestId("distribution-table")).toBeInTheDocument();
     expect(screen.getByText("p95")).toBeInTheDocument();
     expect(screen.getByText("median")).toBeInTheDocument();
@@ -221,6 +258,7 @@ describe("VisualizationPanel", () => {
       data: [{ p95: NaN }],
     });
     renderViz(frame);
+    switchToTable();
     expect(screen.getByText("—")).toBeInTheDocument();
     expect(screen.queryByText("NaN")).not.toBeInTheDocument();
   });

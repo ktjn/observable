@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DeploymentMarker } from "../../api/deployments";
 import { markerColor, markerPosition } from "../DeploymentTimeline";
 import type { ChangeEvent } from "../../api/changeEvents";
+import { useOptionalTimeDisplay } from "../../lib/timeDisplay";
 
 export interface TimeSeriesPoint {
   timestampMs: number;
@@ -22,6 +23,12 @@ export interface TimeSeriesSeries {
   points: TimeSeriesPoint[];
 }
 
+export interface TimeSeriesReferenceLine {
+  value: number;
+  label: string;
+  color?: string;
+}
+
 export function formatSeriesLegendLabel(s: Pick<TimeSeriesSeries, "label" | "unit" | "aggregation">): string {
   const safeUnit = s.aggregation === "rate" && s.unit === "count" ? "1/s" : s.unit;
   const parts = [s.aggregation, safeUnit].filter(Boolean);
@@ -32,6 +39,8 @@ export interface TimeSeriesGraphProps {
   series: TimeSeriesSeries[];
   deploymentMarkers?: DeploymentMarker[];
   changeEvents?: ChangeEvent[];
+  referenceLines?: TimeSeriesReferenceLine[];
+  sharedYAxis?: boolean;
   rangeStartMs: number;
   rangeEndMs: number;
   height?: number;
@@ -39,10 +48,8 @@ export interface TimeSeriesGraphProps {
   eyebrow?: string;
   ariaLabel?: string;
   onRangeSelect?: (fromMs: number, toMs: number) => void;
-  /** When true and onRangeSelect/onResetZoom are provided, shows a Reset zoom control. */
   isZoomed?: boolean;
   onResetZoom?: () => void;
-  sharedYAxis?: boolean;
 }
 
 const PLOT_TOP = 10;
@@ -83,6 +90,56 @@ export function changeEventColor(eventType: ChangeEvent["event_type"]): string {
   }
 }
 
+interface PlottedSeriesGeometry {
+  segments: string[];
+  singlePoints: Array<{ x: number; y: number }>;
+}
+
+function computeSeriesPlot(
+  series: TimeSeriesSeries,
+  rangeStartMs: number,
+  rangeEndMs: number,
+  width: number,
+  plotTop: number,
+  plotBottom: number,
+  boundsOverride?: { min: number; max: number },
+): PlottedSeriesGeometry {
+  const numericValues = series.points
+    .map((p) => p.value)
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  if (numericValues.length === 0) return { segments: [], singlePoints: [] };
+
+  const min = boundsOverride ? boundsOverride.min : Math.min(...numericValues);
+  const max = boundsOverride ? boundsOverride.max : Math.max(...numericValues);
+
+  const segments: string[] = [];
+  const singlePoints: Array<{ x: number; y: number }> = [];
+  let current: Array<{ x: number; y: number }> = [];
+
+  const flushRun = () => {
+    if (current.length === 0) return;
+    if (current.length === 1) {
+      singlePoints.push(current[0]);
+    }
+    segments.push(current.map((pt) => `${pt.x},${pt.y}`).join(" "));
+    current = [];
+  };
+
+  for (const p of series.points) {
+    if (p.value === null || !Number.isFinite(p.value)) {
+      flushRun();
+      continue;
+    }
+    current.push({
+      x: toX(p.timestampMs, rangeStartMs, rangeEndMs, width),
+      y: toY(p.value, min, max, plotTop, plotBottom),
+    });
+  }
+  flushRun();
+
+  return { segments, singlePoints };
+}
+
 export function buildSeriesSegments(
   series: TimeSeriesSeries,
   rangeStartMs: number,
@@ -92,31 +149,7 @@ export function buildSeriesSegments(
   plotBottom: number,
   yBounds?: { min: number; max: number },
 ): string[] {
-  const numericValues = series.points
-    .map((p) => p.value)
-    .filter((v): v is number => v !== null && Number.isFinite(v));
-  if (numericValues.length === 0) return [];
-  const min = yBounds ? yBounds.min : Math.min(...numericValues);
-  const max = yBounds ? yBounds.max : Math.max(...numericValues);
-
-  const segments: string[] = [];
-  let current: string[] = [];
-  for (const p of series.points) {
-    if (p.value === null || !Number.isFinite(p.value)) {
-      if (current.length > 0) {
-        segments.push(current.join(" "));
-        current = [];
-      }
-      continue;
-    }
-    current.push(
-      `${toX(p.timestampMs, rangeStartMs, rangeEndMs, width)},${toY(p.value, min, max, plotTop, plotBottom)}`,
-    );
-  }
-  if (current.length > 0) {
-    segments.push(current.join(" "));
-  }
-  return segments;
+  return computeSeriesPlot(series, rangeStartMs, rangeEndMs, width, plotTop, plotBottom, yBounds).segments;
 }
 
 export function buildPolylinePoints(
@@ -134,6 +167,8 @@ export function TimeSeriesGraph({
   series,
   deploymentMarkers = [],
   changeEvents = [],
+  referenceLines = [],
+  sharedYAxis,
   rangeStartMs,
   rangeEndMs,
   height = 80,
@@ -143,13 +178,19 @@ export function TimeSeriesGraph({
   onRangeSelect,
   isZoomed = false,
   onResetZoom,
-  sharedYAxis = false,
 }: TimeSeriesGraphProps) {
+  const { format } = useOptionalTimeDisplay();
+  const isUtc = format === "iso-utc-ms" || format === "iso-utc-ns";
+  const includeDate = rangeEndMs - rangeStartMs > 24 * 60 * 60 * 1000;
+
   const wrapperRef = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(400);
+  const [hiddenKeys, setHiddenKeys] = useState<Set<string>>(() => new Set());
   const [hoverX, setHoverX] = useState<number | null>(null);
-  const [deployTooltip, setDeployTooltip] = useState<DeploymentMarker | null>(null);
-  const [changeEventTooltip, setChangeEventTooltip] = useState<ChangeEvent | null>(null);
+  const [deployTooltip, setDeployTooltip] = useState<{ marker: DeploymentMarker; x: number } | null>(null);
+  const [changeEventTooltip, setChangeEventTooltip] = useState<{ event: ChangeEvent; x: number } | null>(
+    null,
+  );
   const dragRef = useRef<{ startX: number; endX: number } | null>(null);
   const [dragDisplay, setDragDisplay] = useState<{ startX: number; endX: number } | null>(null);
 
@@ -157,24 +198,54 @@ export function TimeSeriesGraph({
     const el = wrapperRef.current;
     if (!el) return;
     const ro = new ResizeObserver(([entry]) => {
-      setWidth(Math.round(entry.contentRect.width));
+      const nextWidth = Math.round(entry.contentRect.width);
+      if (nextWidth > 0) setWidth(nextWidth);
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
+  const safeWidth = Math.max(1, width);
   const plotBottom = height - AXIS_HEIGHT - PLOT_BOTTOM_MARGIN;
   const gridYs = [0.25, 0.5, 0.75].map((r) => Math.round(PLOT_TOP + r * (plotBottom - PLOT_TOP)));
 
+  const visibleSeries = series.filter((s) => !hiddenKeys.has(s.key));
+  const distinctUnits = new Set(visibleSeries.map((s) => s.unit ?? ""));
+  const useSharedBounds = sharedYAxis ?? (visibleSeries.length > 0 && distinctUnits.size <= 1);
+
+  const sharedBounds = (() => {
+    if (!useSharedBounds) return undefined;
+    const allValues = visibleSeries
+      .flatMap((s) => s.points.map((p) => p.value))
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    for (const ref of referenceLines) {
+      if (Number.isFinite(ref.value)) allValues.push(ref.value);
+    }
+    if (allValues.length === 0) return undefined;
+    return {
+      min: Math.min(...allValues),
+      max: Math.max(...allValues),
+    };
+  })();
+
   const timeSteps = [0, 0.25, 0.5, 0.75, 1];
   const timeLabels = timeSteps.map((ratio) => ({
-    x: Math.round(ratio * width),
-    label: formatTimeLabel(rangeStartMs + ratio * (rangeEndMs - rangeStartMs)),
+    x: Math.round(ratio * safeWidth),
+    label: formatTimeLabel(rangeStartMs + ratio * (rangeEndMs - rangeStartMs), isUtc, includeDate),
     anchor: ratio === 0 ? "start" : ratio === 1 ? "end" : "middle",
   }));
 
   const hoverTimestampMs =
-    hoverX != null ? rangeStartMs + (hoverX / width) * (rangeEndMs - rangeStartMs) : null;
+    hoverX != null ? rangeStartMs + (hoverX / safeWidth) * (rangeEndMs - rangeStartMs) : null;
+
+  function toggleSeries(key: string) {
+    setHiddenKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   function nearestPoint(s: TimeSeriesSeries): TimeSeriesPoint | null {
     if (hoverTimestampMs == null || s.points.length === 0) return null;
@@ -207,8 +278,9 @@ export function TimeSeriesGraph({
   function commitDrag(rectWidth: number) {
     const drag = dragRef.current;
     if (drag && onRangeSelect) {
-      const fromMs = pixelToMs(Math.min(drag.startX, drag.endX), rangeStartMs, rangeEndMs, rectWidth);
-      const toMs = pixelToMs(Math.max(drag.startX, drag.endX), rangeStartMs, rangeEndMs, rectWidth);
+      const targetWidth = Math.max(1, rectWidth);
+      const fromMs = pixelToMs(Math.min(drag.startX, drag.endX), rangeStartMs, rangeEndMs, targetWidth);
+      const toMs = pixelToMs(Math.max(drag.startX, drag.endX), rangeStartMs, rangeEndMs, targetWidth);
       if (toMs > fromMs) onRangeSelect(fromMs, toMs);
     }
     dragRef.current = null;
@@ -217,19 +289,19 @@ export function TimeSeriesGraph({
 
   function handlePointerUp(e: React.PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
-    commitDrag(rect.width || width);
+    commitDrag(rect.width || safeWidth);
   }
 
-  const KEYBOARD_STEP = Math.max(1, Math.round(width / 40));
+  const KEYBOARD_STEP = Math.max(1, Math.round(safeWidth / 40));
   const hasFocusableContent = !!onRangeSelect || deploymentMarkers.length > 0 || changeEvents.length > 0;
 
   function handleKeyDown(e: React.KeyboardEvent<SVGSVGElement>) {
     if (!onRangeSelect) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault();
-      const base = hoverX ?? width / 2;
+      const base = hoverX ?? safeWidth / 2;
       const nextX = Math.min(
-        width,
+        safeWidth,
         Math.max(0, base + (e.key === "ArrowRight" ? KEYBOARD_STEP : -KEYBOARD_STEP)),
       );
       setHoverX(nextX);
@@ -239,9 +311,9 @@ export function TimeSeriesGraph({
       }
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      const x = hoverX ?? width / 2;
+      const x = hoverX ?? safeWidth / 2;
       if (dragRef.current) {
-        commitDrag(width);
+        commitDrag(safeWidth);
       } else {
         dragRef.current = { startX: x, endX: x };
         setDragDisplay({ startX: x, endX: x });
@@ -253,24 +325,17 @@ export function TimeSeriesGraph({
     }
   }
 
-  const allNumericValues = series
-    .flatMap((s) => s.points.map((p) => p.value))
-    .filter((v): v is number => v !== null && Number.isFinite(v));
-  const globalYBounds =
-    allNumericValues.length > 0
-      ? { min: Math.min(...allNumericValues), max: Math.max(...allNumericValues) }
-      : undefined;
-  const activeSharedBounds = sharedYAxis ? globalYBounds : undefined;
+  const maxClampedLeft = Math.max(8, safeWidth - 180);
 
   function seriesYBounds(s: TimeSeriesSeries): { min: number; max: number } | undefined {
-    if (activeSharedBounds) return activeSharedBounds;
+    if (sharedBounds) return sharedBounds;
     const vals = s.points.map((p) => p.value).filter((v): v is number => v !== null && Number.isFinite(v));
     if (vals.length === 0) return undefined;
     return { min: Math.min(...vals), max: Math.max(...vals) };
   }
 
   function formatTickValue(v: number): string {
-    if (series[0]?.formatY) return series[0].formatY(v);
+    if (visibleSeries[0]?.formatY) return visibleSeries[0].formatY(v);
     return Number.isInteger(v) ? String(v) : v.toFixed(1);
   }
 
@@ -286,13 +351,14 @@ export function TimeSeriesGraph({
             {eyebrow && <div className="text-xs font-bold uppercase text-[var(--muted)]">{eyebrow}</div>}
             {title && <h2 className="m-0 text-sm font-bold text-[var(--text-strong)]">{title}</h2>}
             <div data-testid="chart-time-context" className="text-[11px] text-[var(--muted)]">
-              {new Date(rangeStartMs).toISOString().slice(11, 16)}–
-              {new Date(rangeEndMs).toISOString().slice(11, 16)} UTC
+              {formatTimeLabel(rangeStartMs, isUtc, includeDate)}–
+              {formatTimeLabel(rangeEndMs, isUtc, includeDate)} {isUtc ? "UTC" : "Local"}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
-            {series.map((s) => (
-              <span key={s.key} className="inline-flex items-center gap-1">
+            {series.map((s) => {
+              const hidden = hiddenKeys.has(s.key);
+              const legendGraphic = (
                 <svg width="12" height="4" aria-hidden="true">
                   <line
                     x1="0"
@@ -304,9 +370,30 @@ export function TimeSeriesGraph({
                     strokeDasharray={s.dashed ? "3 2" : undefined}
                   />
                 </svg>
-                {formatSeriesLegendLabel(s)}
-              </span>
-            ))}
+              );
+              if (series.length > 1) {
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    aria-pressed={!hidden}
+                    onClick={() => toggleSeries(s.key)}
+                    className={`inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-xs ${
+                      hidden ? "text-[var(--muted)] line-through opacity-50" : "text-[var(--text)]"
+                    }`}
+                  >
+                    {legendGraphic}
+                    {formatSeriesLegendLabel(s)}
+                  </button>
+                );
+              }
+              return (
+                <span key={s.key} className="inline-flex items-center gap-1">
+                  {legendGraphic}
+                  {formatSeriesLegendLabel(s)}
+                </span>
+              );
+            })}
             {onRangeSelect && <span className="text-xs text-[var(--muted)]">Drag to zoom</span>}
             {onRangeSelect && onResetZoom && isZoomed && (
               <button
@@ -325,7 +412,7 @@ export function TimeSeriesGraph({
         <svg
           width="100%"
           height={height}
-          viewBox={`0 0 ${width} ${height}`}
+          viewBox={`0 0 ${safeWidth} ${height}`}
           aria-hidden={hasFocusableContent ? undefined : true}
           aria-label={
             onRangeSelect
@@ -350,7 +437,7 @@ export function TimeSeriesGraph({
             dragRef.current = null;
             setDragDisplay(null);
           }}
-          onFocus={() => setHoverX((x) => x ?? width / 2)}
+          onFocus={() => setHoverX((x) => x ?? safeWidth / 2)}
           onBlur={() => {
             setHoverX(null);
             dragRef.current = null;
@@ -360,17 +447,26 @@ export function TimeSeriesGraph({
           style={{ cursor: onRangeSelect ? "crosshair" : "default" }}
         >
           {gridYs.map((y) => (
-            <line key={y} x1={0} y1={y} x2={width} y2={y} stroke="var(--border)" strokeWidth={0.5} />
+            <line key={y} x1={0} y1={y} x2={safeWidth} y2={y} stroke="var(--border)" strokeWidth={0.5} />
           ))}
 
-          {series.length > 0 &&
-            globalYBounds &&
+          {sharedBounds &&
+            visibleSeries.length > 0 &&
             (() => {
-              const { min, max } = globalYBounds;
+              const { min, max } = sharedBounds;
               const mid = (min + max) / 2;
               return (
                 <>
-                  <text x={4} y={PLOT_TOP + 8} fontSize={10} fill="var(--muted)" textAnchor="start">
+                  <text
+                    x={4}
+                    y={PLOT_TOP + 8}
+                    fontSize={10}
+                    fill="var(--muted)"
+                    stroke="var(--surface)"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                    textAnchor="start"
+                  >
                     {formatTickValue(max)}
                   </text>
                   {max !== min && (
@@ -380,11 +476,23 @@ export function TimeSeriesGraph({
                         y={Math.round((PLOT_TOP + plotBottom) / 2) + 3}
                         fontSize={10}
                         fill="var(--muted)"
+                        stroke="var(--surface)"
+                        strokeWidth={3}
+                        paintOrder="stroke"
                         textAnchor="start"
                       >
                         {formatTickValue(mid)}
                       </text>
-                      <text x={4} y={plotBottom - 2} fontSize={10} fill="var(--muted)" textAnchor="start">
+                      <text
+                        x={4}
+                        y={plotBottom - 2}
+                        fontSize={10}
+                        fill="var(--muted)"
+                        stroke="var(--surface)"
+                        strokeWidth={3}
+                        paintOrder="stroke"
+                        textAnchor="start"
+                      >
                         {formatTickValue(min)}
                       </text>
                     </>
@@ -393,31 +501,76 @@ export function TimeSeriesGraph({
               );
             })()}
 
-          {series.flatMap((s) =>
-            buildSeriesSegments(
+          {sharedBounds &&
+            referenceLines.map((ref) => {
+              const y = toY(ref.value, sharedBounds.min, sharedBounds.max, PLOT_TOP, plotBottom);
+              const color = ref.color ?? "var(--warn)";
+              return (
+                <g key={ref.label}>
+                  <line
+                    x1={0}
+                    y1={y}
+                    x2={safeWidth}
+                    y2={y}
+                    stroke={color}
+                    strokeWidth={1}
+                    strokeDasharray="4 3"
+                  />
+                  <text
+                    x={safeWidth - 4}
+                    y={Math.max(PLOT_TOP + 8, y - 3)}
+                    fontSize={9}
+                    fill={color}
+                    stroke="var(--surface)"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                    textAnchor="end"
+                  >
+                    {ref.label}
+                  </text>
+                </g>
+              );
+            })}
+
+          {visibleSeries.flatMap((s) => {
+            const plotted = computeSeriesPlot(
               s,
               rangeStartMs,
               rangeEndMs,
-              width,
+              safeWidth,
               PLOT_TOP,
               plotBottom,
-              activeSharedBounds,
-            ).map((pts, idx) => (
-              <polyline
-                // biome-ignore lint/suspicious/noArrayIndexKey: segment index is scoped to one series key and segments are positional by construction; the polyline is stateless
-                key={`${s.key}-${idx}`}
-                data-series-key={s.key}
-                points={pts}
-                fill="none"
-                stroke={s.color}
-                strokeWidth={1.5}
-                strokeDasharray={s.dashed ? "4 2" : undefined}
-              />
-            )),
-          )}
+              sharedBounds,
+            );
+            return [
+              ...plotted.segments.map((pts, idx) => (
+                <polyline
+                  // biome-ignore lint/suspicious/noArrayIndexKey: segment index is scoped to one series key and segments are positional by construction; the polyline is stateless
+                  key={`${s.key}-${idx}`}
+                  data-series-key={s.key}
+                  points={pts}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={1.5}
+                  strokeDasharray={s.dashed ? "4 2" : undefined}
+                />
+              )),
+              ...plotted.singlePoints.map((pt, idx) => (
+                <circle
+                  // biome-ignore lint/suspicious/noArrayIndexKey: single-point index is scoped to one series key and positional by construction
+                  key={`${s.key}-pt-${idx}`}
+                  data-series-key={s.key}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={2.5}
+                  fill={s.color}
+                />
+              )),
+            ];
+          })}
 
           {hoverX != null &&
-            series.map((s) => {
+            visibleSeries.map((s) => {
               const pt = nearestPoint(s);
               const bounds = seriesYBounds(s);
               if (!pt || pt.value === null || !Number.isFinite(pt.value) || !bounds) return null;
@@ -425,7 +578,7 @@ export function TimeSeriesGraph({
                 <circle
                   key={`hover-${s.key}`}
                   data-series-hover={s.key}
-                  cx={toX(pt.timestampMs, rangeStartMs, rangeEndMs, width)}
+                  cx={toX(pt.timestampMs, rangeStartMs, rangeEndMs, safeWidth)}
                   cy={toY(pt.value, bounds.min, bounds.max, PLOT_TOP, plotBottom)}
                   r={3}
                   fill={s.color}
@@ -434,7 +587,7 @@ export function TimeSeriesGraph({
             })}
 
           {deploymentMarkers.map((m) => {
-            const x = markerPosition(new Date(m.started_at).getTime(), rangeStartMs, rangeEndMs, width);
+            const x = markerPosition(new Date(m.started_at).getTime(), rangeStartMs, rangeEndMs, safeWidth);
             const color = markerColor(m.status);
             return (
               <g key={m.deployment_id}>
@@ -453,9 +606,9 @@ export function TimeSeriesGraph({
                   points={`${x},${PLOT_TOP - 2} ${x - 4},${PLOT_TOP + 5} ${x + 4},${PLOT_TOP + 5}`}
                   fill={color}
                   tabIndex={0}
-                  onMouseEnter={() => setDeployTooltip(m)}
+                  onMouseEnter={() => setDeployTooltip({ marker: m, x })}
                   onMouseLeave={() => setDeployTooltip(null)}
-                  onFocus={() => setDeployTooltip(m)}
+                  onFocus={() => setDeployTooltip({ marker: m, x })}
                   onBlur={() => setDeployTooltip(null)}
                   style={{ cursor: "default" }}
                   aria-label={`Deployment ${m.service_version} — ${m.status}`}
@@ -465,7 +618,7 @@ export function TimeSeriesGraph({
           })}
 
           {changeEvents.map((ev) => {
-            const x = markerPosition(new Date(ev.occurred_at).getTime(), rangeStartMs, rangeEndMs, width);
+            const x = markerPosition(new Date(ev.occurred_at).getTime(), rangeStartMs, rangeEndMs, safeWidth);
             const color = changeEventColor(ev.event_type);
             return (
               <g key={ev.change_event_id}>
@@ -484,9 +637,9 @@ export function TimeSeriesGraph({
                   points={`${x},${PLOT_TOP - 3} ${x + 3},${PLOT_TOP} ${x},${PLOT_TOP + 3} ${x - 3},${PLOT_TOP}`}
                   fill={color}
                   tabIndex={0}
-                  onMouseEnter={() => setChangeEventTooltip(ev)}
+                  onMouseEnter={() => setChangeEventTooltip({ event: ev, x })}
                   onMouseLeave={() => setChangeEventTooltip(null)}
-                  onFocus={() => setChangeEventTooltip(ev)}
+                  onFocus={() => setChangeEventTooltip({ event: ev, x })}
                   onBlur={() => setChangeEventTooltip(null)}
                   style={{ cursor: "default" }}
                   aria-label={`${ev.event_type}: ${ev.title}`}
@@ -538,13 +691,13 @@ export function TimeSeriesGraph({
             })()}
         </svg>
 
-        {hoverX != null && hoverTimestampMs != null && (
+        {hoverX != null && hoverTimestampMs != null && visibleSeries.length > 0 && (
           <div
             data-testid="chart-hover-tooltip"
             className="pointer-events-none absolute z-10 min-w-[130px] border border-[var(--border)] bg-[var(--surface)] p-2 text-xs shadow-md"
             style={
-              hoverX > width * 0.62
-                ? { right: Math.max(4, width - hoverX + 10), top: PLOT_TOP }
+              hoverX > safeWidth * 0.62
+                ? { right: Math.max(4, safeWidth - hoverX + 10), top: PLOT_TOP }
                 : { left: hoverX + 10, top: PLOT_TOP }
             }
           >
@@ -552,9 +705,9 @@ export function TimeSeriesGraph({
               data-testid="chart-hover-time"
               className="mb-1 text-[10px] font-semibold text-[var(--muted)]"
             >
-              {formatTimeLabel(hoverTimestampMs)}
+              {formatTimeLabel(hoverTimestampMs, isUtc, includeDate)}
             </div>
-            {series.map((s) => {
+            {visibleSeries.map((s) => {
               const pt = nearestPoint(s);
               if (!pt) return null;
               return (
@@ -575,25 +728,36 @@ export function TimeSeriesGraph({
         )}
 
         {deployTooltip && (
-          <div role="tooltip" className="deployment-timeline-tooltip">
+          <div
+            role="tooltip"
+            className="deployment-timeline-tooltip"
+            style={{ left: Math.min(Math.max(8, deployTooltip.x), maxClampedLeft), top: PLOT_TOP + 12 }}
+          >
             <div>
-              <strong>{deployTooltip.service_version}</strong>
+              <strong>{deployTooltip.marker.service_version}</strong>
             </div>
-            <div>{deployTooltip.status}</div>
-            {deployTooltip.deployed_by && <div>by {deployTooltip.deployed_by}</div>}
-            {deployTooltip.commit_sha && (
-              <div className="deployment-timeline-commit">{deployTooltip.commit_sha.slice(0, 8)}</div>
+            <div>{deployTooltip.marker.status}</div>
+            {deployTooltip.marker.deployed_by && <div>by {deployTooltip.marker.deployed_by}</div>}
+            {deployTooltip.marker.commit_sha && (
+              <div className="deployment-timeline-commit">{deployTooltip.marker.commit_sha.slice(0, 8)}</div>
             )}
           </div>
         )}
 
         {changeEventTooltip && (
-          <div role="tooltip" className="deployment-timeline-tooltip">
+          <div
+            role="tooltip"
+            className="deployment-timeline-tooltip"
+            style={{
+              left: Math.min(Math.max(8, changeEventTooltip.x), maxClampedLeft),
+              top: PLOT_TOP + 12,
+            }}
+          >
             <div>
-              <strong>{changeEventTooltip.title}</strong>
+              <strong>{changeEventTooltip.event.title}</strong>
             </div>
-            <div>{changeEventTooltip.event_type}</div>
-            {changeEventTooltip.source && <div>via {changeEventTooltip.source}</div>}
+            <div>{changeEventTooltip.event.event_type}</div>
+            {changeEventTooltip.event.source && <div>via {changeEventTooltip.event.source}</div>}
           </div>
         )}
       </div>
@@ -631,7 +795,15 @@ export function TimeSeriesGraph({
   );
 }
 
-function formatTimeLabel(ms: number): string {
+function formatTimeLabel(ms: number, isUtc: boolean, includeDate: boolean): string {
   const d = new Date(ms);
-  return `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const hh = pad(isUtc ? d.getUTCHours() : d.getHours());
+  const mm = pad(isUtc ? d.getUTCMinutes() : d.getMinutes());
+  if (!includeDate) {
+    return `${hh}:${mm}`;
+  }
+  const month = pad((isUtc ? d.getUTCMonth() : d.getMonth()) + 1);
+  const day = pad(isUtc ? d.getUTCDate() : d.getDate());
+  return `${month}/${day} ${hh}:${mm}`;
 }

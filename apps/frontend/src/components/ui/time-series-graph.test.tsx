@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach } from "vitest";
 import {
   buildPolylinePoints,
   buildSeriesSegments,
@@ -7,9 +7,9 @@ import {
   pixelToMs,
   TimeSeriesGraph,
 } from "./time-series-graph";
-import { render } from "@testing-library/react";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
+import { TIME_FORMAT_STORAGE_KEY, TimeDisplayProvider } from "../../lib/timeDisplay";
 
 describe("toX", () => {
   it("maps range start to 0", () => {
@@ -260,5 +260,151 @@ describe("TimeSeriesGraph sharedYAxis, Y-axis ticks, and hover tooltip", () => {
     expect(tooltip).toHaveStyle({ right: "60px" });
     expect(getByTestId("chart-hover-time")).toBeInTheDocument();
     expect(container.querySelector('circle[data-series-hover="s1"]')).not.toBeNull();
+  });
+});
+
+describe("TimeSeriesGraph alignment fixes", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("aligns chart time context label with active TimeDisplayProvider format", () => {
+    localStorage.setItem(TIME_FORMAT_STORAGE_KEY, "iso-local-ms");
+    const first = render(
+      <TimeDisplayProvider>
+        <TimeSeriesGraph
+          title="Latency"
+          series={[]}
+          rangeStartMs={Date.UTC(2026, 4, 1, 10, 0)}
+          rangeEndMs={Date.UTC(2026, 4, 1, 11, 0)}
+          ariaLabel="local graph"
+        />
+      </TimeDisplayProvider>,
+    );
+    expect(screen.getByTestId("chart-time-context")).toHaveTextContent("Local");
+    expect(screen.getByTestId("chart-time-context")).not.toHaveTextContent("UTC");
+    first.unmount();
+
+    localStorage.setItem(TIME_FORMAT_STORAGE_KEY, "iso-utc-ms");
+    render(
+      <TimeDisplayProvider>
+        <TimeSeriesGraph
+          title="Latency"
+          series={[]}
+          rangeStartMs={Date.UTC(2026, 4, 1, 10, 0)}
+          rangeEndMs={Date.UTC(2026, 4, 1, 11, 0)}
+          ariaLabel="utc graph"
+        />
+      </TimeDisplayProvider>,
+    );
+    expect(screen.getByTestId("chart-time-context")).toHaveTextContent("UTC");
+  });
+
+  it("includes date prefix on ticks for multi-day ranges", () => {
+    localStorage.setItem(TIME_FORMAT_STORAGE_KEY, "iso-utc-ms");
+    const { container } = render(
+      <TimeDisplayProvider>
+        <TimeSeriesGraph
+          series={[]}
+          rangeStartMs={Date.UTC(2026, 0, 1, 10, 0)}
+          rangeEndMs={Date.UTC(2026, 0, 3, 10, 0)}
+          ariaLabel="multi day graph"
+        />
+      </TimeDisplayProvider>,
+    );
+    const texts = Array.from(container.querySelectorAll("svg text")).map((el) => el.textContent ?? "");
+    expect(texts.some((t) => t.includes("01/01 10:00"))).toBe(true);
+  });
+
+  it("renders a circle marker for an isolated single-point segment", () => {
+    const { container } = render(
+      <TimeSeriesGraph
+        rangeStartMs={0}
+        rangeEndMs={1000}
+        series={[
+          {
+            key: "single",
+            label: "Single",
+            color: "#38bdf8",
+            points: [{ timestampMs: 500, value: 42 }],
+          },
+        ]}
+      />,
+    );
+    expect(container.querySelector('svg circle[data-series-key="single"]')).not.toBeNull();
+  });
+
+  it("toggles series visibility via legend and renders reference lines", () => {
+    const { container } = render(
+      <TimeSeriesGraph
+        rangeStartMs={0}
+        rangeEndMs={1000}
+        referenceLines={[{ value: 50, label: "SLO 50ms" }]}
+        series={[
+          {
+            key: "p95",
+            label: "P95",
+            color: "#38bdf8",
+            points: [
+              { timestampMs: 0, value: 20 },
+              { timestampMs: 1000, value: 80 },
+            ],
+          },
+          {
+            key: "p50",
+            label: "P50",
+            color: "#10b981",
+            points: [
+              { timestampMs: 0, value: 10 },
+              { timestampMs: 1000, value: 40 },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(container.textContent).toContain("SLO 50ms");
+    expect(container.querySelector('polyline[data-series-key="p95"]')).not.toBeNull();
+
+    const p95Toggle = screen.getByRole("button", { name: /P95/i });
+    expect(p95Toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(p95Toggle);
+
+    expect(p95Toggle).toHaveAttribute("aria-pressed", "false");
+    expect(container.querySelector('polyline[data-series-key="p95"]')).toBeNull();
+    expect(container.querySelector('polyline[data-series-key="p50"]')).not.toBeNull();
+  });
+
+  it("positions deployment tooltip near marker x instead of pinning at 0px", () => {
+    const { container } = render(
+      <TimeSeriesGraph
+        rangeStartMs={0}
+        rangeEndMs={1000}
+        series={[]}
+        deploymentMarkers={[
+          {
+            deployment_id: "dep-1",
+            tenant_id: "t1",
+            project_id: null,
+            service_name: "checkout",
+            environment: "prod",
+            service_version: "v2.1.0",
+            status: "success",
+            started_at: new Date(750).toISOString(),
+            finished_at: null,
+            deployed_by: "alice",
+            commit_sha: "abcdef123456",
+            rollback_of: null,
+            metadata: null,
+          },
+        ]}
+      />,
+    );
+
+    const marker = container.querySelector('[aria-label="Deployment v2.1.0 — success"]');
+    expect(marker).not.toBeNull();
+    if (marker) fireEvent.mouseEnter(marker);
+    const tooltip = screen.getByRole("tooltip");
+    expect(Number.parseFloat(tooltip.style.left)).toBeGreaterThan(50);
   });
 });

@@ -241,4 +241,74 @@ describe("Histogram", () => {
     fireEvent.mouseLeave(gElements[0]);
     expect(screen.queryByTestId("histogram-tooltip")).not.toBeInTheDocument();
   });
+
+  test("calls onResetZoom instead of onRangeSelect when provided", () => {
+    const onRangeSelect = vi.fn();
+    const onResetZoom = vi.fn();
+    render(
+      <Histogram
+        buckets={buckets}
+        categoryOrder={["ok", "error"]}
+        categoryColors={categoryColors}
+        format={(ms) => String(ms)}
+        onRangeSelect={onRangeSelect}
+        onResetZoom={onResetZoom}
+        selectedRange={{ fromMs: 0, toMs: 1000 }}
+        ariaLabel="Test histogram"
+      />,
+    );
+    fireEvent.click(screen.getByText("Reset zoom"));
+    expect(onResetZoom).toHaveBeenCalledOnce();
+    expect(onRangeSelect).not.toHaveBeenCalled();
+  });
+
+  test("keeps stacked bar segments within plot bounds without negative y", () => {
+    type ManyCat = "a" | "b" | "c" | "d" | "e";
+    const cats: ManyCat[] = ["a", "b", "c", "d", "e"];
+    const colors: Record<ManyCat, string> = {
+      a: "fill-[var(--good)]",
+      b: "fill-[var(--brand)]",
+      c: "fill-[var(--warn)]",
+      d: "fill-[var(--bad)]",
+      e: "fill-[var(--muted)]",
+    };
+    const denseBuckets: HistogramBucket<ManyCat>[] = [
+      {
+        startMs: 0,
+        endMs: 1000,
+        total: 1004,
+        categories: { a: 1000, b: 1, c: 1, d: 1, e: 1 },
+      },
+    ];
+    const { container } = render(
+      <Histogram
+        buckets={denseBuckets}
+        categoryOrder={cats}
+        categoryColors={colors}
+        format={(ms) => String(ms)}
+        ariaLabel="Dense histogram"
+      />,
+    );
+    const rects = Array.from(container.querySelectorAll("svg rect"));
+    for (const rect of rects) {
+      expect(Number(rect.getAttribute("y"))).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  test("tooltip shows per-category counts and legend toggles category visibility", () => {
+    renderHistogram(vi.fn());
+    const group = screen.getByRole("region", { name: "Test histogram" });
+    const gElements = group.querySelectorAll("svg g");
+    fireEvent.mouseEnter(gElements[1]);
+    const tooltip = screen.getByTestId("histogram-tooltip");
+    expect(tooltip.textContent).toContain("ok: 1");
+    expect(tooltip.textContent).toContain("error: 2");
+
+    const okToggle = screen.getByRole("button", { name: "ok" });
+    expect(okToggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(okToggle);
+    expect(okToggle).toHaveAttribute("aria-pressed", "false");
+    expect(group.querySelector("[title='0 ok: 5']")).not.toBeInTheDocument();
+    expect(group.querySelector("[title='1000 error: 2']")).toBeInTheDocument();
+  });
 });
