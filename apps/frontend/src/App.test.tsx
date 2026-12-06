@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { THEME_STORAGE_KEY } from "./lib/theme";
+import { THEME_STORAGE_KEY, PALETTE_STORAGE_KEY } from "./lib/theme";
 
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
@@ -295,6 +295,16 @@ test("persists the selected theme preference", async () => {
   expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
   expect(document.documentElement.dataset.themePreference).toBe("dark");
   expect(document.documentElement.dataset.colorScheme).toBe("dark");
+});
+
+test("persists the selected color palette", async () => {
+  render(<App />);
+
+  const paletteSelect = await screen.findByRole("combobox", { name: "Color palette" });
+  fireEvent.change(paletteSelect, { target: { value: "slate-indigo" } });
+
+  expect(window.localStorage.getItem(PALETTE_STORAGE_KEY)).toBe("slate-indigo");
+  expect(document.documentElement.dataset.palette).toBe("slate-indigo");
 });
 
 test("renders the service detail overview with performance entry points", async () => {

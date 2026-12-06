@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ContrastPreference = "default" | "more";
+export type PalettePreference = "designed" | "slate-indigo" | "obsidian-blue" | "charcoal-primer";
 type ResolvedTheme = "light" | "dark";
 
 interface ThemeContextValue {
@@ -11,10 +12,13 @@ interface ThemeContextValue {
   setPreference: (preference: ThemePreference) => void;
   contrastPreference: ContrastPreference;
   setContrastPreference: (contrastPreference: ContrastPreference) => void;
+  palettePreference: PalettePreference;
+  setPalettePreference: (palettePreference: PalettePreference) => void;
 }
 
 export const THEME_STORAGE_KEY = "observable.theme";
 export const CONTRAST_STORAGE_KEY = "observable.contrast";
+export const PALETTE_STORAGE_KEY = "observable.palette";
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
@@ -23,6 +27,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => getSystemTheme());
   const [contrastPreference, setContrastPreferenceState] = useState<ContrastPreference>(() =>
     getStoredContrastPreference()
+  );
+  const [palettePreference, setPalettePreferenceState] = useState<PalettePreference>(() =>
+    getStoredPalettePreference()
   );
 
   useEffect(() => {
@@ -40,8 +47,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.colorScheme = resolvedTheme;
     document.documentElement.dataset.themePreference = preference;
     document.documentElement.dataset.contrast = contrastPreference;
+    document.documentElement.dataset.palette = palettePreference;
     document.documentElement.dataset.density = "compact";
-  }, [preference, resolvedTheme, contrastPreference]);
+  }, [preference, resolvedTheme, contrastPreference, palettePreference]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
@@ -56,8 +64,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         window.localStorage.setItem(CONTRAST_STORAGE_KEY, nextContrastPreference);
         setContrastPreferenceState(nextContrastPreference);
       },
+      palettePreference,
+      setPalettePreference: (nextPalettePreference) => {
+        window.localStorage.setItem(PALETTE_STORAGE_KEY, nextPalettePreference);
+        setPalettePreferenceState(nextPalettePreference);
+      },
     }),
-    [preference, resolvedTheme, contrastPreference]
+    [preference, resolvedTheme, contrastPreference, palettePreference]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -81,6 +94,11 @@ export function getStoredContrastPreference(): ContrastPreference {
   return isContrastPreference(stored) ? stored : "default";
 }
 
+export function getStoredPalettePreference(): PalettePreference {
+  const stored = window.localStorage.getItem(PALETTE_STORAGE_KEY);
+  return isPalettePreference(stored) ? stored : "designed";
+}
+
 function getSystemTheme(): ResolvedTheme {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
@@ -91,4 +109,13 @@ function isThemePreference(value: string | null): value is ThemePreference {
 
 function isContrastPreference(value: string | null): value is ContrastPreference {
   return value === "default" || value === "more";
+}
+
+function isPalettePreference(value: string | null): value is PalettePreference {
+  return (
+    value === "designed" ||
+    value === "slate-indigo" ||
+    value === "obsidian-blue" ||
+    value === "charcoal-primer"
+  );
 }

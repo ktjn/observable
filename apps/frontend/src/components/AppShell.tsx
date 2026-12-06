@@ -1,6 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTheme, type ThemePreference, type ContrastPreference } from "../lib/theme";
+import { useTheme, type ThemePreference, type ContrastPreference, type PalettePreference } from "../lib/theme";
 import { useTimeDisplay, TIME_FORMAT_OPTIONS } from "../lib/timeDisplay";
 import { GlobalDateRangePicker } from "./GlobalDateRangePicker";
 import { UserMenu } from "./UserMenu";
@@ -91,8 +91,22 @@ const contrastOptions: { label: string; value: ContrastPreference }[] = [
   { label: "More", value: "more" },
 ];
 
+const paletteOptions: { label: string; value: PalettePreference }[] = [
+  { label: "Designed", value: "designed" },
+  { label: "Slate Indigo", value: "slate-indigo" },
+  { label: "Obsidian Blue", value: "obsidian-blue" },
+  { label: "Deep Charcoal", value: "charcoal-primer" },
+];
+
 export function AppShell() {
-  const { preference, setPreference, contrastPreference, setContrastPreference } = useTheme();
+  const {
+    preference,
+    setPreference,
+    contrastPreference,
+    setContrastPreference,
+    palettePreference,
+    setPalettePreference,
+  } = useTheme();
   const { format, setFormat } = useTimeDisplay();
   const { tenantId, tenantName, environment, setTenant, setEnvironment } = useTenantContext();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -209,6 +223,17 @@ export function AppShell() {
             onChange={(e) => setContrastPreference(e.target.value as ContrastPreference)}
           >
             {contrastOptions.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+          <div className="field-label">Palette</div>
+          <select
+            aria-label="Color palette"
+            className="themed-select"
+            value={palettePreference}
+            onChange={(e) => setPalettePreference(e.target.value as PalettePreference)}
+          >
+            {paletteOptions.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
             ))}
           </select>
