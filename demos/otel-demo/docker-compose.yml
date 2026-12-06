@@ -275,6 +275,14 @@ services:
       GRAFANA_HOST: "localhost"
       JAEGER_UI_PORT: "16686"
       JAEGER_HOST: "localhost"
+      OPAMP_SERVER_HOST: "localhost"
+      OPAMP_SERVER_UI_PORT: "4321"
+      TELEMETRY_DOCS_HOST: "localhost"
+      TELEMETRY_DOCS_PORT: "4001"
+      CHATBOT_HOST: "localhost"
+      CHATBOT_PORT: "8080"
+      FIREPIT_HOST: "localhost"
+      FIREPIT_PORT: "4040"
       OTEL_COLLECTOR_HOST: otel-collector
       IMAGE_PROVIDER_HOST: image-provider
       IMAGE_PROVIDER_PORT: "8081"
