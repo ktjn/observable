@@ -170,6 +170,97 @@ describe("buildSeriesSegments", () => {
     expect(segments[0]).toBe("0,70 100,10");
     expect(segments[1]).toBe("300,70 400,10");
   });
+
+  it("uses explicit shared yBounds when provided", () => {
+    const series = {
+      key: "a",
+      label: "A",
+      color: "#fff",
+      points: [
+        { timestampMs: 0, value: 0 },
+        { timestampMs: 100, value: 50 },
+      ],
+    };
+    const segments = buildSeriesSegments(series, 0, 100, 400, 10, 70, { min: 0, max: 100 });
+    expect(segments[0]).toBe("0,70 400,40");
+  });
+});
+
+describe("TimeSeriesGraph sharedYAxis, Y-axis ticks, and hover tooltip", () => {
+  it("renders shared Y-axis scale and min/mid/max labels", () => {
+    const { container } = render(
+      <TimeSeriesGraph
+        sharedYAxis
+        rangeStartMs={0}
+        rangeEndMs={100}
+        height={120}
+        series={[
+          {
+            key: "low",
+            label: "Low",
+            color: "#111",
+            formatY: (v) => `${v} ms`,
+            points: [
+              { timestampMs: 0, value: 0 },
+              { timestampMs: 100, value: 50 },
+            ],
+          },
+          {
+            key: "high",
+            label: "High",
+            color: "#222",
+            formatY: (v) => `${v} ms`,
+            points: [
+              { timestampMs: 0, value: 0 },
+              { timestampMs: 100, value: 100 },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const tickTexts = Array.from(container.querySelectorAll("svg[viewBox] text")).map((el) => el.textContent);
+    expect(tickTexts).toContain("100 ms");
+    expect(tickTexts).toContain("50 ms");
+    expect(tickTexts).toContain("0 ms");
+
+    const lowLine = container.querySelector('polyline[data-series-key="low"]');
+    const highLine = container.querySelector('polyline[data-series-key="high"]');
+    expect(lowLine?.getAttribute("points")).not.toBe(highLine?.getAttribute("points"));
+  });
+
+  it("flips hover tooltip near the right edge and renders nearest-point marker with timestamp", () => {
+    const { container, getByTestId } = render(
+      <TimeSeriesGraph
+        rangeStartMs={0}
+        rangeEndMs={60_000}
+        height={120}
+        series={[
+          {
+            key: "s1",
+            label: "Req/s",
+            color: "#4f46e5",
+            points: [
+              { timestampMs: 0, value: 10 },
+              { timestampMs: 60_000, value: 20 },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const svg = container.querySelector("svg[viewBox]");
+    if (!svg) throw new Error("expected chart svg");
+    Object.defineProperty(svg, "getBoundingClientRect", {
+      value: () => ({ left: 0, width: 400, top: 0, height: 120 }) as DOMRect,
+    });
+    fireEvent.pointerMove(svg, { clientX: 350 });
+
+    const tooltip = getByTestId("chart-hover-tooltip");
+    expect(tooltip).toHaveStyle({ right: "60px" });
+    expect(getByTestId("chart-hover-time")).toBeInTheDocument();
+    expect(container.querySelector('circle[data-series-hover="s1"]')).not.toBeNull();
+  });
 });
 
 describe("TimeSeriesGraph alignment fixes", () => {

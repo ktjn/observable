@@ -241,6 +241,14 @@ export function AppShell() {
     );
   }
 
+  if (isAuthRoute) {
+    return (
+      <main className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+        <Outlet />
+      </main>
+    );
+  }
+
   return (
     <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
       {mobileNavOpen && (

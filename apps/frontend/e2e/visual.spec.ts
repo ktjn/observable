@@ -523,8 +523,8 @@ test("visual: metrics page", async ({ page }) => {
   for (let i = 0; i < 40; i++) {
     metrics.push({
       tenant_id: "t1",
-      metric_name: "service_metric_" + String(i).padStart(3, "0") + "_requests_total",
-      description: "Metric " + i,
+      metric_name: `service_metric_${String(i).padStart(3, "0")}_requests_total`,
+      description: `Metric ${i}`,
       unit: i % 2 === 0 ? "count" : "ms",
       metric_type: i % 3 === 0 ? "counter" : i % 3 === 1 ? "histogram" : "gauge",
       is_monotonic: i % 3 === 0 ? true : null,
@@ -533,9 +533,26 @@ test("visual: metrics page", async ({ page }) => {
       series_count: (i + 1) * 2,
     });
   }
+  const nowMs = Date.now();
+  const points = [];
+  let cumulative = 1000;
+  for (let k = 0; k < 24; k++) {
+    const tsMs = nowMs - (23 - k) * 150_000;
+    cumulative += 120 + Math.round(Math.sin(k / 3) * 45 + k * 4);
+    points.push({
+      tenant_id: "t1",
+      metric_series_id: "s-0",
+      metric_name: "service_metric_000_requests_total",
+      service_name: "checkout",
+      time_unix_nano: tsMs * 1_000_000,
+      value_double: cumulative,
+    });
+  }
   await page.route("**/v1/metrics", (route) => route.fulfill({ json: { metrics } }));
+  await page.route("**/v1/metrics/points**", (route) => route.fulfill({ json: { points } }));
   await page.goto("/metrics");
   await page.waitForSelector("table[aria-label='Service metrics']");
+  await page.waitForSelector('[aria-label^="Graph for"]');
   await page.screenshot({ path: "e2e/screenshots/metrics.png", fullPage: true });
 });
 
