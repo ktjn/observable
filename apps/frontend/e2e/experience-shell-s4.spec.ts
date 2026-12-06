@@ -107,8 +107,11 @@ test.describe("Phase 3 S4: Interaction states, action feedback & WCAG 2.2 AA", (
     await expect(page.getByRole("button", { name: "Resolve" })).toBeVisible();
     await page.getByRole("button", { name: "Resolve" }).click();
     await page.getByRole("button", { name: "Confirm resolve" }).click();
-    expect(tracker.getResolveCalls()).toBe(1);
+    // Await the rendered outcome before reading the counter: click() resolves
+    // once the click is dispatched, not once the resulting request reaches the
+    // route handler that increments it.
     await expect(page.getByTestId("action-feedback")).toContainText("Incident resolved");
+    expect(tracker.getResolveCalls()).toBe(1);
   });
 
   test("OBS-24-09 Negative & UX-09 failure: failed acknowledgement is announced as error and never marked completed", async ({
@@ -177,7 +180,7 @@ test.describe("Phase 3 S4: Interaction states, action feedback & WCAG 2.2 AA", (
 
     shouldFail = false;
     await errorAlert.getByRole("button", { name: "Retry" }).click();
-    await expect(page.getByRole("group", { name: "Service response time and throughput graph" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Service response time graph" })).toBeVisible();
 
     const axe = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])

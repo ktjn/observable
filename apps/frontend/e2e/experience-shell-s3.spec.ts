@@ -135,18 +135,20 @@ test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
     await mockS3Api(page);
     await page.goto("/services/checkout");
 
-    const graph = page.getByRole("group", { name: "Service response time and throughput graph" });
-    await expect(graph).toBeVisible();
-    await expect(graph).toContainText("P95 (p95 · ms)");
-    await expect(graph).toContainText("Req/s (rate · rps)");
-    await expect(graph.getByTestId("chart-time-context")).toBeVisible();
+    const responseTimeGraph = page.getByRole("group", { name: "Service response time graph" });
+    const throughputGraph = page.getByRole("group", { name: "Service throughput graph" });
+    await expect(responseTimeGraph).toBeVisible();
+    await expect(throughputGraph).toBeVisible();
+    await expect(responseTimeGraph).toContainText("P95 (p95 · ms)");
+    await expect(throughputGraph).toContainText("Req/s (rate · rps)");
+    await expect(responseTimeGraph.getByTestId("chart-time-context")).toBeVisible();
 
     // Activate baseline comparison.
     await page.getByLabel("Baseline comparison").selectOption("prev");
     const banner = page.getByTestId("baseline-comparison-banner");
     await expect(banner).toBeVisible();
     await expect(banner).toContainText("Baseline has missing data");
-    await expect(graph).toContainText("P95 Baseline (p95 · ms)");
+    await expect(responseTimeGraph).toContainText("P95 Baseline (p95 · ms)");
 
     // Different-length custom baseline + pinned interval inspection (ux-02-refresh).
     const now = Date.now();

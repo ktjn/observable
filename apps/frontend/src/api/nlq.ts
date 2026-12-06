@@ -129,9 +129,9 @@ export async function submitNlqQuery(_tenantId: string, req: NlqRequest): Promis
   } catch (err) {
     if (err instanceof HttpTransportError) {
       if (err.status === 503) {
-        throw new Error("NLQ service is not configured on this server");
+        throw new Error("NLQ service is not configured on this server", { cause: err });
       }
-      throw new Error((err.body as { error?: string } | undefined)?.error ?? err.message);
+      throw new Error((err.body as { error?: string } | undefined)?.error ?? err.message, { cause: err });
     }
     throw err;
   }

@@ -218,7 +218,10 @@ test("obs-20-08 obs-21-01 obs-21-08 overview shows unknown critical services, op
   await expect(criticalTable).toContainText("Billing");
   await expect(criticalTable).toContainText("Unknown");
 
-  await page.getByRole("link", { name: "Checkout latency spike" }).click();
+  await page
+    .getByTestId("accountable-critical-issues")
+    .getByRole("link", { name: "Checkout latency spike" })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/incidents/${INCIDENT_ID}`));
   await page.getByRole("link", { name: /Back to previous view/ }).click();
   await expect(page).toHaveURL(/\?preset=3h/);

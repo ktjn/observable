@@ -20,7 +20,7 @@ Changes to `X-Tenant-ID`, JWT contents, `POST /v1/auth/switch-tenant`, and per-t
 - `services/query-api/src/middleware/auth.rs`: bearer API keys are resolved through `/internal/validate`; browser session cookies and bearer session JWTs use `/internal/validate-session`; no tenant header.
 - `services/auth-service/src/oidc.rs`: `POST /v1/auth/switch-tenant` authorizes membership, updates the stored session tenant and issues a new `session` cookie; `resolve_session` uses the database session tenant rather than a client tenant selector.
 - `apps/frontend/src/api/logs.ts`: network tenant headers are empty (the old `tenantId` function argument is transitional).
-- `apps/frontend/src/hooks/useLiveRefresh.ts`: recurring 5-second query polling remains; `useGlobalDateRange.ts` advances rolling time locally; `useLiveTail.ts` and `LogLiveTail.tsx` poll.
+- `apps/frontend/src/hooks/useLiveRefresh.ts`: recurring 5-second query polling remains; `useGlobalDateRange.ts` advances rolling time locally; `useLiveTail.ts` polls.
 - `spec/adr/ADR-035-component-independence.md`: metadata ownership stays with the provider; query can consume released domain event contracts, never another component's PostgreSQL state.
 
 ## 3. Transport and server-side client context
