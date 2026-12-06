@@ -1,9 +1,20 @@
-.PHONY: dev dev-down reset-volumes db-migrate test lint smoke-test ci doctor
+.PHONY: demo-build demo dev dev-infra dev-down reset-volumes db-migrate test lint smoke-test ci doctor
+
+demo-build:
+	bash scripts/demo-build.sh observable:demo-local
+
+demo:
+	docker run --rm --name observable-demo -p 127.0.0.1:8080:8080 -p 127.0.0.1:4317:4317 -p 127.0.0.1:4318:4318 -v observable-demo-data:/data observable:demo-local
 
 dev:
 	docker compose rm -sf postgres-setup clickhouse-setup
 	docker compose up -d --build
 	@echo "Stack ready. Run 'docker compose up smoke-test' to verify."
+
+dev-infra:
+	docker compose rm -sf postgres-setup clickhouse-setup redpanda-setup zitadel-bootstrap
+	docker compose up -d --wait clickhouse redpanda postgres
+	docker compose up -d zitadel-volume-init zitadel zitadel-bootstrap postgres-setup clickhouse-setup redpanda-setup
 
 dev-down:
 	docker compose down

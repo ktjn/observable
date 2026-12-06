@@ -12,7 +12,7 @@ metrics, alerting, dashboards, and natural-language querying, in one product.
   including a natural-language query layer and a Monaco-based multi-signal query workbench.
 - **Alerting and SLOs** — threshold, composite, and burn-rate alert rules with a webhook
   notification channel.
-- **Multi-tenant by design** — tenant/environment scoping, OpenFGA-backed authorization, and
+- **Multi-tenant by design** — tenant/environment scoping, policy-backed authorization ([ADR-008](spec/adr/ADR-008-authorization-model.md), [ADR-041](spec/adr/ADR-041-purpose-bound-authorization.md)), and
   Zitadel-backed identity out of the box.
 - **Rust data plane, React frontend** — see [spec/02-architecture.md](spec/02-architecture.md)
   for the full architecture and [spec/adr/README.md](spec/adr/README.md) for the decision log.
@@ -197,21 +197,27 @@ Mandatory instructions for any AI agent interacting with this repository can be 
 
 ### Quick start
 
-> For a self-contained single-container evaluation run (`Dockerfile.demo`), see [docs/demo.md](docs/demo.md).
+**Fastest way to try Observable (single-container demo):**
 
-The entire stack is started with a single command. All service images are built
-locally from source — no registry login needed. The first run compiles the Rust
-backend, which typically takes **3–10 minutes** depending on your machine; subsequent
-starts reuse the Docker layer cache and are nearly instant.
+```bash
+make demo-build
+make demo
+```
 
-You need Docker Compose and GNU Make. See [resource requirements](docs/resource-requirements.md)
-before starting the stack on a constrained machine.
+Then open **http://localhost:8080** (`observable-demo-credentials` prints the generated login). See [docs/demo.md](docs/demo.md) for ports, volumes, and `DEMO_*` options.
+
+**Multi-container development & verification stack (Docker Compose):**
+
+Use Docker Compose when hacking on individual Rust/React services (`make dev`), running infrastructure only for host-side `cargo run` (`make dev-infra`), or running per-service verification suites (`smoke-test`, chaos, backpressure, pinned distribution). First run compiles all images locally (~3–10 min); see [resource requirements](docs/resource-requirements.md).
 
 ```bash
 # Recommended: build images then start (required on first run or after pulling new code)
 make dev
 # Equivalent:
 docker compose up -d --build
+
+# Start only infrastructure dependencies (Postgres, ClickHouse, Redpanda, Zitadel + setup)
+make dev-infra
 
 # Start only (if images are already built from a previous run)
 docker compose up -d
@@ -223,7 +229,10 @@ docker compose up -d --build --no-cache
 A `Makefile` wraps the most common commands:
 
 ```bash
+make demo-build     # build the single-container evaluation demo image (Dockerfile.demo)
+make demo           # run the single-container demo on 127.0.0.1:{8080,4317,4318}
 make dev            # remove setup containers, then docker compose up -d --build
+make dev-infra      # start Compose infra dependencies only (for host-side cargo run)
 make dev-down       # docker compose down
 make db-migrate     # re-run postgres/clickhouse setup to apply any new migrations
 make reset-volumes  # wipe all persistent volumes and start fresh
@@ -261,7 +270,6 @@ password with `OBSERVABLE_DEV_ADMIN_PASSWORD` when needed.
 | **Alert evaluator**               | http://localhost:4322 |
 | **Storage writer**                | http://localhost:4320 |
 | **Stream processor**              | http://localhost:4323 |
-| **OpenFGA** (authorization)       | http://localhost:8083 |
 | **Zitadel** (identity provider)   | http://localhost:8082 |
 | **ClickHouse** (HTTP)             | http://localhost:8123 |
 | **Redpanda** (Kafka-compatible)   | localhost:9092        |
@@ -270,9 +278,9 @@ password with `OBSERVABLE_DEV_ADMIN_PASSWORD` when needed.
 
 > **⚠️ Port conflict with the kind testbench cluster**
 > The kind testbench (`bash scripts/testbench.sh`) binds host port **8080** for the
-> Observable frontend ingress. Docker Compose binds **8083** for OpenFGA. These don't
-> overlap, but if a stale kind cluster is running it may hold other ports too. Stop it
-> before running `docker compose up -d`:
+> Observable frontend ingress, which overlaps with `make demo` (`:8080`) but not Docker
+> Compose's frontend (`:5173`). If a stale kind cluster is running it may also hold other
+> ports, so stop it before starting either stack:
 >
 > ```bash
 > kind delete cluster --name observable-test

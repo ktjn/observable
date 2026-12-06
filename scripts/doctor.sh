@@ -139,7 +139,6 @@ PORTS_TO_CHECK=(
   "4323:Stream Processor"
   "4324:Admin Service"
   "8082:Zitadel IdP"
-  "8083:OpenFGA Authorization"
   "8090:Query API"
   "8123:ClickHouse HTTP"
   "9092:Redpanda Kafka Broker"
@@ -197,9 +196,6 @@ print(' '.join(used))
 
     if [[ "$port_in_use" == "true" ]]; then
       log_warn "Port $port ($desc) is already in use by another process."
-      if [[ "$port" == "8083" || "$port" == "8080" ]]; then
-        echo "         Hint: If kind testbench is running, delete it with: kind delete cluster --name observable-test"
-      fi
     else
       log_pass "Port $port ($desc) is free"
     fi
@@ -259,7 +255,6 @@ ENDPOINTS=(
   "http://localhost:4320/health|Storage Writer Health (4320)"
   "http://localhost:4323/health|Stream Processor Health (4323)"
   "http://localhost:8123/ping|ClickHouse Ping (8123)"
-  "http://localhost:8083/healthz|OpenFGA Healthz (8083)"
   "http://localhost:8082/debug/ready|Zitadel Ready (8082)"
 )
 

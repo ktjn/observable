@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dependency failure and recovery tests.
-# Kills each infrastructure dependency (Redpanda, ClickHouse, PostgreSQL,
-# OpenFGA) one at a time, verifies fail-closed behavior, restarts the
+# Kills each infrastructure dependency (Redpanda, ClickHouse, PostgreSQL)
+# one at a time, verifies fail-closed behavior, restarts the
 # dependency, and confirms the pipeline recovers.
 #
 # Requires the Observable stack to be running (docker compose up -d).
@@ -274,45 +274,6 @@ test_postgresql_failure() {
   echo "=== PostgreSQL test PASSED ==="
 }
 
-test_openfga_failure() {
-  echo ""
-  echo "=== Test: OpenFGA interruption and recovery ==="
-
-  echo "1. Killing OpenFGA..."
-  kill_service openfga
-
-  echo "2. Verifying ingestion still works (OpenFGA not in ingest path)..."
-  sleep 3
-  local ingest_status
-  ingest_status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
-    -X POST "$INGEST/v1/traces" \
-    -H "Authorization: Bearer $TOKEN" \
-    -H "Content-Type: application/json" \
-    -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"fga-down-test"}}]},"scopeSpans":[{"spans":[{"traceId":"ffffffffffffffffffffffffffffffff","spanId":"1111111111111111","name":"fga-down","startTimeUnixNano":"1000000000000000000","endTimeUnixNano":"1000000005000000000","status":{"code":1}}]}]}]}' \
-    2>/dev/null || echo "000")
-  if [ "$ingest_status" -lt 400 ] && [ "$ingest_status" != "000" ]; then
-    echo "  OK (ingest works without OpenFGA: HTTP $ingest_status)"
-  else
-    echo "  WARN: ingest returned HTTP $ingest_status with OpenFGA down"
-  fi
-
-  echo "3. Verifying queries still work (OpenFGA not in query path)..."
-  local query_status
-  query_status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
-    "$QUERY/v1/services" 2>/dev/null || echo "000")
-  if [ "$query_status" -lt 400 ] && [ "$query_status" != "000" ]; then
-    echo "  OK (queries work without OpenFGA: HTTP $query_status)"
-  else
-    echo "  WARN: query returned HTTP $query_status with OpenFGA down"
-  fi
-
-  echo "4. Restarting OpenFGA..."
-  restart_service openfga
-  wait_for_url "http://localhost:8083/healthz" "OpenFGA" 30 2
-
-  echo "=== OpenFGA test PASSED ==="
-}
-
 main() {
   require_command curl
   require_command jq
@@ -324,7 +285,6 @@ main() {
   test_redpanda_failure
   test_clickhouse_failure
   test_postgresql_failure
-  test_openfga_failure
 
   echo ""
   echo "=== ALL DEPENDENCY FAILURE TESTS PASSED ==="
