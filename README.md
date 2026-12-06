@@ -19,7 +19,7 @@ metrics, alerting, dashboards, and natural-language querying, in one product.
 
 **[Try the browser-only playground](https://ktjn.github.io/observable/)** — the real production UI
 running entirely client-side against synthetic demo data (no backend, no signup). See
-[docs/superpowers/plans/2026-08-21-github-pages-wasm-playground.md](docs/superpowers/plans/2026-08-21-github-pages-wasm-playground.md)
+[docs/archive/superpowers/plans/2026-08-21-github-pages-wasm-playground.md](docs/archive/superpowers/plans/2026-08-21-github-pages-wasm-playground.md)
 for how it works.
 
 The `2.0` line is now merged into `main`, aligning Observable with the observability
@@ -31,7 +31,7 @@ business specification v2.7.3 (`spec/business/`, merged into [spec/system.yaml](
 > Observable `0.1.0` was the initial evaluation baseline; storage schemas, APIs, Helm values,
 > and upgrade procedures follow the `2.0` contracts on `main`.
 
-Business specification provenance and the 0.7.0 metamodel baseline are documented in [the 2.6 alignment plan](docs/plans/spec-alignment-v2.6.md) and [ROADMAP.md](ROADMAP.md). Run `bash scripts/spec-gate.sh` after specification changes.
+Business specification provenance and the 0.7.0 metamodel baseline are documented in [the 2.6 alignment plan](docs/archive/plans/spec-alignment-v2.6.md) and [ROADMAP.md](ROADMAP.md). Run `bash scripts/spec-gate.sh` after specification changes.
 
 ## Architecture
 
