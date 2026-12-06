@@ -61,6 +61,8 @@ vi.mock("../lib/theme", () => ({
     setPreference: vi.fn(),
     contrastPreference: "default",
     setContrastPreference: vi.fn(),
+    palettePreference: "designed",
+    setPalettePreference: vi.fn(),
   }),
 }));
 

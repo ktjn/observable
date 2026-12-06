@@ -95,6 +95,8 @@
     color-scheme: light dark;
     --bg: var(--ds-color-background-default);
     --surface: var(--ds-color-background-subtle);
+    --surface-1: var(--ds-color-background-subtle);
+    --surface-2: var(--ds-color-background-muted);
     --surface-subtle: var(--ds-color-background-muted);
     --border: var(--ds-color-border-default);
     --border-strong: var(--ds-color-border-strong);
@@ -129,6 +131,110 @@
     --radius-sm: var(--ds-radius-control);
     --radius-md: var(--ds-radius-surface);
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  [data-color-scheme="light"] {
+    color-scheme: light;
+  }
+
+  [data-color-scheme="dark"] {
+    color-scheme: dark;
+  }
+
+  [data-palette="slate-indigo"][data-color-scheme="light"] {
+    --ds-color-background-default: #ffffff;
+    --ds-color-background-subtle: #f8fafc;
+    --ds-color-background-muted: #f1f5f9;
+    --ds-color-background-selected: #eef2ff;
+    --ds-color-foreground-default: #0f172a;
+    --ds-color-foreground-muted: #475569;
+    --ds-color-border-default: #e2e8f0;
+    --ds-color-border-strong: #94a3b8;
+    --ds-color-border-focus: #6366f1;
+    --ds-color-action-primary-default: #4338ca;
+    --ds-color-action-primary-hover: #3730a3;
+    --ds-color-action-primary-active: #312e81;
+    --ds-color-action-primary-foreground: #ffffff;
+  }
+
+  [data-palette="slate-indigo"][data-color-scheme="dark"] {
+    --ds-color-background-default: #0b0e14;
+    --ds-color-background-subtle: #131720;
+    --ds-color-background-muted: #1b202c;
+    --ds-color-background-selected: #1e2340;
+    --ds-color-foreground-default: #f1f5f9;
+    --ds-color-foreground-muted: #94a3b8;
+    --ds-color-border-default: #232a3b;
+    --ds-color-border-strong: #3a455e;
+    --ds-color-border-focus: #818cf8;
+    --ds-color-action-primary-default: #818cf8;
+    --ds-color-action-primary-hover: #a5b4fc;
+    --ds-color-action-primary-active: #6366f1;
+    --ds-color-action-primary-foreground: #0b0e14;
+  }
+
+  [data-palette="obsidian-blue"][data-color-scheme="light"] {
+    --ds-color-background-default: #ffffff;
+    --ds-color-background-subtle: #f4f5f5;
+    --ds-color-background-muted: #e9edf2;
+    --ds-color-background-selected: #e8f1fd;
+    --ds-color-foreground-default: #111217;
+    --ds-color-foreground-muted: #4b5563;
+    --ds-color-border-default: #dce1e8;
+    --ds-color-border-strong: #8c96a6;
+    --ds-color-border-focus: #3274d9;
+    --ds-color-action-primary-default: #1f60c4;
+    --ds-color-action-primary-hover: #184ea3;
+    --ds-color-action-primary-active: #143f85;
+    --ds-color-action-primary-foreground: #ffffff;
+  }
+
+  [data-palette="obsidian-blue"][data-color-scheme="dark"] {
+    --ds-color-background-default: #111217;
+    --ds-color-background-subtle: #181b1f;
+    --ds-color-background-muted: #22252b;
+    --ds-color-background-selected: #1b283d;
+    --ds-color-foreground-default: #f3f4f6;
+    --ds-color-foreground-muted: #9ca3af;
+    --ds-color-border-default: #262a33;
+    --ds-color-border-strong: #3e4554;
+    --ds-color-border-focus: #6e9fff;
+    --ds-color-action-primary-default: #6e9fff;
+    --ds-color-action-primary-hover: #8eb5ff;
+    --ds-color-action-primary-active: #5794f2;
+    --ds-color-action-primary-foreground: #111217;
+  }
+
+  [data-palette="charcoal-primer"][data-color-scheme="light"] {
+    --ds-color-background-default: #ffffff;
+    --ds-color-background-subtle: #f6f8fa;
+    --ds-color-background-muted: #eaeef2;
+    --ds-color-background-selected: #ddf4ff;
+    --ds-color-foreground-default: #1f2328;
+    --ds-color-foreground-muted: #59636e;
+    --ds-color-border-default: #d1d9e0;
+    --ds-color-border-strong: #818b98;
+    --ds-color-border-focus: #0969da;
+    --ds-color-action-primary-default: #0969da;
+    --ds-color-action-primary-hover: #0757b8;
+    --ds-color-action-primary-active: #054899;
+    --ds-color-action-primary-foreground: #ffffff;
+  }
+
+  [data-palette="charcoal-primer"][data-color-scheme="dark"] {
+    --ds-color-background-default: #0d1117;
+    --ds-color-background-subtle: #161b22;
+    --ds-color-background-muted: #21262d;
+    --ds-color-background-selected: #162436;
+    --ds-color-foreground-default: #f0f6fc;
+    --ds-color-foreground-muted: #9198a1;
+    --ds-color-border-default: #262c36;
+    --ds-color-border-strong: #3d444d;
+    --ds-color-border-focus: #58a6ff;
+    --ds-color-action-primary-default: #58a6ff;
+    --ds-color-action-primary-hover: #79b8ff;
+    --ds-color-action-primary-active: #388bfd;
+    --ds-color-action-primary-foreground: #0d1117;
   }
 }
 
