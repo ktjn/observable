@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Hot-reload one or more Observable services into a running kind testbench cluster
+# Hot-reload one or more Observable services into a running kind cluster
 # without recreating the cluster.
 #
 # Typical development loop:
 #
 #   # One-time setup — cluster keeps running after Ctrl+C:
-#   bash scripts/testbench.sh --keep-cluster
+#   bash scripts/kind-test.sh --keep-cluster
 #
 #   # After each code change (seconds, not minutes):
 #   bash scripts/dev-reload.sh --service query-api
@@ -36,11 +36,6 @@
 #                          backend
 #                        Frontend:
 #                          frontend
-#                        Testbench services:
-#                          testbench-api, testbench-frontend,
-#                          testbench-worker, testbench-loadgen
-#                        Shorthand for all testbench services:
-#                          testbench
 #                        Rebuild and redeploy everything:
 #                          all  (default)
 #
@@ -66,7 +61,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 CLUSTER_NAME="observable-test"
 OBSERVABLE_NS="observable"
-TESTBENCH_NS="testbench"
 SERVICE="all"
 SKIP_BUILD=false
 RUN_TESTS=false
@@ -113,7 +107,7 @@ if ! kind get clusters 2>/dev/null | grep -q "^${CLUSTER_NAME}$"; then
   echo "ERROR: kind cluster '$CLUSTER_NAME' is not running." >&2
   echo "" >&2
   echo "Start it first with:" >&2
-  echo "  bash scripts/testbench.sh --keep-cluster" >&2
+  echo "  bash scripts/kind-test.sh --keep-cluster" >&2
   echo "" >&2
   exit 1
 fi
@@ -165,35 +159,15 @@ case "$SERVICE" in
     mapfile -t RELOAD_TARGETS < <(rust_backend_targets)
     RELOAD_TARGETS+=(
       "$(component_target frontend)"
-      "testbench-api:local|${REPO_ROOT}/testbench/api|${TESTBENCH_NS}|shop-api"
-      "testbench-frontend:local|${REPO_ROOT}/testbench/frontend|${TESTBENCH_NS}|shop-frontend"
-      "testbench-worker:local|${REPO_ROOT}/testbench/worker|${TESTBENCH_NS}|shop-worker"
-      "testbench-loadgen:local|${REPO_ROOT}/testbench/loadgen|${TESTBENCH_NS}|shop-loadgen"
     ) ;;
   backend)
     mapfile -t RELOAD_TARGETS < <(rust_backend_targets) ;;
   query-api|stream-processor|ingest-gateway|storage-writer|auth-service|alert-evaluator|admin-service|catalog-service|health-service|frontend)
     RELOAD_TARGETS=("$(component_target "$SERVICE")") ;;
-  testbench)
-    RELOAD_TARGETS=(
-      "testbench-api:local|${REPO_ROOT}/testbench/api|${TESTBENCH_NS}|shop-api"
-      "testbench-frontend:local|${REPO_ROOT}/testbench/frontend|${TESTBENCH_NS}|shop-frontend"
-      "testbench-worker:local|${REPO_ROOT}/testbench/worker|${TESTBENCH_NS}|shop-worker"
-      "testbench-loadgen:local|${REPO_ROOT}/testbench/loadgen|${TESTBENCH_NS}|shop-loadgen"
-    ) ;;
-  testbench-api)
-    RELOAD_TARGETS=("testbench-api:local|${REPO_ROOT}/testbench/api|${TESTBENCH_NS}|shop-api") ;;
-  testbench-frontend)
-    RELOAD_TARGETS=("testbench-frontend:local|${REPO_ROOT}/testbench/frontend|${TESTBENCH_NS}|shop-frontend") ;;
-  testbench-worker)
-    RELOAD_TARGETS=("testbench-worker:local|${REPO_ROOT}/testbench/worker|${TESTBENCH_NS}|shop-worker") ;;
-  testbench-loadgen)
-    RELOAD_TARGETS=("testbench-loadgen:local|${REPO_ROOT}/testbench/loadgen|${TESTBENCH_NS}|shop-loadgen") ;;
   *)
     echo "ERROR: unknown service '$SERVICE'." >&2
     echo "       Valid values: all, backend, query-api, stream-processor, ingest-gateway," >&2
-    echo "       storage-writer, auth-service, alert-evaluator, admin-service, catalog-service, health-service, frontend," >&2
-    echo "       testbench, testbench-api, testbench-frontend, testbench-worker, testbench-loadgen" >&2
+    echo "       storage-writer, auth-service, alert-evaluator, admin-service, catalog-service, health-service, frontend" >&2
     exit 1 ;;
 esac
 
@@ -273,7 +247,6 @@ if [[ "$RUN_TESTS" == "true" ]]; then
     ok "Frontend tests passed"
   fi
 
-  # Always run for testbench changes too (no dedicated tests, skip silently)
 fi
 
 # ---------------------------------------------------------------------------
@@ -297,10 +270,8 @@ fi
 
 log "Reload complete"
 info ""
-info "  Observable frontend:  http://localhost:8080/"
-info "  Testbench shop:       http://localhost:3000/"
+info "  Observable frontend:  kubectl port-forward -n ${OBSERVABLE_NS} service/frontend 8080:80"
 info ""
 info "Useful debug commands:"
 info "  kubectl logs -f -n ${OBSERVABLE_NS} deploy/query-api"
-info "  kubectl logs -f -n ${TESTBENCH_NS} deploy/shop-loadgen"
 info ""

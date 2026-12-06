@@ -55,7 +55,7 @@ The initial logical components are those defined by ADR-035 and docs/component-d
 | observable-query | `services/query-api`, `libs/query-core` |
 | observable-alerting | `services/alert-evaluator` plus explicitly assigned extraction slices |
 | observable-web | `apps/frontend`, playground ownership per decomposition |
-| observable-distribution | Compose, Helm, demos, testbench, full-stack E2E |
+| observable-distribution | Compose, Helm, demos, full-stack E2E |
 
 These are **target boundaries**, not assertions that today's physical ownership is already exclusive. Before enforcement, produce a reviewed path inventory and classify ambiguous areas. `libs/domain-core`, `libs/observable-config`, `libs/observable-telemetry`, `libs/test-support`, `libs/playground-wasm`, generated files, shared migrations, root manifests and scripts require explicit assignment or shared-resource locks. No broad wildcard may silently grant overlapping writes.
 

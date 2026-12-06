@@ -32,8 +32,6 @@ Options:
 
 Prerequisites:
   The Observable API must be reachable at --url.
-  With the kind testbench: start with 'bash scripts/testbench.sh --keep-cluster'
-  then access at http://localhost:8080.
 """
 
 from __future__ import annotations

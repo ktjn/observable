@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for kind-test.sh and testbench.sh. Source this file; do not execute directly.
+# Shared helpers for kind-test.sh. Source this file; do not execute directly.
 
 log()  { echo ""; echo "==> [$(date +%H:%M:%S)] $*"; }
 info() { echo "    $*"; }
@@ -89,7 +89,7 @@ wait_for_rollouts_parallel() {
 }
 
 # build_images_parallel <"tag:variant:context" ...>
-# Entry format matches TESTBENCH_IMAGES array: "image-tag:image-variant:build-context"
+# Entry format: "image-tag:image-variant:build-context"
 build_images_parallel() {
   local pids=() tags=()
   for entry in "$@"; do
