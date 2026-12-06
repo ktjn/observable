@@ -84,11 +84,11 @@ export function toY(
 
 export function changeEventColor(eventType: ChangeEvent["event_type"]): string {
   switch (eventType) {
-    case "incident":       return "#ef4444";
-    case "feature_flag":   return "#8b5cf6";
-    case "config_change":  return "#3b82f6";
-    case "migration":      return "#f97316";
-    default:               return "#9ca3af";
+    case "incident":       return "var(--ds-color-status-danger-foreground)";
+    case "feature_flag":   return "var(--ds-color-data-series-7)";
+    case "config_change":  return "var(--ds-color-data-series-5)";
+    case "migration":      return "var(--ds-color-data-series-4)";
+    default:               return "var(--ds-color-data-series-other)";
   }
 }
 

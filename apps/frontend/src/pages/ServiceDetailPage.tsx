@@ -634,7 +634,7 @@ function ResponseTimeGraphSection({
   const p95Series: TimeSeriesSeries = {
     key: "p95",
     label: "P95",
-    color: "#818cf8",
+    color: "var(--ds-color-data-series-1)",
     aggregation: "p95",
     unit: "ms",
     formatY: (v) => `${Math.round(v)}ms`,
@@ -644,7 +644,7 @@ function ResponseTimeGraphSection({
   const p50Series: TimeSeriesSeries = {
     key: "p50",
     label: "P50",
-    color: "#34d399",
+    color: "var(--ds-color-data-series-2)",
     aggregation: "p50",
     unit: "ms",
     formatY: (v) => `${Math.round(v)}ms`,
@@ -657,7 +657,7 @@ function ResponseTimeGraphSection({
   const rateSeries: TimeSeriesSeries = {
     key: "request_rate",
     label: "Req/s",
-    color: "#fb923c",
+    color: "var(--ds-color-data-series-3)",
     dashed: true,
     aggregation: "rate",
     unit: "rps",
@@ -668,13 +668,14 @@ function ResponseTimeGraphSection({
     })),
   };
 
-  const series: TimeSeriesSeries[] = [p95Series, p50Series, rateSeries];
+  const responseTimeSeries: TimeSeriesSeries[] = [p95Series, p50Series];
+  const throughputSeries: TimeSeriesSeries[] = [rateSeries];
   if (compareRange && baselineData?.buckets?.length) {
     const offsetMs = fromMs - compareRange.fromMs;
-    series.push({
+    responseTimeSeries.push({
       key: "p95_baseline",
       label: "P95 Baseline",
-      color: "#94a3b8",
+      color: "var(--ds-color-data-series-1)",
       dashed: true,
       aggregation: "p95",
       unit: "ms",
@@ -684,10 +685,10 @@ function ResponseTimeGraphSection({
         value: b.p95_ms,
       })),
     });
-    series.push({
+    throughputSeries.push({
       key: "request_rate_baseline",
       label: "Req/s Baseline",
-      color: "#cbd5e1",
+      color: "var(--ds-color-data-series-3)",
       dashed: true,
       aggregation: "rate",
       unit: "rps",
@@ -772,14 +773,27 @@ function ResponseTimeGraphSection({
         </div>
       )}
       <TimeSeriesGraph
-        series={series}
+        series={responseTimeSeries}
         deploymentMarkers={deploymentData?.items ?? []}
         changeEvents={changeEventData?.items ?? []}
         rangeStartMs={fromMs}
         rangeEndMs={toMs}
         eyebrow="Performance"
-        title="Response Time & Throughput"
-        ariaLabel="Service response time and throughput graph"
+        title="Response Time"
+        ariaLabel="Service response time graph"
+        onRangeSelect={setCustomRange}
+        isZoomed={isPinned}
+        onResetZoom={clearCustomRange}
+      />
+      <TimeSeriesGraph
+        series={throughputSeries}
+        deploymentMarkers={deploymentData?.items ?? []}
+        changeEvents={changeEventData?.items ?? []}
+        rangeStartMs={fromMs}
+        rangeEndMs={toMs}
+        eyebrow="Performance"
+        title="Throughput"
+        ariaLabel="Service throughput graph"
         onRangeSelect={setCustomRange}
         isZoomed={isPinned}
         onResetZoom={clearCustomRange}

@@ -3,11 +3,11 @@ import type { DeploymentMarker } from "../api/deployments";
 
 export function markerColor(status: string): string {
   switch (status) {
-    case "success":     return "#22c55e";
-    case "in_progress": return "#3b82f6";
-    case "failed":      return "#ef4444";
-    case "rolled_back": return "#f97316";
-    default:            return "#9ca3af";
+    case "success":     return "var(--ds-color-status-success-foreground)";
+    case "in_progress": return "var(--ds-color-status-info-foreground)";
+    case "failed":      return "var(--ds-color-status-danger-foreground)";
+    case "rolled_back": return "var(--ds-color-status-warning-foreground)";
+    default:            return "var(--ds-color-data-series-other)";
   }
 }
 
@@ -50,7 +50,7 @@ export function DeploymentTimeline({ markers, rangeStartMs, rangeEndMs }: Props)
         <line
           x1={0} y1={lineY + lineHeight / 2}
           x2={width} y2={lineY + lineHeight / 2}
-          stroke="#374151" strokeWidth={1}
+          stroke="var(--ds-color-border-strong)" strokeWidth={1}
         />
         {markers.map((m) => {
           const x = markerPosition(
