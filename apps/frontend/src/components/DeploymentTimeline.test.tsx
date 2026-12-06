@@ -29,9 +29,14 @@ describe("markerPosition", () => {
 });
 
 describe("markerColor", () => {
-  it("returns green for success",       () => expect(markerColor("success")).toBe("#22c55e"));
-  it("returns blue for in_progress",    () => expect(markerColor("in_progress")).toBe("#3b82f6"));
-  it("returns red for failed",          () => expect(markerColor("failed")).toBe("#ef4444"));
-  it("returns orange for rolled_back",  () => expect(markerColor("rolled_back")).toBe("#f97316"));
-  it("returns grey for unknown status", () => expect(markerColor("unknown")).toBe("#9ca3af"));
+  it("returns success foreground for success", () =>
+    expect(markerColor("success")).toBe("var(--ds-color-status-success-foreground)"));
+  it("returns info foreground for in_progress", () =>
+    expect(markerColor("in_progress")).toBe("var(--ds-color-status-info-foreground)"));
+  it("returns danger foreground for failed", () =>
+    expect(markerColor("failed")).toBe("var(--ds-color-status-danger-foreground)"));
+  it("returns warning foreground for rolled_back", () =>
+    expect(markerColor("rolled_back")).toBe("var(--ds-color-status-warning-foreground)"));
+  it("returns series-other for unknown status", () =>
+    expect(markerColor("unknown")).toBe("var(--ds-color-data-series-other)"));
 });

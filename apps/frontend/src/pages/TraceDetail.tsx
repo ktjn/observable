@@ -46,20 +46,23 @@ function buildDepthMap(spans: Span[]): Map<string, number> {
 }
 
 const SERVICE_COLORS = [
-  "var(--brand)",
-  "#7c3aed",
-  "#0891b2",
-  "#059669",
-  "#d97706",
-  "#db2777",
-  "#6d28d9",
-  "#0284c7",
+  "var(--ds-color-data-series-1)",
+  "var(--ds-color-data-series-2)",
+  "var(--ds-color-data-series-3)",
+  "var(--ds-color-data-series-4)",
+  "var(--ds-color-data-series-5)",
+  "var(--ds-color-data-series-6)",
+  "var(--ds-color-data-series-7)",
+  "var(--ds-color-data-series-8)",
 ];
+const SERVICE_OTHER_COLOR = "var(--ds-color-data-series-other)";
 
-function serviceColor(name: string): string {
-  let h = 0;
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) & 0xffff;
-  return SERVICE_COLORS[h % SERVICE_COLORS.length];
+function serviceColor(name: string, uniqueServices: string[]): string {
+  const index = uniqueServices.indexOf(name);
+  if (index < 0 || index >= SERVICE_COLORS.length) {
+    return SERVICE_OTHER_COLOR;
+  }
+  return SERVICE_COLORS[index];
 }
 
 function TimeRuler({ totalMs }: { totalMs: number }) {
@@ -353,7 +356,7 @@ export function TraceDetail({ traceId, spans, events }: Props) {
             <span
               aria-hidden="true"
               className="inline-block h-2 w-2 rounded-full shrink-0"
-              style={{ background: serviceColor(name) }}
+              style={{ background: serviceColor(name, uniqueServices) }}
             />
             {name}
           </span>
@@ -387,7 +390,7 @@ export function TraceDetail({ traceId, spans, events }: Props) {
                 const color =
                   span.status_code === "ERROR"
                     ? "var(--bad)"
-                    : serviceColor(span.service_name);
+                    : serviceColor(span.service_name, uniqueServices);
                 const isErrorSpan = span.status_code === "ERROR";
                 return (
                   <div
