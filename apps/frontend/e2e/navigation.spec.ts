@@ -789,3 +789,84 @@ test.describe("panel screenshots (post-fix baselines)", () => {
     await page.screenshot({ path: "e2e/screenshots/panel-span-open.png", fullPage: true });
   });
 });
+
+// ── Metrics explorer interactions ─────────────────────────────────────────────
+
+test.describe("metrics explorer interactions", () => {
+  test("compares metrics, switches aggregation, toggles details inspector without overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockAuth(page);
+    const nowMs = Date.now();
+    const makePoints = (base: number) =>
+      Array.from({ length: 12 }, (_, k) => ({
+        tenant_id: "00000000-0000-0000-0000-000000000001",
+        metric_series_id: "s-1",
+        metric_name: "http_requests_total",
+        service_name: "checkout",
+        time_unix_nano: (nowMs - (11 - k) * 300_000) * 1_000_000,
+        value_double: base + k * 60,
+      }));
+
+    await page.route("**/v1/metrics", (route) =>
+      route.fulfill({
+        json: {
+          metrics: [
+            {
+              tenant_id: "00000000-0000-0000-0000-000000000001",
+              metric_name: "http_requests_total",
+              description: "Total HTTP requests",
+              unit: "count",
+              metric_type: "counter",
+              is_monotonic: true,
+              aggregation_temporality: "cumulative",
+              service_name: "checkout",
+              environment: "prod",
+              series_count: 12,
+            },
+            {
+              tenant_id: "00000000-0000-0000-0000-000000000001",
+              metric_name: "http_errors_total",
+              description: "Total HTTP 5xx errors",
+              unit: "count",
+              metric_type: "counter",
+              is_monotonic: true,
+              aggregation_temporality: "cumulative",
+              service_name: "checkout",
+              environment: "prod",
+              series_count: 4,
+            },
+          ],
+        },
+      }),
+    );
+    await page.route("**/v1/metrics/points**", (route) => {
+      const url = new URL(route.request().url());
+      const name = url.searchParams.get("metric_name");
+      return route.fulfill({
+        json: { points: makePoints(name === "http_errors_total" ? 20 : 200) },
+      });
+    });
+
+    await page.goto("/metrics");
+    await page.waitForSelector("table[aria-label='Service metrics']");
+    await page.waitForSelector('[aria-label^="Graph for"]');
+
+    await page.getByRole("button", { name: "Compare http_errors_total" }).click();
+    await expect(page.locator("polyline[data-series-key]")).toHaveCount(2);
+
+    await page.getByLabel("Metric aggregation").selectOption("raw");
+    await expect(page.getByLabel("Metric aggregation")).toHaveValue("raw");
+
+    await page.getByRole("button", { name: "Details" }).click();
+    await expect(page.getByLabel("Selected metric details")).toBeVisible();
+
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    expect(scrollWidth).toBeLessThanOrEqual(viewportWidth + 1);
+
+    await page.getByLabel("Selected metric details").getByRole("button", { name: "Close" }).click();
+    await expect(page.getByLabel("Selected metric details")).toBeHidden();
+  });
+});

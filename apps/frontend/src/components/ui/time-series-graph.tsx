@@ -9,7 +9,7 @@ export interface TimeSeriesPoint {
   value: number | null;
 }
 
-export type SeriesAggregation = "count" | "rate" | "p50" | "p95" | "avg" | "sum" | "raw";
+export type SeriesAggregation = "count" | "rate" | "p50" | "p95" | "avg" | "sum" | "min" | "max" | "raw";
 
 export interface TimeSeriesSeries {
   key: string;
@@ -42,6 +42,7 @@ export interface TimeSeriesGraphProps {
   /** When true and onRangeSelect/onResetZoom are provided, shows a Reset zoom control. */
   isZoomed?: boolean;
   onResetZoom?: () => void;
+  sharedYAxis?: boolean;
 }
 
 const PLOT_TOP = 10;
@@ -89,13 +90,14 @@ export function buildSeriesSegments(
   width: number,
   plotTop: number,
   plotBottom: number,
+  yBounds?: { min: number; max: number },
 ): string[] {
   const numericValues = series.points
     .map((p) => p.value)
     .filter((v): v is number => v !== null && Number.isFinite(v));
   if (numericValues.length === 0) return [];
-  const min = Math.min(...numericValues);
-  const max = Math.max(...numericValues);
+  const min = yBounds ? yBounds.min : Math.min(...numericValues);
+  const max = yBounds ? yBounds.max : Math.max(...numericValues);
 
   const segments: string[] = [];
   let current: string[] = [];
@@ -141,6 +143,7 @@ export function TimeSeriesGraph({
   onRangeSelect,
   isZoomed = false,
   onResetZoom,
+  sharedYAxis = false,
 }: TimeSeriesGraphProps) {
   const wrapperRef = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(400);
@@ -250,6 +253,27 @@ export function TimeSeriesGraph({
     }
   }
 
+  const allNumericValues = series
+    .flatMap((s) => s.points.map((p) => p.value))
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  const globalYBounds =
+    allNumericValues.length > 0
+      ? { min: Math.min(...allNumericValues), max: Math.max(...allNumericValues) }
+      : undefined;
+  const activeSharedBounds = sharedYAxis ? globalYBounds : undefined;
+
+  function seriesYBounds(s: TimeSeriesSeries): { min: number; max: number } | undefined {
+    if (activeSharedBounds) return activeSharedBounds;
+    const vals = s.points.map((p) => p.value).filter((v): v is number => v !== null && Number.isFinite(v));
+    if (vals.length === 0) return undefined;
+    return { min: Math.min(...vals), max: Math.max(...vals) };
+  }
+
+  function formatTickValue(v: number): string {
+    if (series[0]?.formatY) return series[0].formatY(v);
+    return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  }
+
   return (
     <section
       ref={wrapperRef}
@@ -339,23 +363,46 @@ export function TimeSeriesGraph({
             <line key={y} x1={0} y1={y} x2={width} y2={y} stroke="var(--border)" strokeWidth={0.5} />
           ))}
 
-          {/* Y-axis max label */}
           {series.length > 0 &&
+            globalYBounds &&
             (() => {
-              const allValues = series
-                .flatMap((s) => s.points.map((p) => p.value))
-                .filter((v): v is number => v !== null && Number.isFinite(v));
-              const max = allValues.length > 0 ? Math.max(...allValues) : 0;
-              const label = series[0].formatY ? series[0].formatY(max) : String(max);
+              const { min, max } = globalYBounds;
+              const mid = (min + max) / 2;
               return (
-                <text x={4} y={PLOT_TOP + 8} fontSize={10} fill="var(--muted)" textAnchor="start">
-                  {label}
-                </text>
+                <>
+                  <text x={4} y={PLOT_TOP + 8} fontSize={10} fill="var(--muted)" textAnchor="start">
+                    {formatTickValue(max)}
+                  </text>
+                  {max !== min && (
+                    <>
+                      <text
+                        x={4}
+                        y={Math.round((PLOT_TOP + plotBottom) / 2) + 3}
+                        fontSize={10}
+                        fill="var(--muted)"
+                        textAnchor="start"
+                      >
+                        {formatTickValue(mid)}
+                      </text>
+                      <text x={4} y={plotBottom - 2} fontSize={10} fill="var(--muted)" textAnchor="start">
+                        {formatTickValue(min)}
+                      </text>
+                    </>
+                  )}
+                </>
               );
             })()}
 
           {series.flatMap((s) =>
-            buildSeriesSegments(s, rangeStartMs, rangeEndMs, width, PLOT_TOP, plotBottom).map((pts, idx) => (
+            buildSeriesSegments(
+              s,
+              rangeStartMs,
+              rangeEndMs,
+              width,
+              PLOT_TOP,
+              plotBottom,
+              activeSharedBounds,
+            ).map((pts, idx) => (
               <polyline
                 // biome-ignore lint/suspicious/noArrayIndexKey: segment index is scoped to one series key and segments are positional by construction; the polyline is stateless
                 key={`${s.key}-${idx}`}
@@ -368,6 +415,23 @@ export function TimeSeriesGraph({
               />
             )),
           )}
+
+          {hoverX != null &&
+            series.map((s) => {
+              const pt = nearestPoint(s);
+              const bounds = seriesYBounds(s);
+              if (!pt || pt.value === null || !Number.isFinite(pt.value) || !bounds) return null;
+              return (
+                <circle
+                  key={`hover-${s.key}`}
+                  data-series-hover={s.key}
+                  cx={toX(pt.timestampMs, rangeStartMs, rangeEndMs, width)}
+                  cy={toY(pt.value, bounds.min, bounds.max, PLOT_TOP, plotBottom)}
+                  r={3}
+                  fill={s.color}
+                />
+              );
+            })}
 
           {deploymentMarkers.map((m) => {
             const x = markerPosition(new Date(m.started_at).getTime(), rangeStartMs, rangeEndMs, width);
@@ -474,11 +538,22 @@ export function TimeSeriesGraph({
             })()}
         </svg>
 
-        {hoverX != null && (
+        {hoverX != null && hoverTimestampMs != null && (
           <div
-            className="pointer-events-none absolute z-10 min-w-[110px] border border-[var(--border)] bg-[var(--surface)] p-2 text-xs shadow-md"
-            style={{ left: hoverX + 10, top: PLOT_TOP }}
+            data-testid="chart-hover-tooltip"
+            className="pointer-events-none absolute z-10 min-w-[130px] border border-[var(--border)] bg-[var(--surface)] p-2 text-xs shadow-md"
+            style={
+              hoverX > width * 0.62
+                ? { right: Math.max(4, width - hoverX + 10), top: PLOT_TOP }
+                : { left: hoverX + 10, top: PLOT_TOP }
+            }
           >
+            <div
+              data-testid="chart-hover-time"
+              className="mb-1 text-[10px] font-semibold text-[var(--muted)]"
+            >
+              {formatTimeLabel(hoverTimestampMs)}
+            </div>
             {series.map((s) => {
               const pt = nearestPoint(s);
               if (!pt) return null;

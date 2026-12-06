@@ -475,7 +475,9 @@ function ServiceSignalTabs({ serviceName, activeTab }: { serviceName: string; ac
         ))}
       </nav>
       {activeTab === "logs" && <ServiceLogsTab serviceName={serviceName} />}
-      {activeTab === "metrics" && <ServiceMetricsWorkspace initialService={serviceName} />}
+      {activeTab === "metrics" && (
+        <ServiceMetricsWorkspace initialService={serviceName} lockedService showHeader={false} />
+      )}
       {activeTab === "traces" && <ServiceTracesTab serviceName={serviceName} />}
       {activeTab === "infrastructure" && <ServiceInfraPanel serviceName={serviceName} />}
       {activeTab === "deployments" && <ServiceDeploymentsTab serviceName={serviceName} />}
