@@ -531,12 +531,12 @@ export function IncidentDetailPage() {
               if (dt !== 0) return dt;
               return a.event_type.localeCompare(b.event_type) || a.actor.localeCompare(b.actor);
             })
-            .map((event: IncidentEventItem & { clock_uncertain?: boolean }, idx: number) => {
+            .map((event: IncidentEventItem & { clock_uncertain?: boolean }) => {
               const showLink = LINKED_EVENT_TYPES.has(event.event_type) && data.triggered_by_rule_id !== null;
               const isClockUncertain =
                 Boolean(event.clock_uncertain) || Date.parse(event.event_time) > Date.now() + 60_000;
               return (
-                <div key={idx} className="flex gap-3">
+                <div key={`${event.event_time}-${event.event_type}-${event.actor}`} className="flex gap-3">
                   <div className="font-mono text-base leading-none text-[var(--muted)] w-4 flex-shrink-0">
                     {eventGlyph(event.event_type)}
                   </div>

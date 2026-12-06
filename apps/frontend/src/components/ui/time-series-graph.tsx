@@ -358,6 +358,7 @@ export function TimeSeriesGraph({
           {series.flatMap((s) =>
             buildSeriesSegments(s, rangeStartMs, rangeEndMs, width, PLOT_TOP, plotBottom).map((pts, idx) => (
               <polyline
+                // biome-ignore lint/suspicious/noArrayIndexKey: segment index is scoped to one series key and segments are positional by construction; the polyline is stateless
                 key={`${s.key}-${idx}`}
                 data-series-key={s.key}
                 points={pts}

@@ -1,3 +1,8 @@
+/** biome-ignore-all lint/suspicious/noArrayIndexKey: these tables render query
+ * result frames. The rows carry no domain identity, position is their identity
+ * (one column literally renders the 1-based rank), the whole frame is replaced
+ * on every query, and the rows hold no state that could be mismatched.
+ */
 /**
  * VisualizationPanel — auto-selects rendering based on VisualizationFrame.frame_type.
  *

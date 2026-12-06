@@ -1,3 +1,8 @@
+/** biome-ignore-all lint/correctness/useJsxKeyInIterable: the JSX in these
+ * `cells` arrays is not rendered as a list. CatalogTable destructures each row
+ * and wraps every cell in its own `<td key={headings[index]}>`, so these nodes
+ * are element children, not array members, and React requires no key on them.
+ */
 import { useState, type FormEvent } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "../../components/ui/button";

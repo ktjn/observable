@@ -195,6 +195,7 @@ export function ExplorerControlsBar({
         <div className="flex flex-wrap items-center gap-1.5 text-xs" data-testid="incremental-filter-chips">
           <span className="text-[var(--muted)]">Refinements:</span>
           {refinements.map((r, idx) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: index only disambiguates repeated field=value refinements; the chip is stateless
             <Badge key={`${r.field}-${r.value}-${idx}`} tone="info">
               {r.field}={r.value}
             </Badge>
