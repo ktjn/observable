@@ -120,7 +120,7 @@ test.describe("log explorer", () => {
     await page.goto("/logs");
     await page.waitForSelector('[aria-label="Log results"]');
     const errorRow = page.locator('[aria-label="Log results"] tbody tr').first();
-    await expect(errorRow).toHaveClass(/border-l-\[var\(--bad\)\]/);
+    await expect(errorRow).toHaveClass(/border-l-\[var\(--status-danger-solid\)\]/);
   });
 
   test("passes accessibility audit", async ({ page }) => {

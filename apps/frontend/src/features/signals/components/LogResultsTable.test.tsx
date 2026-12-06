@@ -53,7 +53,7 @@ test("renders canonical values with severity presentation and message copy", () 
   expect(within(table).getByRole("columnheader", { name: "severity_number" })).toBeInTheDocument();
   expect(within(table).getByRole("columnheader", { name: "service.name" })).toBeInTheDocument();
   expect(within(table).getByRole("columnheader", { name: "message" })).toBeInTheDocument();
-  expect(within(table).getByText("INFO")).toHaveClass("text-[var(--good)]");
+  expect(within(table).getByText("INFO")).toHaveClass("text-[var(--text)]");
   expect(within(table).getByRole("button", { name: "Copy message" })).toBeInTheDocument();
 
   fireEvent.click(within(table).getByRole("row", { name: "Open log context for checkout completed" }));

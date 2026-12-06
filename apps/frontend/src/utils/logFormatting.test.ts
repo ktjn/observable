@@ -6,20 +6,20 @@ import {
 } from "./logFormatting";
 
 describe("otelSeverity", () => {
-  it("returns TRACE with neutral tone for severity < 5", () => {
-    expect(otelSeverity(1)).toEqual({ label: "TRACE", tone: "neutral" });
-    expect(otelSeverity(4)).toEqual({ label: "TRACE", tone: "neutral" });
-    expect(otelSeverity(0)).toEqual({ label: "TRACE", tone: "neutral" });
+  it("returns TRACE with muted tone for severity < 5", () => {
+    expect(otelSeverity(1)).toEqual({ label: "TRACE", tone: "muted" });
+    expect(otelSeverity(4)).toEqual({ label: "TRACE", tone: "muted" });
+    expect(otelSeverity(0)).toEqual({ label: "TRACE", tone: "muted" });
   });
 
-  it("returns DEBUG with info tone for severity 5–8", () => {
-    expect(otelSeverity(5)).toEqual({ label: "DEBUG", tone: "info" });
-    expect(otelSeverity(8)).toEqual({ label: "DEBUG", tone: "info" });
+  it("returns DEBUG with muted tone for severity 5–8", () => {
+    expect(otelSeverity(5)).toEqual({ label: "DEBUG", tone: "muted" });
+    expect(otelSeverity(8)).toEqual({ label: "DEBUG", tone: "muted" });
   });
 
-  it("returns INFO with good tone for severity 9–12", () => {
-    expect(otelSeverity(9)).toEqual({ label: "INFO", tone: "good" });
-    expect(otelSeverity(12)).toEqual({ label: "INFO", tone: "good" });
+  it("returns INFO with default tone for severity 9–12", () => {
+    expect(otelSeverity(9)).toEqual({ label: "INFO", tone: "default" });
+    expect(otelSeverity(12)).toEqual({ label: "INFO", tone: "default" });
   });
 
   it("returns WARN with warn tone for severity 13–16", () => {

@@ -4,21 +4,29 @@
 
 export type OTelLevel = "TRACE" | "DEBUG" | "INFO" | "WARN" | "ERROR" | "FATAL";
 
-export function otelSeverity(severity: number): { label: OTelLevel; tone: "good" | "warn" | "bad" | "info" | "neutral" } {
+/**
+ * Only the levels that need attention get a colour. INFO is the overwhelming
+ * majority of any log list, so colouring it (it used to be green, with DEBUG
+ * in brand indigo) spent four hues on every screen and left ERROR competing
+ * with its own background noise. Green is reserved for states something
+ * actively asserts are good — an SLO met, a check passed — not for "ordinary".
+ */
+export type SeverityTone = "bad" | "warn" | "default" | "muted";
+
+export function otelSeverity(severity: number): { label: OTelLevel; tone: SeverityTone } {
   if (severity >= 21) return { label: "FATAL", tone: "bad" };
   if (severity >= 17) return { label: "ERROR", tone: "bad" };
   if (severity >= 13) return { label: "WARN", tone: "warn" };
-  if (severity >= 9) return { label: "INFO", tone: "good" };
-  if (severity >= 5) return { label: "DEBUG", tone: "info" };
-  return { label: "TRACE", tone: "neutral" };
+  if (severity >= 9) return { label: "INFO", tone: "default" };
+  if (severity >= 5) return { label: "DEBUG", tone: "muted" };
+  return { label: "TRACE", tone: "muted" };
 }
 
-const TONE_TEXT_CLASS: Record<ReturnType<typeof otelSeverity>["tone"], string> = {
-  good: "text-[var(--good)]",
-  warn: "text-[var(--warn)]",
-  bad: "text-[var(--bad)]",
-  info: "text-[var(--brand)]",
-  neutral: "text-[var(--muted)]",
+const TONE_TEXT_CLASS: Record<SeverityTone, string> = {
+  bad: "text-[var(--status-danger)]",
+  warn: "text-[var(--status-warning)]",
+  default: "text-[var(--text)]",
+  muted: "text-[var(--muted)]",
 };
 
 /**

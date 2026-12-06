@@ -227,7 +227,7 @@ export function TopologyMap({
           Normal
         </span>
         <span className="inline-flex items-center gap-1">
-          <span className="inline-block h-0.5 w-3" style={{ background: "var(--bad)" }} />
+          <span className="inline-block h-0.5 w-3" style={{ background: "var(--status-danger-solid)" }} />
           Error rate &gt; 5%
         </span>
       </div>
@@ -256,7 +256,7 @@ export function TopologyMap({
             refY="3.5"
             orient="auto"
           >
-            <polygon points="0 0, 10 3.5, 0 7" fill="var(--bad)" />
+            <polygon points="0 0, 10 3.5, 0 7" fill="var(--status-danger-solid)" />
           </marker>
         </defs>
 
@@ -328,7 +328,7 @@ export function TopologyMap({
                   y1={start.y}
                   x2={end.x}
                   y2={end.y}
-                  stroke={isError ? "var(--bad)" : "var(--muted)"}
+                  stroke={isError ? "var(--status-danger-solid)" : "var(--muted)"}
                   strokeWidth={Math.max(1, Math.min(5, 1 + Math.log10(edge.request_count + 1)))}
                   markerEnd={isError ? "url(#arrowhead-error)" : "url(#arrowhead)"}
                   opacity={isActive ? 0.6 : 0.15}
