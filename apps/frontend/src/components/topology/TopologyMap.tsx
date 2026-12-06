@@ -235,6 +235,7 @@ export function TopologyMap({
         height="100%"
         style={{ background: "var(--surface)", borderRadius: "var(--radius-md)", display: "block" }}
       >
+        <title>Service dependency topology</title>
         <defs>
           <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="28" refY="3.5" orient="auto">
             <polygon points="0 0, 10 3.5, 0 7" fill="var(--muted)" />

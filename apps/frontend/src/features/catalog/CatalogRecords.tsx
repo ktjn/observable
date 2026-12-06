@@ -3,11 +3,7 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import { DlRow } from "../../components/ui/dl-row";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Panel } from "../../components/ui/panel";
-import type {
-  CatalogServiceRecord,
-  EnvironmentClass,
-  ServiceReview,
-} from "../../runtime/catalogContract";
+import type { CatalogServiceRecord, EnvironmentClass, ServiceReview } from "../../runtime/catalogContract";
 
 type ReviewHealth = NonNullable<ServiceReview["health"]>;
 import { ConfidenceNotice, FreshnessNote, StateLabel, unfitReason } from "../../components/ui/state";

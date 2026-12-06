@@ -122,6 +122,7 @@ export default function DashboardsPage() {
                 aria-label="New dashboard name"
                 className="px-2.5 py-1 text-sm border border-[var(--border)] bg-transparent text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--brand)]"
                 onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+                // biome-ignore lint/a11y/noAutofocus: revealed on demand by "New dashboard", so moving focus here is the expected behaviour rather than a surprise on page load
                 autoFocus
               />
               <Button onClick={handleCreate} disabled={createSubmitting}>

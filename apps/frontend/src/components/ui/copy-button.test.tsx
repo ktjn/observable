@@ -77,6 +77,8 @@ test("logs and recovers when both copy paths fail", async () => {
 test("clicking does not bubble to an ancestor click handler", () => {
   const onAncestorClick = vi.fn();
   render(
+    // biome-ignore lint/a11y/noStaticElementInteractions: ancestor click spy, asserts the button stops propagation
+    // biome-ignore lint/a11y/useKeyWithClickEvents: same, this div is a test probe and never ships
     <div onClick={onAncestorClick}>
       <CopyButton value="row-value" />
     </div>,

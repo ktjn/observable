@@ -176,7 +176,7 @@ export default function SetupTokensPage() {
             >
               Cancel
             </Button>
-            {formError && <p className="w-full text-xs text-[var(--error)]">{formError}</p>}
+            {formError && <p className="w-full text-xs text-[var(--status-danger)]">{formError}</p>}
           </form>
         )}
 

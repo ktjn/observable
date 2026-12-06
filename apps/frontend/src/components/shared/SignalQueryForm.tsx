@@ -39,7 +39,7 @@ export function SignalQueryForm({
   badge,
 }: SignalQueryFormProps) {
   return (
-    <form aria-label={formLabel} role="form" onSubmit={onSubmit} className="flex gap-2 max-[640px]:flex-col">
+    <form aria-label={formLabel} onSubmit={onSubmit} className="flex gap-2 max-[640px]:flex-col">
       <ShorthandHint className="relative z-30 group min-w-[260px] flex-1">
         <div className="relative">
           <Input

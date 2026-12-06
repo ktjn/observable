@@ -167,7 +167,7 @@ function StepApiKey({ language, tenantId, onKeyReady, onNext }: StepApiKeyProps)
           >
             {createMutation.isPending ? "Creating…" : "Create API key"}
           </Button>
-          {formError && <p className="w-full text-xs text-[var(--error)]">{formError}</p>}
+          {formError && <p className="w-full text-xs text-[var(--status-danger)]">{formError}</p>}
         </div>
       ) : (
         <div

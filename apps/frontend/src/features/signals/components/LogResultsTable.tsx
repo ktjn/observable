@@ -84,7 +84,6 @@ function LogResultsRow({
       onClick={onSelect}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect()}
       tabIndex={0}
-      role="row"
       aria-label={`Open log context for ${message}`}
       aria-selected={selected}
     >

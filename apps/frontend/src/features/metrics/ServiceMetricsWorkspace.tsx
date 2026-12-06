@@ -488,7 +488,6 @@ function MetricCatalogTable({
                 return (
                   <tr
                     key={id}
-                    role="row"
                     aria-label={`Select ${item.metric_name}`}
                     aria-selected={selectedSeriesId === id}
                     className={selectedSeriesId === id ? "selected" : "hoverable"}

@@ -177,6 +177,7 @@ export function Histogram<T extends string>({
           setDragDisplay(null);
         }}
       >
+        <title>Event volume over time</title>
         {[0.25, 0.5, 0.75].map((r) => (
           <line
             key={r}

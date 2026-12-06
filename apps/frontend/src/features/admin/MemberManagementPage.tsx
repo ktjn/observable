@@ -173,7 +173,7 @@ export function MemberManagementPage() {
             <button type="submit" className="button-primary" disabled={addMutation.isPending}>
               {addMutation.isPending ? "Adding…" : "Add"}
             </button>
-            {addError && <p className="w-full text-xs text-[var(--error)]">{addError}</p>}
+            {addError && <p className="w-full text-xs text-[var(--status-danger)]">{addError}</p>}
           </form>
         </Panel>
       )}
@@ -246,6 +246,7 @@ export function MemberManagementPage() {
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-3">
                             <button
+                              type="button"
                               className="text-xs text-[var(--muted)] hover:text-[var(--text)] transition-colors"
                               onClick={() => revokeMutation.mutate(member.user_id)}
                               disabled={revokeMutation.isPending}
@@ -255,7 +256,8 @@ export function MemberManagementPage() {
                             </button>
                             {!isSelf && (
                               <button
-                                className="text-xs text-[var(--error)] hover:opacity-80 transition-opacity"
+                                type="button"
+                                className="text-xs text-[var(--status-danger)] hover:opacity-80 transition-opacity"
                                 onClick={() => handleRemove(member)}
                                 disabled={removeMutation.isPending}
                                 aria-label={`Remove ${member.email}`}

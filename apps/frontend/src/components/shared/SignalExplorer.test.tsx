@@ -63,13 +63,15 @@ function makeProps(overrides: Partial<SignalExplorerProps> = {}): SignalExplorer
     onPromote: vi.fn(),
     histogram: <div data-testid="histogram" />,
     renderTable: (selectedId, onSelect) => (
-      <button data-testid="table" onClick={() => onSelect("row-1")}>
+      <button type="button" data-testid="table" onClick={() => onSelect("row-1")}>
         {selectedId ?? "none selected"}
       </button>
     ),
     renderPanel: (selectedId, onClose) => (
       <div data-testid="panel" data-selected={selectedId}>
-        <button onClick={onClose}>Close</button>
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
       </div>
     ),
     ...overrides,
