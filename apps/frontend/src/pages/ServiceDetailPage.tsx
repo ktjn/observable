@@ -31,10 +31,11 @@ export default function ServiceDetailPage() {
   const { serviceId } = useParams({ strict: false });
   const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
-  if (!serviceId) {
-    return <LoadingState>Loading service overview…</LoadingState>;
-  }
-  const serviceName = decodeURIComponent(serviceId);
+  // Every hook has to run on every render: this component previously returned
+  // early when serviceId was missing, before useLocation/useGlobalDateRange/
+  // useQuery, so the hook count changed between renders and React threw
+  // "rendered fewer hooks than expected" as soon as serviceId appeared.
+  const serviceName = serviceId ? decodeURIComponent(serviceId) : "";
   const location = useLocation();
   const activeTab = signalTabFromPath(location.pathname);
   const { fromMs, toMs } = useGlobalDateRange();
@@ -51,7 +52,12 @@ export default function ServiceDetailPage() {
     // useGlobalDateRange), which changes this query's key and would
     // otherwise drop the whole page to empty/loading on every tick.
     placeholderData: keepPreviousData,
+    enabled: serviceId !== undefined,
   });
+
+  if (!serviceId) {
+    return <LoadingState>Loading service overview…</LoadingState>;
+  }
 
   if (isLoading) {
     return <LoadingState>Loading service overview…</LoadingState>;

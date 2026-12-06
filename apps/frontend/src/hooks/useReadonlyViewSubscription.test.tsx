@@ -122,6 +122,7 @@ describe("useReadonlyViewSubscription", () => {
   it("preserves consumer component state across a reconnect", async () => {
     let mountCount = 0;
 
+    // biome-ignore lint/correctness/noComponentHookFactories: test-only consumer that must close over mountCount to observe remounts
     function Consumer() {
       const { status } = useReadonlyViewSubscription({
         tenantId: TENANT_A,

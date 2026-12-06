@@ -608,10 +608,12 @@ export function TraceContextSidebar({
   visibleColumns: readonly string[];
   onToggleColumn: (key: string) => void;
 }) {
+  // useTimeDisplay has to run before any early return, or the hook count
+  // changes between renders once a trace with spans arrives.
+  const { format } = useTimeDisplay();
   const root = trace.spans[0];
   if (!root) return null;
 
-  const { format } = useTimeDisplay();
   const badges = infraLinks(root.resource_attributes ?? {});
   const entries = traceContextEntries(trace, format);
 

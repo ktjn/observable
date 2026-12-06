@@ -68,6 +68,19 @@ function mergeStatusIntoSummary(
 
 // ── Services page ─────────────────────────────────────────────────────────────
 
+function SortIndicator({
+  column,
+  sortBy,
+  sortOrder,
+}: {
+  column: keyof ServiceSummary;
+  sortBy: keyof ServiceSummary;
+  sortOrder: "asc" | "desc";
+}) {
+  if (sortBy !== column) return null;
+  return <span aria-hidden="true"> {sortOrder === "asc" ? "▲" : "▼"}</span>;
+}
+
 export default function ServicesPage() {
   const [view, setView] = useState<ViewMode>("list");
   const [environment, setEnvironment] = useState<string>("all");
@@ -188,11 +201,6 @@ export default function ServicesPage() {
     }
   }
 
-  function SortIndicator({ column }: { column: keyof ServiceSummary }) {
-    if (sortBy !== column) return null;
-    return <span aria-hidden="true"> {sortOrder === "asc" ? "▲" : "▼"}</span>;
-  }
-
   return (
     <section className="page-stack">
       <div className="page-header">
@@ -295,7 +303,7 @@ export default function ServicesPage() {
                     >
                       <button type="button" className="sortable" onClick={() => handleSort("service_name")}>
                         Service
-                        <SortIndicator column="service_name" />
+                        <SortIndicator column="service_name" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
                     <th
@@ -309,7 +317,7 @@ export default function ServicesPage() {
                     >
                       <button type="button" className="sortable" onClick={() => handleSort("request_rate")}>
                         RPS
-                        <SortIndicator column="request_rate" />
+                        <SortIndicator column="request_rate" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
                     <th
@@ -319,7 +327,7 @@ export default function ServicesPage() {
                     >
                       <button type="button" className="sortable" onClick={() => handleSort("error_rate")}>
                         Error Rate
-                        <SortIndicator column="error_rate" />
+                        <SortIndicator column="error_rate" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
                     <th
@@ -333,7 +341,7 @@ export default function ServicesPage() {
                     >
                       <button type="button" className="sortable" onClick={() => handleSort("p95_latency_ms")}>
                         P95
-                        <SortIndicator column="p95_latency_ms" />
+                        <SortIndicator column="p95_latency_ms" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
                     <th>Alerts</th>
