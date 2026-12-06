@@ -1,0 +1,60 @@
+# Version control
+.git/
+.worktrees/
+
+# Rust build artifacts
+target/
+**/target/
+
+# Node.js
+node_modules/
+**/node_modules/
+
+# Build outputs
+dist/
+**/dist/
+
+# Caches
+**/.turbo/
+**/.vite/
+**/.cache/
+**/__pycache__/
+**/.pytest_cache/
+scripts/seed/.venv/
+
+# Test & coverage artifacts
+**/coverage/
+apps/frontend/test-results/*
+
+# Environment files
+.env*
+!.env*.example
+
+# Helm dependencies
+charts/*/charts/
+
+# Docker files
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# Logs
+npm-debug.log*
+*.log
+
+# Directories not needed in demo image build
+archived/
+collectable/
+config/
+docs/
+scripts/*
+!scripts/health-worker-credential.py
+!scripts/seed/
+spec/
+testbench/
+tests/
+
+# IDE / agent configs
+.claude/
+.agents/
+.junie/

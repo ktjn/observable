@@ -1,0 +1,63 @@
+name: Build Single-Container Demo Artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag suffix (local archive only)
+        required: false
+        default: demo-local
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build single-container demo OCI archive
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile.demo
+          platforms: linux/amd64
+          load: true
+          push: false
+          secrets: gh_pkg_token=${{ secrets.GITHUB_TOKEN }}
+          build-args: |
+            VERSION=${{ github.run_number }}
+            VCS_REF=${{ github.sha }}
+          tags: observable:${{ inputs.tag }}
+          cache-from: type=gha,scope=demo-linux-amd64
+          cache-to: type=gha,mode=max,scope=demo-linux-amd64
+          provenance: false
+          sbom: false
+
+      - name: Export OCI archive
+        run: |
+          mkdir -p dist
+          docker save "observable:${{ inputs.tag }}" | gzip > "dist/observable-${{ inputs.tag }}-linux-amd64.tar.gz"
+          (cd dist && sha256sum * > SHA256SUMS)
+
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: observable:${{ inputs.tag }}
+          format: spdx-json
+          output-file: dist/demo.sbom.spdx.json
+          upload-artifact: false
+
+      - name: Upload demo build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: observable-demo-${{ inputs.tag }}-linux-amd64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
