@@ -166,3 +166,41 @@ test("hides mutation controls for non-admin user", async () => {
   expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
 });
+
+test("Add button uses shared Button primitive and Revoke sessions requires confirmation", async () => {
+  let revokeCalled = false;
+  stubFetch({
+    "/revoke-sessions": () => {
+      revokeCalled = true;
+      return new Response(JSON.stringify({}), { status: 200 });
+    },
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  window.history.pushState({}, "", "/admin/members");
+  render(<App />);
+
+  const addBtn = await screen.findByRole("button", { name: "Add" });
+  expect(addBtn).toHaveAttribute("data-slot", "button");
+
+  fireEvent.click(screen.getByRole("button", { name: "Revoke sessions for bob@example.com" }));
+  expect(revokeCalled).toBe(false);
+  expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Revoke Sessions" }));
+
+  await waitFor(() => expect(revokeCalled).toBe(true));
+});
+
+test("shows ErrorState with Retry when members list fails", async () => {
+  stubFetch({
+    "/v1/admin/members": () => new Response(JSON.stringify({ error: "db down" }), { status: 500 }),
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  window.history.pushState({}, "", "/admin/members");
+  render(<App />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load members/i);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+});

@@ -62,7 +62,7 @@ function InterpretedIrPanel({ ir }: { ir: NlqIr }) {
   return (
     <details className="text-xs" open>
       <summary className="cursor-pointer select-none text-[var(--text-muted)]">Interpreted IR</summary>
-      <pre className="mt-1 overflow-x-auto rounded bg-[var(--bg-code)] p-2 text-[0.7rem]">
+      <pre className="mt-1 overflow-x-auto rounded bg-[var(--surface-inset)] p-2 text-[0.7rem]">
         {JSON.stringify(ir, null, 2)}
       </pre>
     </details>
@@ -72,7 +72,7 @@ function InterpretedIrPanel({ ir }: { ir: NlqIr }) {
 function DeclineMessage({ reason }: { reason: string }) {
   return (
     <div
-      className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3 text-sm"
+      className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-sm"
       data-testid="workbench-results-decline"
     >
       <p className="font-medium">This question is outside the NLQ scope</p>
@@ -92,7 +92,7 @@ function InvalidResponsePanel({
 }) {
   return (
     <div
-      className="rounded border border-[var(--warn-border,var(--border))] bg-[var(--warn-bg,var(--bg-subtle))] px-4 py-3 text-sm"
+      className="rounded border border-[var(--warn)] bg-[var(--warn-bg)] px-4 py-3 text-sm"
       data-testid="workbench-results-invalid-response"
     >
       <p className="font-medium">Could not interpret the LLM response</p>
@@ -105,7 +105,7 @@ function InvalidResponsePanel({
           Show raw LLM response
         </summary>
         <pre
-          className="mt-1 overflow-x-auto rounded bg-[var(--bg-code)] p-2 text-[0.7rem]"
+          className="mt-1 overflow-x-auto rounded bg-[var(--surface-inset)] p-2 text-[0.7rem]"
           data-testid="workbench-results-raw-llm-response"
         >
           {rawLlmResponse}
@@ -118,7 +118,7 @@ function InvalidResponsePanel({
 function CapabilitiesPanel({ hint }: { hint: string }) {
   return (
     <div
-      className="rounded border border-[var(--border)] bg-[var(--bg-subtle)] px-4 py-3 text-sm"
+      className="rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-sm"
       data-testid="workbench-results-capabilities"
     >
       <p className="font-medium mb-2">Observable NLQ Capabilities</p>
@@ -154,13 +154,13 @@ function FrameResult({
           </div>
           <div>
             <span className="font-medium">NLQ IR:</span>
-            <pre className="mt-1 overflow-x-auto rounded bg-[var(--bg-code)] p-2 text-[0.7rem]">
+            <pre className="mt-1 overflow-x-auto rounded bg-[var(--surface-inset)] p-2 text-[0.7rem]">
               {JSON.stringify(frame.nlq_ir, null, 2)}
             </pre>
           </div>
           <div>
             <span className="font-medium">SQL:</span>
-            <pre className="mt-1 overflow-x-auto rounded bg-[var(--bg-code)] p-2 text-[0.7rem]">
+            <pre className="mt-1 overflow-x-auto rounded bg-[var(--surface-inset)] p-2 text-[0.7rem]">
               {frame.source_sql}
             </pre>
           </div>

@@ -128,9 +128,9 @@ export default function QueryWorkbench() {
         const mergedBaseIr: NlqIrLike = {
           ...baseIr,
           ...rawIr,
-          operation: baseIr.operation,
-          signals: baseIr.signals,
-          time_range: baseIr.time_range,
+          operation: rawIr.operation ?? baseIr.operation,
+          signals: Array.isArray(rawIr.signals) && rawIr.signals.length > 0 ? rawIr.signals : baseIr.signals,
+          time_range: rawIr.time_range ?? baseIr.time_range,
         };
 
         const response = await submitNlqWithProvider(
@@ -139,12 +139,7 @@ export default function QueryWorkbench() {
           { base_ir: mergedBaseIr, mode: "execute" },
         );
 
-        setBlockRuntime(
-          id,
-          response.type === "frame"
-            ? { status: "result", response, question: block.draft }
-            : { status: "result", response, question: block.draft },
-        );
+        setBlockRuntime(id, { status: "result", response, question: block.draft });
         return;
       }
 
@@ -153,18 +148,7 @@ export default function QueryWorkbench() {
         { provider, webllmModel: config?.webllm_model },
         { base_ir: baseIr, question, mode: "execute" },
       );
-      setBlockRuntime(
-        id,
-        response.type === "frame"
-          ? { status: "result", response, question }
-          : response.type === "decline"
-            ? { status: "result", response, question }
-            : response.type === "invalid_response"
-              ? { status: "result", response, question }
-              : response.type === "capabilities"
-                ? { status: "result", response, question }
-                : { status: "result", response, question },
-      );
+      setBlockRuntime(id, { status: "result", response, question });
     } catch (error) {
       setBlockRuntime(id, {
         status: "error",

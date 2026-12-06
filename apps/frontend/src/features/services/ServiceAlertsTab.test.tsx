@@ -24,10 +24,26 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ...actual,
     Link: ({
       children,
+      to,
+      params,
       ...props
     }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
       children?: React.ReactNode;
-    }) => <a {...props}>{children}</a>,
+    }) => {
+      let href = to ?? "#";
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          href = href.replace(`$${k}`, encodeURIComponent(v));
+        }
+      }
+      return (
+        <a href={href} {...props}>
+          {children}
+        </a>
+      );
+    },
   };
 });
 
@@ -124,5 +140,56 @@ describe("ServiceAlertsTab", () => {
 
     await waitFor(() => screen.getByText("No firing rules."));
     expect(screen.getByText("No open incidents.")).toBeInTheDocument();
+  });
+
+  it("scopes firing rules and incidents to serviceName, links rule names, and renders ErrorState on failure", async () => {
+    const checkoutRule: AlertRuleItem = {
+      ...firingRule,
+      rule_id: "rule-c",
+      name: "Checkout Error",
+      service_name: "checkout",
+    };
+    const paymentsRule: AlertRuleItem = {
+      ...firingRule,
+      rule_id: "rule-p",
+      name: "Payments Error",
+      service_name: "payments",
+    };
+    const checkoutInc: IncidentItem = {
+      ...openIncident,
+      incident_id: "inc-c",
+      title: "Checkout down",
+      service_name: "checkout",
+    } as IncidentItem;
+    const paymentsInc: IncidentItem = {
+      ...openIncident,
+      incident_id: "inc-p",
+      title: "Payments down",
+      service_name: "payments",
+    } as IncidentItem;
+
+    mockRuntime([checkoutRule, paymentsRule], [checkoutInc, paymentsInc]);
+    render(<ServiceAlertsTab serviceName="checkout" />, { wrapper });
+
+    await waitFor(() => screen.getByText("Checkout Error"));
+    expect(screen.getByRole("link", { name: "Checkout Error" })).toBeInTheDocument();
+    expect(screen.queryByText("Payments Error")).not.toBeInTheDocument();
+    expect(screen.getByText("Checkout down")).toBeInTheDocument();
+    expect(screen.queryByText("Payments down")).not.toBeInTheDocument();
+
+    vi.mocked(useRuntime).mockReturnValue({
+      alerts: {
+        list: vi.fn(async () => {
+          throw new Error("alerts error");
+        }),
+      },
+      incidents: {
+        list: vi.fn(async () => {
+          throw new Error("incidents error");
+        }),
+      },
+    } as unknown as RuntimeApi);
+    render(<ServiceAlertsTab serviceName="checkout" />, { wrapper });
+    expect(await screen.findAllByRole("alert")).toHaveLength(2);
   });
 });

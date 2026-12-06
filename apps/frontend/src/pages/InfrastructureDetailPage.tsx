@@ -6,11 +6,34 @@ import { useTimeDisplay } from "../lib/timeDisplay";
 import { Badge } from "../components/ui/badge";
 import { CopyableText } from "../components/ui/copy-button";
 import { EmptyState } from "../components/ui/empty-state";
+import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { Panel } from "../components/ui/panel";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
+
+function decodeEntityId(rawId: string | undefined): string {
+  if (!rawId) return "";
+  try {
+    return decodeURIComponent(rawId);
+  } catch {
+    return rawId;
+  }
+}
+
+function splitHrefTarget(href: string): { to: string; search: Record<string, string> } {
+  try {
+    const parsed = new URL(href, "http://localhost");
+    const search: Record<string, string> = {};
+    parsed.searchParams.forEach((value, key) => {
+      search[key] = value;
+    });
+    return { to: parsed.pathname, search };
+  } catch {
+    return { to: href, search: {} };
+  }
+}
 
 export default function InfrastructureDetailPage() {
   const { entityType, entityId } = useParams({ strict: false });
@@ -18,9 +41,9 @@ export default function InfrastructureDetailPage() {
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
 
-  const canonicalEntityId = entityId ? decodeURIComponent(entityId) : "";
+  const canonicalEntityId = decodeEntityId(entityId);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["infrastructure-detail", tenantId, entityType, canonicalEntityId],
     queryFn: () =>
       runtime.infrastructure.get(tenantId, entityType as InfrastructureEntityType, canonicalEntityId),
@@ -35,7 +58,28 @@ export default function InfrastructureDetailPage() {
     return <LoadingState>Loading infrastructure detail…</LoadingState>;
   }
 
-  if (isError || !data) {
+  if (isError) {
+    return (
+      <section className="page-stack">
+        <div className="page-header">
+          <div>
+            <div className="text-xs font-bold uppercase text-[var(--muted)]">Infrastructure</div>
+            <h1>Infrastructure detail unavailable</h1>
+          </div>
+          <Link to="/infrastructure" className="secondary-link">
+            Back to inventory
+          </Link>
+        </div>
+        <ErrorState
+          title="Failed to load infrastructure entity"
+          description={error instanceof Error ? error.message : "Could not load entity details."}
+          onRetry={() => refetch()}
+        />
+      </section>
+    );
+  }
+
+  if (!data) {
     return (
       <section className="page-stack">
         <div className="page-header">
@@ -53,6 +97,9 @@ export default function InfrastructureDetailPage() {
   }
 
   const { entity, links } = data;
+  const logsTarget = splitHrefTarget(links.logs);
+  const tracesTarget = splitHrefTarget(links.traces);
+  const metricsTarget = splitHrefTarget(links.metrics);
 
   return (
     <section className="page-stack">
@@ -166,24 +213,27 @@ export default function InfrastructureDetailPage() {
 
         <Panel eyebrow="Actions" title="Entry points">
           <section className="grid grid-cols-2 gap-2.5" aria-label="Infrastructure action links">
-            <a
-              href={links.logs}
+            <Link
+              to={logsTarget.to as "/logs"}
+              search={logsTarget.search}
               className="min-h-[54px] border border-[var(--border)] grid place-items-center text-[var(--text)] no-underline font-bold hover:border-[var(--brand)] hover:text-[var(--brand-strong)]"
             >
               Logs
-            </a>
-            <a
-              href={links.traces}
+            </Link>
+            <Link
+              to={tracesTarget.to as "/traces"}
+              search={tracesTarget.search}
               className="min-h-[54px] border border-[var(--border)] grid place-items-center text-[var(--text)] no-underline font-bold hover:border-[var(--brand)] hover:text-[var(--brand-strong)]"
             >
               Traces
-            </a>
-            <a
-              href={links.metrics}
+            </Link>
+            <Link
+              to={metricsTarget.to as "/metrics"}
+              search={metricsTarget.search}
               className="min-h-[54px] border border-[var(--border)] grid place-items-center text-[var(--text)] no-underline font-bold hover:border-[var(--brand)] hover:text-[var(--brand-strong)]"
             >
               Metrics
-            </a>
+            </Link>
           </section>
         </Panel>
       </div>
@@ -234,11 +284,13 @@ function toToneStyle(tone: "bad" | "warn" | null): React.CSSProperties {
 function healthTone(healthState: InfrastructureEntitySummary["health_state"]) {
   if (healthState === "breach") return "bad";
   if (healthState === "watch") return "warn";
-  return "good";
+  if (healthState === "healthy") return "good";
+  return "info";
 }
 
 function HealthStatus({ healthState }: { healthState: InfrastructureEntitySummary["health_state"] }) {
   if (healthState === "breach") return <Badge tone="bad">Breach</Badge>;
   if (healthState === "watch") return <Badge tone="warn">Watch</Badge>;
-  return <Badge tone="good">Healthy</Badge>;
+  if (healthState === "healthy") return <Badge tone="good">Healthy</Badge>;
+  return <Badge tone="neutral">Unknown</Badge>;
 }

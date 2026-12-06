@@ -12,7 +12,7 @@ import { useRuntime } from "../../hooks/useRuntime";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { useTimeDisplay } from "../../lib/timeDisplay";
 import { AdminSurfaceNav } from "./AdminSurfaceNav";
-import { countTone, formatInterval, roleLabel, roleTone } from "./admin-utils";
+import { formatInterval, roleLabel, roleTone } from "./admin-utils";
 
 export function BillingReportPage() {
   const { tenantId, tenantName, environment } = useTenantContext();
@@ -82,11 +82,7 @@ export function BillingReportPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MetricCard label="Tenant" value={tenantName} tone="info" />
           <MetricCard label="Environment" value={environment ?? "All envs"} tone="info" />
-          <MetricCard
-            label="Accessible tenants"
-            value={memberships.length}
-            tone={countTone(memberships.length)}
-          />
+          <MetricCard label="Accessible tenants" value={memberships.length} tone="info" />
           <MetricCard
             label="Current role"
             value={roleLabel(currentMembership?.role)}
@@ -98,7 +94,7 @@ export function BillingReportPage() {
       <Panel title="Tenant access" eyebrow="RBAC">
         <TablePanel>
           <table className="min-w-full border-collapse text-left text-sm">
-            <thead className="bg-[var(--surface-muted)] text-[var(--muted)]">
+            <thead className="bg-[var(--surface-subtle)] text-[var(--muted)]">
               <tr>
                 <th scope="col" className="px-3 py-2 font-semibold">
                   Tenant
@@ -119,7 +115,7 @@ export function BillingReportPage() {
                 return (
                   <tr
                     key={membership.tenant_id}
-                    className={isCurrentTenant ? "bg-[var(--surface-muted)]/60" : undefined}
+                    className={isCurrentTenant ? "bg-[var(--surface-subtle)]/60" : undefined}
                   >
                     <td className="px-3 py-2 font-medium text-[var(--text-strong)]">
                       {tenantNameForId}
@@ -176,33 +172,25 @@ export function BillingReportPage() {
         <>
           <Panel title="Quota posture" eyebrow="Usage">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard label="Retention window" value={`${data.retention_days ?? 30} days`} tone="info" />
+              <MetricCard
+                label="Retention window"
+                value={data.retention_days != null ? `${data.retention_days} days` : "—"}
+                tone="info"
+              />
               <MetricCard
                 label="Ingest quota"
-                value={`${data.ingest_quota_per_sec ?? 100} req/s`}
+                value={data.ingest_quota_per_sec != null ? `${data.ingest_quota_per_sec} req/s` : "—"}
                 tone="info"
               />
               <MetricCard
                 label="Active metric series"
                 value={telemetry.active_metric_series ?? telemetry.metric_series_created}
-                tone={countTone(telemetry.active_metric_series ?? telemetry.metric_series_created)}
+                tone="info"
               />
-              <MetricCard
-                label="Token operations"
-                value={control.token_operations ?? 0}
-                tone={countTone(control.token_operations ?? 0)}
-              />
-              <MetricCard
-                label="Cost index"
-                value={data.estimated_cost_index}
-                tone={countTone(data.estimated_cost_index)}
-              />
-              <MetricCard
-                label="Query reads"
-                value={control.query_reads}
-                tone={countTone(control.query_reads)}
-              />
-              <MetricCard label="Telemetry spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
+              <MetricCard label="Token operations" value={control.token_operations ?? 0} tone="info" />
+              <MetricCard label="Cost index" value={data.estimated_cost_index} tone="info" />
+              <MetricCard label="Query reads" value={control.query_reads} tone="info" />
+              <MetricCard label="Telemetry spans" value={telemetry.spans} tone="info" />
               <MetricCard
                 label="Credential denials"
                 value={control.credential_denies}
@@ -216,64 +204,32 @@ export function BillingReportPage() {
               className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
               aria-label="Usage summary"
             >
-              <MetricCard
-                label="Cost index"
-                value={data.estimated_cost_index}
-                tone={countTone(data.estimated_cost_index)}
-              />
-              <MetricCard
-                label="Query reads"
-                value={control.query_reads}
-                tone={countTone(control.query_reads)}
-              />
-              <MetricCard
-                label="Credential checks"
-                value={control.credential_checks}
-                tone={countTone(control.credential_checks)}
-              />
-              <MetricCard
-                label="Metric series"
-                value={telemetry.metric_series_created}
-                tone={countTone(telemetry.metric_series_created)}
-              />
+              <MetricCard label="Cost index" value={data.estimated_cost_index} tone="info" />
+              <MetricCard label="Query reads" value={control.query_reads} tone="info" />
+              <MetricCard label="Credential checks" value={control.credential_checks} tone="info" />
+              <MetricCard label="Metric series" value={telemetry.metric_series_created} tone="info" />
             </section>
           </Panel>
 
           <div className="grid gap-4 xl:grid-cols-2">
             <Panel title="Telemetry volume" eyebrow="Hot-path data" className="h-full">
               <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Telemetry volume">
-                <MetricCard label="Spans" value={telemetry.spans} tone={countTone(telemetry.spans)} />
-                <MetricCard label="Logs" value={telemetry.logs} tone={countTone(telemetry.logs)} />
-                <MetricCard
-                  label="Metric points"
-                  value={telemetry.metric_points}
-                  tone={countTone(telemetry.metric_points)}
-                />
+                <MetricCard label="Spans" value={telemetry.spans} tone="info" />
+                <MetricCard label="Logs" value={telemetry.logs} tone="info" />
+                <MetricCard label="Metric points" value={telemetry.metric_points} tone="info" />
                 <MetricCard
                   label="Metric series created"
                   value={telemetry.metric_series_created}
-                  tone={countTone(telemetry.metric_series_created)}
+                  tone="info"
                 />
               </section>
             </Panel>
 
             <Panel title="Control-plane activity" eyebrow="Tenant work" className="h-full">
               <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Control-plane activity">
-                <MetricCard
-                  label="Query reads"
-                  value={control.query_reads}
-                  tone={countTone(control.query_reads)}
-                />
-                <MetricCard
-                  label="Query rows"
-                  value={control.query_rows}
-                  tone={countTone(control.query_rows)}
-                />
-                <MetricCard
-                  label="Credential checks"
-                  value={control.credential_checks}
-                  tone={countTone(control.credential_checks)}
-                />
+                <MetricCard label="Query reads" value={control.query_reads} tone="info" />
+                <MetricCard label="Query rows" value={control.query_rows} tone="info" />
+                <MetricCard label="Credential checks" value={control.credential_checks} tone="info" />
                 <MetricCard
                   label="Credential allowances"
                   value={control.credential_allows}
@@ -292,7 +248,7 @@ export function BillingReportPage() {
             <Panel title="Cardinality diagnostics" eyebrow="Top metric series">
               <TablePanel>
                 <table className="min-w-full border-collapse text-left text-sm">
-                  <thead className="bg-[var(--surface-muted)] text-[var(--muted)]">
+                  <thead className="bg-[var(--surface-subtle)] text-[var(--muted)]">
                     <tr>
                       <th scope="col" className="px-3 py-2 font-semibold">
                         Metric name

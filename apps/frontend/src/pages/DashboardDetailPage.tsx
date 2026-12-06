@@ -101,7 +101,7 @@ export default function DashboardDetailPage() {
   const [stagedLayout, setStagedLayout] = useState<LayoutItem[] | null>(null);
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, dataUpdatedAt } = useQuery({
     queryKey: ["dashboard", tenantId, dashboardId],
     queryFn: () => runtime.dashboards.get(tenantId, dashboardId),
   });
@@ -280,8 +280,8 @@ export default function DashboardDetailPage() {
     updated_at?: string;
     created_at?: string;
   };
-  const ownerLabel = meta.owner?.trim() || "Platform Operations";
-  const purposeLabel = meta.description?.trim() || "Operational service & telemetry overview";
+  const ownerLabel = meta.owner?.trim() || "Unassigned";
+  const purposeLabel = meta.description?.trim() || "Not specified";
   const lastRevisedRaw = meta.updated_at || meta.created_at;
   const lastRevisedMs = lastRevisedRaw ? Date.parse(lastRevisedRaw) : NaN;
   const isMaintained = Number.isFinite(lastRevisedMs)
@@ -317,7 +317,10 @@ export default function DashboardDetailPage() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <DataFreshness dataUpdatedAt={Date.now()} viewMode={hasHistoricalPanel ? "historical" : "live"} />
+          <DataFreshness
+            dataUpdatedAt={dataUpdatedAt}
+            viewMode={hasHistoricalPanel ? "historical" : "live"}
+          />
           {editMode ? (
             <>
               <Button variant="primary" onClick={saveLayout} disabled={updateMutation.isPending}>

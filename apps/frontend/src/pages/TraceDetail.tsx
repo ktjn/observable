@@ -34,15 +34,71 @@ function mergedInfraLinks(spans: Span[]): InfraLink[] {
 function buildDepthMap(spans: Span[]): Map<string, number> {
   const parentOf = new Map(spans.map((s) => [s.span_id, s.parent_span_id]));
   const memo = new Map<string, number>();
+  const visiting = new Set<string>();
   function depth(id: string): number {
     if (memo.has(id)) return memo.get(id)!;
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
     const parent = parentOf.get(id);
-    const d = parent && parentOf.has(parent) ? depth(parent) + 1 : 0;
+    const d = parent && parentOf.has(parent) && !visiting.has(parent) ? depth(parent) + 1 : 0;
+    visiting.delete(id);
     memo.set(id, d);
     return d;
   }
   for (const s of spans) depth(s.span_id);
   return memo;
+}
+
+function sortSpansTree(spans: Span[]): Span[] {
+  const byId = new Map(spans.map((s) => [s.span_id, s]));
+  const childrenMap = new Map<string, Span[]>();
+  const roots: Span[] = [];
+
+  for (const span of spans) {
+    const parentId = span.parent_span_id;
+    if (parentId && parentId !== span.span_id && byId.has(parentId)) {
+      const list = childrenMap.get(parentId) ?? [];
+      list.push(span);
+      childrenMap.set(parentId, list);
+    } else {
+      roots.push(span);
+    }
+  }
+
+  const byStartTime = (a: Span, b: Span) => Number(a.start_time_unix_nano) - Number(b.start_time_unix_nano);
+  roots.sort(byStartTime);
+  for (const list of childrenMap.values()) {
+    list.sort(byStartTime);
+  }
+
+  const ordered: Span[] = [];
+  const visited = new Set<string>();
+
+  function visit(span: Span) {
+    if (visited.has(span.span_id)) return;
+    visited.add(span.span_id);
+    ordered.push(span);
+    for (const child of childrenMap.get(span.span_id) ?? []) {
+      visit(child);
+    }
+  }
+
+  for (const root of roots) visit(root);
+  for (const span of [...spans].sort(byStartTime)) {
+    visit(span);
+  }
+  return ordered;
+}
+
+function parseInfraLinkParams(href: string): { entityType: string; entityId: string } {
+  const parts = href.replace(/^\/infrastructure\//, "").split("/");
+  const entityType = parts[0] ?? "";
+  const rawId = parts.slice(1).join("/");
+  try {
+    return { entityType, entityId: decodeURIComponent(rawId) };
+  } catch {
+    return { entityType, entityId: rawId };
+  }
 }
 
 const SERVICE_COLORS = [
@@ -69,7 +125,7 @@ function TimeRuler({ totalMs }: { totalMs: number }) {
   const ticks = [0, 0.25, 0.5, 0.75, 1.0];
   return (
     <div className="flex items-center mb-1 select-none" aria-hidden="true">
-      <span className="w-[200px] shrink-0" />
+      <span className="w-[260px] shrink-0" />
       <div className="flex-1 relative h-4">
         {ticks.map((t) => (
           <span
@@ -156,6 +212,7 @@ function SpanContextPanel({
             {formatStatusLabel(span.status_code)}
           </Badge>
         </DlRow>
+        {span.status_message && <DlRow label="status message">{span.status_message}</DlRow>}
         <DlRow label="duration">{(span.duration_ns / 1e6).toFixed(2)}ms</DlRow>
         <DlRow label="start time">{startDate}</DlRow>
       </dl>
@@ -254,15 +311,19 @@ function SpanContextPanel({
           )}
           {spanInfraLinks.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-2">
-              {spanInfraLinks.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  className="text-xs px-2 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline hover:border-[var(--brand)] hover:text-[var(--brand)]"
-                >
-                  {link.label}
-                </a>
-              ))}
+              {spanInfraLinks.map((link) => {
+                const { entityType, entityId } = parseInfraLinkParams(link.href);
+                return (
+                  <Link
+                    key={link.href}
+                    to="/infrastructure/$entityType/$entityId"
+                    params={{ entityType, entityId }}
+                    className="text-xs px-2 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline hover:border-[var(--brand)] hover:text-[var(--brand)]"
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </>
@@ -273,13 +334,15 @@ function SpanContextPanel({
 
 export function TraceDetail({ traceId, spans, events }: Props) {
   const [selectedSpanId, setSelectedSpanId] = useState<string | undefined>();
-  const minStart = Math.min(...spans.map((s) => Number(s.start_time_unix_nano)));
-  const maxEnd = Math.max(...spans.map((s) => Number(s.end_time_unix_nano)));
-  const totalNs = maxEnd - minStart || 1;
-  const totalMs = totalNs / 1e6;
+  const hasSpans = spans.length > 0;
+  const minStart = hasSpans ? Math.min(...spans.map((s) => Number(s.start_time_unix_nano))) : 0;
+  const maxEnd = hasSpans ? Math.max(...spans.map((s) => Number(s.end_time_unix_nano))) : 0;
+  const totalNs = hasSpans ? Math.max(maxEnd - minStart, 1) : 1;
+  const totalMs = hasSpans ? Math.max(maxEnd - minStart, 0) / 1e6 : 0;
 
   const infraPills = mergedInfraLinks(spans);
   const depthMap = buildDepthMap(spans);
+  const orderedSpans = sortSpansTree(spans);
   const selectedSpan = spans.find((s) => s.span_id === selectedSpanId);
 
   const uniqueServices = [...new Set(spans.map((s) => s.service_name))];
@@ -335,15 +398,19 @@ export function TraceDetail({ traceId, spans, events }: Props) {
 
       {infraPills.length > 0 && (
         <section aria-label="Infrastructure" className="flex flex-wrap gap-2">
-          {infraPills.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="text-xs px-2 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline hover:border-[var(--brand)] hover:text-[var(--brand)]"
-            >
-              {link.label}
-            </a>
-          ))}
+          {infraPills.map((link) => {
+            const { entityType, entityId } = parseInfraLinkParams(link.href);
+            return (
+              <Link
+                key={link.href}
+                to="/infrastructure/$entityType/$entityId"
+                params={{ entityType, entityId }}
+                className="text-xs px-2 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline hover:border-[var(--brand)] hover:text-[var(--brand)]"
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </section>
       )}
 
@@ -351,7 +418,7 @@ export function TraceDetail({ traceId, spans, events }: Props) {
         <div className="flex items-start gap-3 max-[900px]:flex-col">
           <div className="flex-1 min-w-0 overflow-x-auto">
             <TimeRuler totalMs={totalMs} />
-            {spans.map((span) => {
+            {orderedSpans.map((span) => {
               const offset = ((Number(span.start_time_unix_nano) - minStart) / totalNs) * 100;
               const width = (span.duration_ns / totalNs) * 100;
               const isSelected = selectedSpanId === span.span_id;

@@ -269,3 +269,60 @@ test("renders the members management page at /admin/members", async () => {
   await screen.findByRole("heading", { name: "Members" });
   await screen.findByText("No members");
 });
+
+test("high telemetry volume counts use neutral info tone instead of danger tone", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "alice@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "tenant_admin" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/tenants/") && url.includes("/environments")) {
+        return new Response(JSON.stringify({ environments: [{ environment: "prod" }] }), { status: 200 });
+      }
+      if (url.includes("/v1/tenants/usage-report")) {
+        return new Response(
+          JSON.stringify(
+            buildUsageReportResponse({
+              telemetry_summary: {
+                spans: 50000,
+                logs: 25000,
+                metric_points: 100000,
+                metric_series_created: 1500,
+              },
+              control_plane_summary: {
+                query_reads: 5000,
+                query_rows: 80000,
+                credential_checks: 2000,
+                credential_allows: 2000,
+                credential_denies: 0,
+              },
+            }),
+          ),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/tenants")) {
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+  ({ default: App } = await import("../App"));
+
+  render(<App />);
+  const telemetry = await screen.findByRole("region", { name: "Telemetry volume" });
+  const spansCard = within(telemetry).getByText("Spans").closest("article");
+  expect(spansCard?.className).toContain("border-t-[var(--brand)]");
+  expect(spansCard?.className).not.toContain("border-t-[var(--bad)]");
+});

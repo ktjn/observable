@@ -3,6 +3,11 @@ import { describe, expect, test, vi, afterEach } from "vitest";
 import { NotebookEditor } from "./NotebookEditor";
 
 const editorProps: Array<Record<string, unknown>> = [];
+let mockResolvedTheme: "light" | "dark" = "light";
+
+vi.mock("../../lib/theme", () => ({
+  useTheme: () => ({ resolvedTheme: mockResolvedTheme }),
+}));
 
 vi.mock("@monaco-editor/react", () => ({
   default: (props: Record<string, unknown>) => {
@@ -19,6 +24,7 @@ vi.mock("@monaco-editor/react", () => ({
 
 afterEach(() => {
   editorProps.length = 0;
+  mockResolvedTheme = "light";
 });
 
 describe("NotebookEditor", () => {
@@ -29,6 +35,12 @@ describe("NotebookEditor", () => {
     expect(screen.getAllByTestId("monaco-editor")).toHaveLength(2);
     expect(editorProps[0]?.language).toBe("plaintext");
     expect(editorProps[1]?.language).toBe("json");
+  });
+
+  test("passes vs-dark theme to Monaco when resolvedTheme is dark", () => {
+    mockResolvedTheme = "dark";
+    render(<NotebookEditor value="latency" mode="nlq" onChange={vi.fn()} />);
+    expect(editorProps[0]?.theme).toBe("vs-dark");
   });
 
   test("propagates editor changes back to the parent", () => {

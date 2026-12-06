@@ -136,11 +136,12 @@ function summarizeInfrastructure(items: InfrastructureEntitySummary[]) {
   return items.reduce(
     (acc, item) => {
       if (item.health_state === "healthy") acc.healthy += 1;
-      if (item.health_state === "watch") acc.watch += 1;
-      if (item.health_state === "breach") acc.breach += 1;
+      else if (item.health_state === "watch") acc.watch += 1;
+      else if (item.health_state === "breach") acc.breach += 1;
+      else acc.unknown += 1;
       return acc;
     },
-    { healthy: 0, watch: 0, breach: 0 },
+    { healthy: 0, watch: 0, breach: 0, unknown: 0 },
   );
 }
 
@@ -253,10 +254,10 @@ export default function InfrastructureInventoryPage() {
         />
 
         <PillFilter
-          pills={(["all", "healthy", "watch", "breach"] as const).map((health) => {
+          pills={(["all", "healthy", "watch", "breach", "unknown"] as const).map((health) => {
             const count =
               health === "all"
-                ? healthCounts.healthy + healthCounts.watch + healthCounts.breach
+                ? healthCounts.healthy + healthCounts.watch + healthCounts.breach + healthCounts.unknown
                 : healthCounts[health];
             const activeColor =
               health === "breach"
@@ -265,7 +266,9 @@ export default function InfrastructureInventoryPage() {
                   ? "var(--warn)"
                   : health === "healthy"
                     ? "var(--good)"
-                    : "var(--brand)";
+                    : health === "unknown"
+                      ? "var(--muted)"
+                      : "var(--brand)";
             return { key: health, label: health === "all" ? "All health" : health, count, activeColor };
           })}
           activeKey={healthFilter}
@@ -285,8 +288,7 @@ export default function InfrastructureInventoryPage() {
       </div>
 
       <section
-        className="grid gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
-        style={{ gridTemplateColumns: "repeat(4, minmax(140px, 1fr))" }}
+        className="grid grid-cols-4 gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
         aria-label="Infrastructure summary"
       >
         <MetricCard label="Entities" value={String(filteredItems.length)} tone="info" />
@@ -442,7 +444,8 @@ function RelatedServiceLinks({ services }: { services: string[] }) {
 }
 
 function HealthStatus({ healthState }: { healthState: InfrastructureEntitySummary["health_state"] }) {
-  const tone = healthState === "breach" ? "bad" : healthState === "watch" ? "warn" : "good";
-  const label = healthState === "breach" ? "Breach" : healthState === "watch" ? "Watch" : "Healthy";
-  return <Badge tone={tone}>{label}</Badge>;
+  if (healthState === "breach") return <Badge tone="bad">Breach</Badge>;
+  if (healthState === "watch") return <Badge tone="warn">Watch</Badge>;
+  if (healthState === "healthy") return <Badge tone="good">Healthy</Badge>;
+  return <Badge tone="neutral">Unknown</Badge>;
 }

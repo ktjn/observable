@@ -136,3 +136,31 @@ test("MTTR shows dash when no resolved incidents", async () => {
   await waitFor(() => screen.getByText("MTTR"));
   expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
 });
+
+test("supports investigating status filter and renders ErrorState on failure", async () => {
+  mockIncidents([
+    ...sampleIncidents,
+    {
+      incident_id: "inc-4",
+      title: "Redis timeout",
+      severity: "warning",
+      status: "investigating",
+      triggered_at: "2026-05-15T10:05:00Z",
+    },
+  ]);
+  renderPage();
+  await waitFor(() => screen.getByText("Redis timeout"));
+  fireEvent.click(screen.getByRole("button", { name: /investigating/i }));
+  expect(screen.getByText("Redis timeout")).toBeInTheDocument();
+  expect(screen.queryByText("Database CPU spike")).not.toBeInTheDocument();
+
+  vi.mocked(useRuntime).mockReturnValue({
+    incidents: {
+      list: vi.fn(async () => {
+        throw new Error("incidents unavailable");
+      }),
+    },
+  } as unknown as RuntimeApi);
+  renderPage();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load incidents/i);
+});

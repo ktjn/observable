@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import type { IncidentItem } from "../../api/incidents";
 import { Badge } from "../../components/ui/badge";
 import { EmptyState } from "../../components/ui/empty-state";
+import { ErrorState } from "../../components/ui/error-state";
 import { LoadingState } from "../../components/ui/loading-state";
 import { MetricCard } from "../../components/ui/metric-card";
 import { Panel } from "../../components/ui/panel";
@@ -14,12 +15,13 @@ import { useTimeDisplay } from "../../lib/timeDisplay";
 import { formatTimestamp, isoToNs } from "../../utils/formatTimestamp";
 import { useRuntime } from "../../hooks/useRuntime";
 
-type StatusFilter = "" | "triggered" | "acknowledged" | "resolved";
+type StatusFilter = "" | "triggered" | "acknowledged" | "investigating" | "resolved";
 
 function severityColor(severity: string): "bad" | "warn" | "neutral" {
   switch (severity) {
     case "critical":
       return "bad";
+    case "high":
     case "warning":
       return "warn";
     default:
@@ -32,6 +34,7 @@ function statusColor(status: string): "bad" | "warn" | "good" | "neutral" {
     case "triggered":
       return "bad";
     case "acknowledged":
+    case "investigating":
       return "warn";
     case "resolved":
       return "good";
@@ -46,7 +49,7 @@ export function IncidentsPage() {
   const { format } = useTimeDisplay();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["incidents", tenantId],
     queryFn: () => runtime.incidents.list(tenantId),
     ...liveViewQueryOptions,
@@ -55,6 +58,7 @@ export function IncidentsPage() {
   const items = data?.items ?? [];
   const triggeredCount = items.filter((i) => i.status === "triggered").length;
   const acknowledgedCount = items.filter((i) => i.status === "acknowledged").length;
+  const investigatingCount = items.filter((i) => i.status === "investigating").length;
   const resolvedCount = items.filter((i) => i.status === "resolved").length;
 
   const resolvedItems = items.filter((i) => i.status === "resolved" && i.resolved_at != null);
@@ -75,6 +79,7 @@ export function IncidentsPage() {
     { label: "All", value: "", count: items.length, activeColor: "var(--brand)" },
     { label: "Triggered", value: "triggered", count: triggeredCount, activeColor: "var(--bad)" },
     { label: "Acknowledged", value: "acknowledged", count: acknowledgedCount, activeColor: "var(--warn)" },
+    { label: "Investigating", value: "investigating", count: investigatingCount, activeColor: "var(--warn)" },
     { label: "Resolved", value: "resolved", count: resolvedCount, activeColor: "var(--good)" },
   ];
 
@@ -125,6 +130,12 @@ export function IncidentsPage() {
       <Panel eyebrow="Active and historical">
         {isLoading ? (
           <LoadingState>Loading incidents…</LoadingState>
+        ) : isError ? (
+          <ErrorState
+            title="Failed to load incidents"
+            description={error instanceof Error ? error.message : undefined}
+            onRetry={() => refetch()}
+          />
         ) : !filteredItems.length ? (
           <EmptyState title="No incidents found." />
         ) : (
@@ -146,7 +157,7 @@ export function IncidentsPage() {
                     "modern-table-row border-l-2",
                     incident.status === "triggered"
                       ? "border-l-[var(--bad)]"
-                      : incident.status === "acknowledged"
+                      : incident.status === "acknowledged" || incident.status === "investigating"
                         ? "border-l-[var(--warn)]"
                         : "border-l-transparent",
                   ].join(" ");

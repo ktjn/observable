@@ -23,12 +23,12 @@ export default function LoginPage() {
   }, [error, runtime]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-background text-foreground p-8 gap-6">
+    <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg)] text-[var(--text)] p-8 gap-6">
       <h1 className="text-4xl font-bold tracking-tight">Observable</h1>
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-md border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive max-w-sm text-center"
+          className="rounded-md border border-[var(--danger-border)] bg-[var(--danger-bg)] px-4 py-3 text-sm text-[var(--danger-text)] max-w-sm text-center"
         >
           {errorMessage}
         </div>

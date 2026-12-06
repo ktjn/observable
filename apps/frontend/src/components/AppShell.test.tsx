@@ -137,7 +137,7 @@ describe("AppShell navigation", () => {
     expect(mockInitiateLogin).toHaveBeenCalled();
   });
 
-  test("still renders the routed page on /login while unauthenticated", () => {
+  test("still renders the routed page on /login while unauthenticated without app chrome", () => {
     mockPathname = "/login";
     mockUseAuth.mockReturnValue({ data: undefined, isLoading: false });
 
@@ -145,6 +145,8 @@ describe("AppShell navigation", () => {
 
     expect(screen.getByTestId("outlet")).toBeInTheDocument();
     expect(mockInitiateLogin).not.toHaveBeenCalled();
+    expect(screen.queryByRole("complementary", { name: "Application sidebar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("banner")).not.toBeInTheDocument();
   });
 
   test("renders the routed page once authenticated", () => {

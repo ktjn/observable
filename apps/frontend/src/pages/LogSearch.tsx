@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useGlobalServiceFilter } from "../hooks/useGlobalServiceFilter";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LogRecord, LogHistogramBucket as ApiHistogramBucket, LogHistogramResponse } from "../api/logs";
@@ -108,9 +109,12 @@ export function LogExplorer({
     : null;
 
   const [userQuery, setUserQuery] = useState<string | null>(initialQuery);
-  // Keep service for legacy clear-filter button visibility.
   const [service, setService] = useState(initialService);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
+
+  useEffect(() => {
+    setService(initialService);
+  }, [initialService]);
 
   const from = String(BigInt(Math.floor(fromMs)) * 1_000_000n);
   const to = String(BigInt(Math.floor(toMs)) * 1_000_000n);
@@ -148,11 +152,15 @@ export function LogExplorer({
   }, []);
 
   const queryClient = useQueryClient();
-  const { data, isLoading, error, dataUpdatedAt } = useQuery({
-    queryKey: ["logs", "nlq", tenantId, userQuery, fromMs, toMs],
+  const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({
+    queryKey: ["logs", "nlq", tenantId, service, userQuery, fromMs, toMs],
     queryFn: async () => {
       const response = await runtime.nlq.execute(tenantId, {
-        base_ir: { ...LOG_BASE_IR, time_range: { from, to } },
+        base_ir: {
+          ...LOG_BASE_IR,
+          filters: service ? [{ field: "service_name", op: "=", value: service }] : [],
+          time_range: { from, to },
+        },
         question: userQuery ?? undefined,
         mode: "execute",
       });
@@ -255,9 +263,14 @@ export function LogExplorer({
     if (el) el.scrollTop = el.scrollHeight;
   }, [liveTail.logs.length, isLive]);
 
-  const rawLogs = isLive ? liveTail.logs : (data ?? []);
+  const rawLogs = useMemo(() => {
+    if (isLive) return liveTail.logs;
+    const rows = data ?? [];
+    if (!service) return rows;
+    return rows.filter((log) => !log.service_name || log.service_name === service);
+  }, [isLive, liveTail.logs, data, service]);
   const logs = isLive ? liveTail.logs : rawLogs.slice(0, ROW_LIMIT);
-  const isCapped = !isLive && rawLogs.length > ROW_LIMIT;
+  const isCapped = !isLive && rawLogs.length >= ROW_LIMIT;
 
   const severityCounts = useMemo(() => {
     const counts: Record<SeverityFilter, number> = { all: logs.length, error: 0, warn: 0, info: 0, debug: 0 };
@@ -449,7 +462,11 @@ export function LogExplorer({
               ) : isLive && liveTail.error ? (
                 <ErrorState title="Live tail error" description={String(liveTail.error)} />
               ) : !isLive && error ? (
-                <ErrorState title="Failed to load logs" description={String(error)} />
+                <ErrorState
+                  title="Failed to load logs"
+                  description={String(error)}
+                  onRetry={() => refetch()}
+                />
               ) : displayedLogs.length === 0 ? (
                 <EmptyState
                   title={isLive ? "Waiting for logs…" : "No logs found"}
@@ -542,20 +559,22 @@ function LogContextSidebar({
             columnVisible={visibleColumns.includes(key)}
           >
             {key === "trace_id" && log.trace_id ? (
-              <a
-                href={`/traces/${log.trace_id}`}
+              <Link
+                to="/traces/$traceId"
+                params={{ traceId: log.trace_id }}
                 className="text-[var(--brand)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
                 {value}
-              </a>
+              </Link>
             ) : key === "span_id" && log.trace_id ? (
-              <a
-                href={`/traces/${log.trace_id}`}
+              <Link
+                to="/traces/$traceId"
+                params={{ traceId: log.trace_id }}
                 title="View parent trace"
                 className="text-[var(--brand)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
                 {value}
-              </a>
+              </Link>
             ) : (
               value
             )}
@@ -565,15 +584,21 @@ function LogContextSidebar({
       </dl>
       {badges.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-1.5">
-          {badges.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              className="text-[11px] px-1.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline whitespace-nowrap hover:border-[var(--brand)] hover:text-[var(--brand)]"
-            >
-              {link.label}
-            </a>
-          ))}
+          {badges.map((link) => {
+            const parts = link.href.replace(/^\/infrastructure\//, "").split("/");
+            const entityType = parts[0] ?? "";
+            const entityId = decodeURIComponent(parts.slice(1).join("/"));
+            return (
+              <Link
+                key={link.href}
+                to="/infrastructure/$entityType/$entityId"
+                params={{ entityType, entityId }}
+                className="text-[11px] px-1.5 py-0.5 bg-[var(--surface-subtle)] text-[var(--text)] border border-[var(--border)] no-underline whitespace-nowrap hover:border-[var(--brand)] hover:text-[var(--brand)]"
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </div>
       )}
     </aside>

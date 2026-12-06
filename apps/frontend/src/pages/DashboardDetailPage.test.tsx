@@ -432,3 +432,15 @@ test("metrics panels without query text execute a metric catalog base IR", async
     ),
   );
 });
+
+test("governance metadata does not fabricate owner or purpose when absent", async () => {
+  getMock.mockResolvedValue(dashboard);
+  renderPage();
+
+  await screen.findByRole("heading", { name: "Checkout Health" });
+  const gov = screen.getByTestId("dashboard-governance-meta");
+  expect(gov).toHaveTextContent("Owner: Unassigned");
+  expect(gov).toHaveTextContent("Purpose: Not specified");
+  expect(gov).not.toHaveTextContent("Platform Operations");
+  expect(gov).not.toHaveTextContent("Operational service & telemetry overview");
+});

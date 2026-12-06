@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { TimeDisplayProvider } from "../lib/timeDisplay";
 import { TenantContextProvider } from "../hooks/useTenantContext";
 import { TraceDetail } from "./TraceDetail";
+import TraceDetailPage from "./TraceDetailPage";
 import type { Span } from "../api/traces";
 import type { RuntimeApi } from "../runtime/types";
 
@@ -17,6 +18,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
+    useParams: () => ({ traceId: "abc" }),
     Link: ({
       children,
       to,
@@ -274,4 +276,73 @@ test("span context panel is not inside the horizontal scroll container", () => {
   // If the panel is inside overflow-x-auto, opening it widens the scroll area
   // and the panel overflows to the right instead of pushing the waterfall left.
   expect(panel.closest(".overflow-x-auto")).toBeNull();
+});
+
+test("sorts waterfall spans in DFS parent-child order and guards cyclic parent_span_id", () => {
+  const root: Span = { ...baseSpan, span_id: "root", operation_name: "ROOT_OP", start_time_unix_nano: 0 };
+  const childA: Span = {
+    ...baseSpan,
+    span_id: "child-a",
+    parent_span_id: "root",
+    operation_name: "CHILD_A",
+    start_time_unix_nano: 1000,
+  };
+  const grandchild: Span = {
+    ...baseSpan,
+    span_id: "grand-a",
+    parent_span_id: "child-a",
+    operation_name: "GRAND_A",
+    start_time_unix_nano: 1500,
+  };
+  const childB: Span = {
+    ...baseSpan,
+    span_id: "child-b",
+    parent_span_id: "root",
+    operation_name: "CHILD_B",
+    start_time_unix_nano: 2000,
+  };
+  // Pass childB before grandchild so raw array order is NOT tree order.
+  render(<TraceDetail traceId="abc" spans={[root, childB, childA, grandchild]} />, { wrapper });
+  const rows = screen.getAllByRole("button").map((el) => el.textContent ?? "");
+  const order = rows
+    .map((t) => ["ROOT_OP", "CHILD_A", "GRAND_A", "CHILD_B"].find((op) => t.includes(op)))
+    .filter((op): op is string => Boolean(op));
+  expect(order).toEqual(["ROOT_OP", "CHILD_A", "GRAND_A", "CHILD_B"]);
+
+  // Cyclic parent_span_id must not overflow the stack.
+  const cyc1: Span = { ...baseSpan, span_id: "c1", parent_span_id: "c2", operation_name: "CYC1" };
+  const cyc2: Span = { ...baseSpan, span_id: "c2", parent_span_id: "c1", operation_name: "CYC2" };
+  render(<TraceDetail traceId="cyc" spans={[cyc1, cyc2]} />, { wrapper });
+  expect(screen.getByText(/CYC1/)).toBeInTheDocument();
+});
+
+test("handles empty spans without Infinityms and renders span status_message", () => {
+  render(<TraceDetail traceId="empty" spans={[]} />, { wrapper });
+  expect(screen.getByText("0.00ms")).toBeInTheDocument();
+  expect(screen.queryByText(/Infinity/)).not.toBeInTheDocument();
+
+  const errSpan: Span = {
+    ...baseSpan,
+    span_id: "err-1",
+    status_code: "ERROR",
+    status_message: "connection refused to postgres",
+  };
+  render(<TraceDetail traceId="abc" spans={[errSpan]} />, { wrapper });
+  fireEvent.click(screen.getByRole("button", { name: /POST \/order/ }));
+  expect(screen.getByText("connection refused to postgres")).toBeInTheDocument();
+});
+
+test("TraceDetailPage renders ErrorState with Retry when fetch fails", async () => {
+  vi.mocked(useRuntime).mockReturnValue({
+    traces: {
+      get: vi.fn(async () => {
+        throw new Error("trace store unavailable");
+      }),
+    },
+    logs: { search: vi.fn(), context: vi.fn() },
+  } as unknown as RuntimeApi);
+
+  render(<TraceDetailPage />, { wrapper });
+  expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load trace/i);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });

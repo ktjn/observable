@@ -43,12 +43,19 @@ function statusColor(status: string): "bad" | "warn" | "good" | "neutral" {
     case "triggered":
       return "bad";
     case "acknowledged":
+    case "investigating":
       return "warn";
     case "resolved":
       return "good";
     default:
       return "neutral";
   }
+}
+
+function parseTimestampMs(iso: string | null | undefined): number | undefined {
+  if (!iso) return undefined;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : undefined;
 }
 
 function eventGlyph(eventType: string): string {
@@ -176,6 +183,13 @@ export function IncidentDetailPage() {
     onSuccess: () => {
       setCommentText("");
       queryClient.invalidateQueries({ queryKey: ["incident", tenantId, incidentId] });
+    },
+    onError: (err) => {
+      setFeedback({
+        status: "error",
+        message: "Failed to add timeline note",
+        detail: err instanceof Error ? err.message : String(err),
+      });
     },
   });
 
@@ -444,8 +458,8 @@ export function IncidentDetailPage() {
                       params={{ serviceId: svc }}
                       search={(prev: RootSearch) => ({
                         ...prev,
-                        from: data.triggered_at,
-                        to: data.resolved_at ?? prev.to,
+                        from: parseTimestampMs(data.triggered_at) ?? prev.from,
+                        to: parseTimestampMs(data.resolved_at) ?? prev.to,
                       })}
                       className="text-[var(--brand)] hover:underline"
                     >
@@ -533,8 +547,13 @@ export function IncidentDetailPage() {
             })
             .map((event: IncidentEventItem & { clock_uncertain?: boolean }) => {
               const showLink = LINKED_EVENT_TYPES.has(event.event_type) && data.triggered_by_rule_id !== null;
+              const parsedEventMs = Date.parse(event.event_time);
+              const isoEventTime = Number.isFinite(parsedEventMs)
+                ? new Date(parsedEventMs).toISOString()
+                : undefined;
               const isClockUncertain =
-                Boolean(event.clock_uncertain) || Date.parse(event.event_time) > Date.now() + 60_000;
+                Boolean(event.clock_uncertain) ||
+                (Number.isFinite(parsedEventMs) && parsedEventMs > Date.now() + 60_000);
               return (
                 <div key={`${event.event_time}-${event.event_type}-${event.actor}`} className="flex gap-3">
                   <div className="font-mono text-base leading-none text-[var(--muted)] w-4 flex-shrink-0">
@@ -547,8 +566,8 @@ export function IncidentDetailPage() {
                       </span>
                       <time
                         className="text-xs text-[var(--muted)]"
-                        dateTime={new Date(Date.parse(event.event_time)).toISOString()}
-                        title={new Date(Date.parse(event.event_time)).toISOString()}
+                        dateTime={isoEventTime}
+                        title={isoEventTime ?? event.event_time}
                       >
                         {formatTimestamp(isoToNs(event.event_time), format)}
                       </time>
@@ -639,8 +658,8 @@ export function IncidentDetailPage() {
                 params={{ serviceId: data.impacted_service }}
                 search={(prev: RootSearch) => ({
                   ...prev,
-                  from: data.triggered_at,
-                  to: data.resolved_at ?? prev.to,
+                  from: parseTimestampMs(data.triggered_at) ?? prev.from,
+                  to: parseTimestampMs(data.resolved_at) ?? prev.to,
                 })}
                 className="text-[var(--brand)] hover:underline"
               >
@@ -650,14 +669,22 @@ export function IncidentDetailPage() {
                 to="/logs"
                 search={(prev: RootSearch) => ({
                   ...prev,
-                  from: data.triggered_at,
-                  to: data.resolved_at ?? prev.to,
+                  service: data.impacted_service ?? prev.service,
+                  from: parseTimestampMs(data.triggered_at) ?? prev.from,
+                  to: parseTimestampMs(data.resolved_at) ?? prev.to,
                 })}
                 className="text-[var(--brand)] hover:underline"
               >
                 → Observed Errors
               </Link>
-              <Link to="/topology" className="text-[var(--brand)] hover:underline">
+              <Link
+                to="/services"
+                search={(prev: RootSearch) => ({
+                  ...prev,
+                  service: data.impacted_service ?? undefined,
+                })}
+                className="text-[var(--brand)] hover:underline"
+              >
                 → View in Topology
               </Link>
             </div>
