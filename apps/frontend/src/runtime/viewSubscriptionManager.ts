@@ -164,7 +164,7 @@ export function createViewSubscriptionManager(
   let openKey: string | null = null;
   let applied = new Map<string, AppliedRevision>();
   let currentStreamId: string | null = null;
-  let pendingAcks = new Map<string, ViewAckItem>();
+  const pendingAcks = new Map<string, ViewAckItem>();
   let ackTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempts = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;

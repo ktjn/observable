@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { type InfrastructureEntitySummary, type InfrastructureEntityType } from "../api/infrastructure";
+import type { InfrastructureEntitySummary, InfrastructureEntityType } from "../api/infrastructure";
 import type { NlqIrLike } from "../features/nlq/queryFilters";
 import { formatTimestamp } from "../utils/formatTimestamp";
 import { useTimeDisplay } from "../lib/timeDisplay";

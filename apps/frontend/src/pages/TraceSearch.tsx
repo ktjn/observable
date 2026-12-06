@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useGlobalServiceFilter } from "../hooks/useGlobalServiceFilter";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import {
+import type {
   Span,
   TraceResponse,
   TraceHistogramBucket as ApiHistogramBucket,
@@ -18,7 +18,7 @@ import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
 import { PillFilter } from "../components/ui/pill-filter";
 import { TablePanel } from "../components/ui/table-panel";
-import { Histogram, HistogramBucket } from "../components/ui/histogram";
+import { Histogram, type HistogramBucket } from "../components/ui/histogram";
 import { DlRow } from "../components/ui/dl-row";
 import { useTimeDisplay } from "../lib/timeDisplay";
 import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
@@ -30,7 +30,7 @@ import { formatBucketLabel } from "../utils/formatBucketLabel";
 import { infraLinks } from "../utils/infraLinks";
 import { DEFAULT_TRACE_COLUMNS, traceContextEntries } from "../utils/traceContext";
 import { useColumnPreferences } from "../hooks/useColumnPreferences";
-import { SignalExplorer, SaveStatus } from "../components/shared/SignalExplorer";
+import { SignalExplorer, type SaveStatus } from "../components/shared/SignalExplorer";
 import { TraceResultsTable } from "../features/signals/components/TraceResultsTable";
 import { ColumnPickerControl } from "../features/signals/components/ColumnPickerControl";
 import { SavedViewsControl } from "../features/signals/components/SavedViewsControl";

@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "e2e/**", "*.ts", "*.js", "*.json", "!dist/**", "!src/api/generated/**"]
+    "includes": ["src/**", "e2e/**", "*.ts", "*.js", "*.json", "!dist", "!src/api/generated"]
   },
   "formatter": {
     "enabled": true,

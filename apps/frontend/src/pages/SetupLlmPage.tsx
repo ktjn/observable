@@ -4,7 +4,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Panel } from "../components/ui/panel";
 import { Select, SelectOption } from "../components/ui/select";
-import { type LlmModelsResult, type SaveLlmConfigParams } from "../api/setup";
+import type { LlmModelsResult, SaveLlmConfigParams } from "../api/setup";
 import {
   checkWebGpuSupport,
   listAvailableModels,

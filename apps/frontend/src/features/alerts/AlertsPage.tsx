@@ -12,7 +12,7 @@ import {
   type SloApprovalStatus,
   type SloDefinitionItem,
 } from "../../api/slos";
-import { type NotificationChannelItem } from "../../api/notifications";
+import type { NotificationChannelItem } from "../../api/notifications";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select, SelectOption } from "../../components/ui/select";

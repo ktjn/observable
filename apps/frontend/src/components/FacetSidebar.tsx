@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Facets } from "../api/logs";
+import type { Facets } from "../api/logs";
 
 export const AUTHORIZED_FACET_DIMENSIONS = new Set([
   "service",

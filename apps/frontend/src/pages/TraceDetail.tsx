@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Span, SpanEvent } from "../api/traces";
+import type { Span, SpanEvent } from "../api/traces";
 import { LogCorrelatedList } from "../components/LogCorrelatedList";
-import { infraLinks, InfraLink } from "../utils/infraLinks";
+import { infraLinks, type InfraLink } from "../utils/infraLinks";
 import { formatStatusLabel } from "../utils/traceStatus";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";

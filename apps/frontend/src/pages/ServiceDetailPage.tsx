@@ -13,7 +13,7 @@ import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { Panel } from "../components/ui/panel";
 import { StateLabel, type ServiceState } from "../components/ui/state";
-import { TimeSeriesGraph, TimeSeriesSeries } from "../components/ui/time-series-graph";
+import { TimeSeriesGraph, type TimeSeriesSeries } from "../components/ui/time-series-graph";
 import { ServiceMetricsWorkspace } from "../features/metrics/ServiceMetricsWorkspace";
 import { ServiceInfraPanel } from "../components/ServiceInfraPanel";
 import { ServiceDeploymentsTab } from "../features/services/ServiceDeploymentsTab";
