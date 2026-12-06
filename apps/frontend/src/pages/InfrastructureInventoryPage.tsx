@@ -1,7 +1,11 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import type { InfrastructureEntitySummary, InfrastructureEntityType } from "../api/infrastructure";
+import {
+  formatNetworkRate,
+  type InfrastructureEntitySummary,
+  type InfrastructureEntityType,
+} from "../api/infrastructure";
 import type { NlqIrLike } from "../features/nlq/queryFilters";
 import { formatTimestamp } from "../utils/formatTimestamp";
 import { useTimeDisplay } from "../lib/timeDisplay";
@@ -10,6 +14,7 @@ import { useTenantContext } from "../hooks/useTenantContext";
 import { liveViewQueryOptions } from "../hooks/useLiveRefresh";
 import { useRuntime } from "../hooks/useRuntime";
 import { Badge } from "../components/ui/badge";
+import { DataFreshness } from "../components/ui/data-freshness";
 import { EmptyState } from "../components/ui/empty-state";
 import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
@@ -115,9 +120,13 @@ function applyFilters(
   entityType: InfrastructureTypeFilter,
   health: string,
   search: string,
+  environment: string | null | undefined,
 ) {
   const sv = search.trim().toLowerCase();
+  const envTarget = environment ? environment.toLowerCase() : null;
   return items.filter((item) => {
+    if (envTarget && item.environment && item.environment.toLowerCase() !== envTarget) return false;
+    if (envTarget && !item.environment) return false;
     if (entityType !== "all" && item.entity_type !== entityType) return false;
     if (health !== "all" && item.health_state !== health) return false;
     if (sv.length > 0) {
@@ -130,6 +139,69 @@ function applyFilters(
     }
     return true;
   });
+}
+
+type SortKey =
+  | "display_name"
+  | "entity_type"
+  | "health_state"
+  | "cpu_usage"
+  | "memory_usage"
+  | "disk_usage"
+  | "restart_count"
+  | "error_rate"
+  | "network_io"
+  | "last_seen_unix_nano";
+
+const HEALTH_RANK: Record<InfrastructureEntitySummary["health_state"], number> = {
+  breach: 0,
+  watch: 1,
+  unknown: 2,
+  healthy: 3,
+};
+
+function compareEntities(
+  a: InfrastructureEntitySummary,
+  b: InfrastructureEntitySummary,
+  sortBy: SortKey,
+  sortOrder: "asc" | "desc",
+): number {
+  const dir = sortOrder === "asc" ? 1 : -1;
+  if (sortBy === "display_name" || sortBy === "entity_type") {
+    return a[sortBy].localeCompare(b[sortBy]) * dir;
+  }
+  if (sortBy === "health_state") {
+    return (HEALTH_RANK[a.health_state] - HEALTH_RANK[b.health_state]) * dir;
+  }
+  const av = a[sortBy] ?? -1;
+  const bv = b[sortBy] ?? -1;
+  return (av - bv) * dir;
+}
+
+type InfraViewMode = "list" | "hierarchy" | "map";
+
+function InfraSortHeader({
+  column,
+  label,
+  sortBy,
+  sortOrder,
+  onSort,
+}: {
+  column: SortKey;
+  label: string;
+  sortBy: SortKey;
+  sortOrder: "asc" | "desc";
+  onSort: (col: SortKey) => void;
+}) {
+  const ariaSort = sortBy === column ? (sortOrder === "asc" ? "ascending" : "descending") : "none";
+  return (
+    <th aria-sort={ariaSort}>
+      <button type="button" className="sortable" onClick={() => onSort(column)}>
+        {label}
+        {sortBy === column && <span aria-hidden="true"> {sortOrder === "asc" ? "▲" : "▼"}</span>}
+      </button>
+    </th>
+  );
 }
 
 function summarizeInfrastructure(items: InfrastructureEntitySummary[]) {
@@ -147,6 +219,9 @@ function summarizeInfrastructure(items: InfrastructureEntitySummary[]) {
 
 export default function InfrastructureInventoryPage() {
   const [userQuery, setUserQuery] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<InfraViewMode>("list");
+  const [sortBy, setSortBy] = useState<SortKey>("health_state");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const routeSearch = route.useSearch();
   const navigate = useNavigate();
   const healthFilter = routeSearch.health ?? "all";
@@ -173,49 +248,82 @@ export default function InfrastructureInventoryPage() {
     });
   }
 
+  function handleSort(column: SortKey) {
+    if (sortBy === column) {
+      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(column);
+      setSortOrder("asc");
+    }
+  }
+
   const { format } = useTimeDisplay();
   const { fromMs, toMs } = useGlobalDateRange();
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
   const from = String(BigInt(Math.floor(fromMs)) * 1_000_000n);
   const to = String(BigInt(Math.floor(toMs)) * 1_000_000n);
 
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["infrastructure", "surface", tenantId, userQuery, fromMs, toMs],
+  const { data, isLoading, isError, dataUpdatedAt } = useQuery({
+    queryKey: ["infrastructure", "surface", tenantId, environment ?? "all", userQuery, fromMs, toMs],
     queryFn: async () => {
       const response = await runtime.nlq.execute(tenantId, {
         base_ir: { ...INFRA_BASE_IR, time_range: { from, to } },
         question: userQuery ?? undefined,
         mode: "execute",
       });
-      if (response.type !== "frame") return [];
-      return response.frame.data as unknown as InfrastructureEntitySummary[];
+      if (response.type !== "frame") {
+        const notice =
+          response.type === "decline" || response.type === "invalid_response"
+            ? response.reason
+            : response.type === "capabilities"
+              ? response.hint
+              : "Query returned non-tabular output.";
+        return { items: [] as InfrastructureEntitySummary[], notice };
+      }
+      return {
+        items: response.frame.data as unknown as InfrastructureEntitySummary[],
+        notice: null as string | null,
+      };
     },
     ...liveViewQueryOptions,
   });
 
-  const items = data ?? [];
+  const items = data?.items ?? [];
+  const nonFrameNotice = data?.notice ?? null;
 
   const filteredItems = useMemo(
-    () => applyFilters(items, entityTypeFilter, healthFilter, search),
-    [items, entityTypeFilter, healthFilter, search],
+    () =>
+      applyFilters(items, entityTypeFilter, healthFilter, search, environment).sort((a, b) =>
+        compareEntities(a, b, sortBy, sortOrder),
+      ),
+    [items, entityTypeFilter, healthFilter, search, environment, sortBy, sortOrder],
   );
 
-  // Type pill counts: ignore type filter so each pill shows how many of that type match health+search
   const typeCounts = useMemo(() => {
-    const base = applyFilters(items, "all", healthFilter, search);
+    const base = applyFilters(items, "all", healthFilter, search, environment);
     const counts: Partial<Record<InfrastructureTypeFilter, number>> = { all: base.length };
     for (const item of base) {
       counts[item.entity_type] = (counts[item.entity_type] ?? 0) + 1;
     }
     return counts;
-  }, [items, healthFilter, search]);
+  }, [items, healthFilter, search, environment]);
 
-  // Health pill counts: ignore health filter so each pill shows how many of that state match type+search
   const healthCounts = useMemo(
-    () => summarizeInfrastructure(applyFilters(items, entityTypeFilter, "all", search)),
-    [items, entityTypeFilter, search],
+    () => summarizeInfrastructure(applyFilters(items, entityTypeFilter, "all", search, environment)),
+    [items, entityTypeFilter, search, environment],
   );
+
+  const hierarchyGroups = useMemo(() => {
+    const groups = new Map<string, InfrastructureEntitySummary[]>();
+    for (const item of filteredItems) {
+      const key = item.parent_display_name ?? item.parent_id ?? "Top-level";
+      const list = groups.get(key) ?? [];
+      list.push(item);
+      groups.set(key, list);
+    }
+    return Array.from(groups.entries());
+  }, [filteredItems]);
 
   const summary = useMemo(() => summarizeInfrastructure(filteredItems), [filteredItems]);
 
@@ -225,6 +333,32 @@ export default function InfrastructureInventoryPage() {
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Inventory</div>
           <h1>Infrastructure</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <DataFreshness dataUpdatedAt={dataUpdatedAt} viewMode="live" />
+          <div className="flex items-center gap-1 rounded border border-[var(--border)] p-0.5">
+            {(
+              [
+                { id: "list", label: "List" },
+                { id: "hierarchy", label: "Hierarchy" },
+                { id: "map", label: "Host Map" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={viewMode === opt.id}
+                onClick={() => setViewMode(opt.id)}
+                className={`rounded px-2.5 py-1 text-xs font-bold ${
+                  viewMode === opt.id
+                    ? "bg-[var(--brand)] text-[var(--bg)]"
+                    : "text-[var(--muted)] hover:text-[var(--text)]"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -238,6 +372,15 @@ export default function InfrastructureInventoryPage() {
           }}
         />
       </div>
+
+      {nonFrameNotice && (
+        <div
+          role="status"
+          className="rounded border border-[var(--warn)] bg-[var(--warn-bg,transparent)] px-3 py-2 text-xs text-[var(--text)]"
+        >
+          {nonFrameNotice}
+        </div>
+      )}
 
       <div className="toolbar-row flex-wrap gap-y-2">
         <PillFilter
@@ -310,21 +453,158 @@ export default function InfrastructureInventoryPage() {
             title="No infrastructure entities found"
             description="No entities matched the current filters."
           />
+        ) : viewMode === "hierarchy" ? (
+          <div data-testid="infra-hierarchy-view" className="grid gap-3 p-3">
+            {hierarchyGroups.map(([parentLabel, children]) => (
+              <div
+                key={parentLabel}
+                className="rounded border border-[var(--border)] bg-[var(--surface-1)] p-3"
+              >
+                <div className="mb-2 text-xs font-bold uppercase text-[var(--text-strong)]">
+                  {parentLabel} ({children.length})
+                </div>
+                <div className="grid gap-1.5">
+                  {children.map((child) => (
+                    <div
+                      key={`${child.entity_type}:${child.entity_id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-1 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        {ENTITY_TYPE_ICONS[child.entity_type]}
+                        <Link
+                          to="/infrastructure/$entityType/$entityId"
+                          params={{ entityType: child.entity_type, entityId: child.entity_id }}
+                          className="font-semibold text-[var(--brand)] hover:underline"
+                        >
+                          {child.display_name}
+                        </Link>
+                        <span className="text-[var(--muted)]">{child.entity_type}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <HealthStatus healthState={child.health_state} />
+                        <span className="font-mono text-[var(--muted)]">
+                          CPU {child.cpu_usage != null ? `${Math.round(child.cpu_usage * 100)}%` : "--"}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : viewMode === "map" ? (
+          <div
+            data-testid="infra-host-map"
+            className="grid gap-2 p-3"
+            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))" }}
+          >
+            {filteredItems.map((item) => {
+              const borderToken =
+                item.health_state === "breach"
+                  ? "border-[var(--status-danger-solid)]"
+                  : item.health_state === "watch"
+                    ? "border-[var(--status-warning-solid)]"
+                    : item.health_state === "healthy"
+                      ? "border-[var(--status-success-solid)]"
+                      : "border-[var(--border)]";
+              return (
+                <Link
+                  key={`${item.entity_type}:${item.entity_id}`}
+                  to="/infrastructure/$entityType/$entityId"
+                  params={{ entityType: item.entity_type, entityId: item.entity_id }}
+                  className={`block rounded border-2 ${borderToken} bg-[var(--surface-1)] p-2.5 text-xs no-underline hover:bg-[var(--surface)]`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate font-bold text-[var(--text-strong)]">{item.display_name}</span>
+                    {ENTITY_TYPE_ICONS[item.entity_type]}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--muted)]">
+                    <span>{item.entity_type}</span>
+                    <span className="font-mono">
+                      CPU {item.cpu_usage != null ? `${Math.round(item.cpu_usage * 100)}%` : "--"}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         ) : (
           <table aria-label="Infrastructure inventory">
             <thead>
               <tr>
-                <th>Entity</th>
-                <th>Type</th>
-                <th>Health</th>
-                <th>CPU</th>
-                <th>Memory</th>
-                <th>Disk</th>
-                <th>Error rate</th>
+                <InfraSortHeader
+                  column="display_name"
+                  label="Entity"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="entity_type"
+                  label="Type"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="health_state"
+                  label="Health"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="cpu_usage"
+                  label="CPU"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="memory_usage"
+                  label="Memory"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="disk_usage"
+                  label="Disk"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="restart_count"
+                  label="Restarts"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="network_io"
+                  label="Network I/O"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
+                <InfraSortHeader
+                  column="error_rate"
+                  label="Error rate"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
                 <th>Log rate</th>
                 <th>Related services</th>
                 <th>Environment</th>
-                <th>Last seen</th>
+                <InfraSortHeader
+                  column="last_seen_unix_nano"
+                  label="Last seen"
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                />
               </tr>
             </thead>
             <tbody>
@@ -403,6 +683,16 @@ function InfrastructureRow({
       </td>
       <td>
         <UtilizationBar value={item.disk_usage} />
+      </td>
+      <td className="font-mono tabular-nums">
+        {item.restart_count === null ? <span className="text-[var(--muted)]">--</span> : item.restart_count}
+      </td>
+      <td className="font-mono tabular-nums">
+        {item.network_io === null ? (
+          <span className="text-[var(--muted)]">--</span>
+        ) : (
+          formatNetworkRate(item.network_io)
+        )}
       </td>
       <td>
         {item.error_rate === null ? (

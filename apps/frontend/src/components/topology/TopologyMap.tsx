@@ -4,10 +4,18 @@ import type { TopologyEdge } from "../../api/services";
 
 const NODE_R = 30;
 
+export interface TopologyNodeMetrics {
+  errorRate: number;
+  p95LatencyMs: number;
+  activeAlerts: number;
+  requestRate: number;
+}
+
 export interface TopologyMapProps {
   edges: TopologyEdge[];
   allServices: string[];
   focusedService: string | null;
+  serviceMetrics?: Record<string, TopologyNodeMetrics>;
   onNodeClick: (svc: string) => void;
   onEdgeClick: (edge: TopologyEdge, x: number, y: number) => void;
   onBackgroundClick: () => void;
@@ -26,11 +34,20 @@ interface DraggableNodeProps {
   pos: { x: number; y: number };
   isActive: boolean;
   isFocused: boolean;
+  metrics?: TopologyNodeMetrics;
   onClick: (e: React.SyntheticEvent) => void;
   onDrag: (dx: number, dy: number) => void;
 }
 
-function DraggableNode({ svc, pos, isActive, isFocused, onClick, onDrag }: DraggableNodeProps) {
+function nodeStrokeColor(isFocused: boolean, metrics?: TopologyNodeMetrics): string {
+  if (isFocused) return "var(--accent)";
+  if (!metrics) return "var(--border-strong)";
+  if (metrics.errorRate > 0.05 || metrics.activeAlerts > 0) return "var(--status-danger-solid)";
+  if (metrics.errorRate > 0.01) return "var(--status-warning-solid)";
+  return "var(--status-success-solid)";
+}
+
+function DraggableNode({ svc, pos, isActive, isFocused, metrics, onClick, onDrag }: DraggableNodeProps) {
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const moved = useRef(false);
 
@@ -68,6 +85,11 @@ function DraggableNode({ svc, pos, isActive, isFocused, onClick, onDrag }: Dragg
     }
   }
 
+  const displayLabel = svc.length > 12 ? `${svc.slice(0, 11)}…` : svc;
+  const titleText = metrics
+    ? `${svc} — ${metrics.requestRate.toFixed(1)} rps, ${(metrics.errorRate * 100).toFixed(1)}% err, ${Math.round(metrics.p95LatencyMs)}ms p95`
+    : svc;
+
   return (
     // biome-ignore lint/a11y/useSemanticElements: <button> is not valid SVG content, so role+tabIndex is the only way to make an SVG group operable
     <g
@@ -82,11 +104,12 @@ function DraggableNode({ svc, pos, isActive, isFocused, onClick, onDrag }: Dragg
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
+      <title>{titleText}</title>
       <circle
         r={NODE_R}
         fill={isFocused ? "var(--accent-bg)" : "var(--surface-raised)"}
-        stroke={isFocused ? "var(--accent)" : "var(--border-strong)"}
-        strokeWidth="2"
+        stroke={nodeStrokeColor(isFocused, metrics)}
+        strokeWidth={isFocused || metrics ? "2.5" : "2"}
         opacity={isActive ? 1 : 0.2}
       />
       <text
@@ -98,7 +121,7 @@ function DraggableNode({ svc, pos, isActive, isFocused, onClick, onDrag }: Dragg
         opacity={isActive ? 1 : 0.2}
         style={{ pointerEvents: "none", userSelect: "none" }}
       >
-        {svc}
+        {displayLabel}
       </text>
     </g>
   );
@@ -108,6 +131,7 @@ export function TopologyMap({
   edges,
   allServices,
   focusedService,
+  serviceMetrics,
   onNodeClick,
   onEdgeClick,
   onBackgroundClick,
@@ -135,7 +159,10 @@ export function TopologyMap({
   const simRef = useRef<d3.Simulation<SimNode, SimLink> | null>(null);
   const [, forceRender] = useState(0);
   const svgRef = useRef<SVGSVGElement>(null);
+  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [transform, setTransform] = useState<d3.ZoomTransform>(d3.zoomIdentity);
+  const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
+  transformRef.current = transform;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the joined id strings are stable value keys; depending on the services/edges arrays themselves would restart the d3 force simulation on every render and discard node positions.
   useEffect(() => {
@@ -191,13 +218,30 @@ export function TopologyMap({
       .on("zoom", (event: d3.D3ZoomEvent<SVGSVGElement, unknown>) => {
         setTransform(event.transform);
       });
+    zoomRef.current = zoom;
     d3.select(svg).call(zoom);
     return () => {
       d3.select(svg).on(".zoom", null);
+      zoomRef.current = null;
     };
   }, []);
 
+  function handleZoomBy(factor: number) {
+    const svg = svgRef.current;
+    const zoom = zoomRef.current;
+    if (!svg || !zoom) return;
+    d3.select(svg).call(zoom.scaleBy, factor);
+  }
+
+  function handleResetView() {
+    const svg = svgRef.current;
+    const zoom = zoomRef.current;
+    if (!svg || !zoom) return;
+    d3.select(svg).call(zoom.transform, d3.zoomIdentity);
+  }
+
   const posById = new Map(nodesRef.current.map((n) => [n.id, { x: n.x ?? w / 2, y: n.y ?? h / 2 }]));
+  const directedEdgeSet = new Set(edges.map((e) => `${e.caller}\u0000${e.callee}`));
 
   const connectedServices = focusedService
     ? new Set(
@@ -221,6 +265,29 @@ export function TopologyMap({
 
   return (
     <div ref={wrapperRef} style={{ width: "100%", height: "100%", position: "relative" }}>
+      <div className="absolute left-2 top-2 z-10 flex items-center gap-1 border border-[var(--border)] bg-[var(--surface-raised)] px-1.5 py-1 text-[10px]">
+        <button
+          type="button"
+          className="cursor-pointer rounded border border-[var(--border)] px-1.5 py-0.5 text-[var(--text)] hover:border-[var(--brand)]"
+          onClick={() => handleZoomBy(1.25)}
+        >
+          Zoom in
+        </button>
+        <button
+          type="button"
+          className="cursor-pointer rounded border border-[var(--border)] px-1.5 py-0.5 text-[var(--text)] hover:border-[var(--brand)]"
+          onClick={() => handleZoomBy(0.8)}
+        >
+          Zoom out
+        </button>
+        <button
+          type="button"
+          className="cursor-pointer rounded border border-[var(--border)] px-1.5 py-0.5 text-[var(--text)] hover:border-[var(--brand)]"
+          onClick={handleResetView}
+        >
+          Reset view
+        </button>
+      </div>
       <div className="absolute right-2 top-2 z-10 flex items-center gap-3 border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-[10px] text-[var(--muted)]">
         <span className="inline-flex items-center gap-1">
           <span className="inline-block h-0.5 w-3" style={{ background: "var(--muted)" }} />
@@ -265,9 +332,26 @@ export function TopologyMap({
             const isError = edge.error_rate > 0.05;
             const isActive =
               !focusedService || edge.caller === focusedService || edge.callee === focusedService;
+            const isBidirectional =
+              edge.caller !== edge.callee && directedEdgeSet.has(`${edge.callee}\u0000${edge.caller}`);
 
-            const midX = (start.x + end.x) / 2;
-            const midY = (start.y + end.y) / 2;
+            const dx = end.x - start.x;
+            const dy = end.y - start.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+            const ctrlX = (start.x + end.x) / 2 + nx * 28;
+            const ctrlY = (start.y + end.y) / 2 + ny * 28;
+            const midX = isBidirectional
+              ? 0.25 * start.x + 0.5 * ctrlX + 0.25 * end.x
+              : (start.x + end.x) / 2;
+            const midY = isBidirectional
+              ? 0.25 * start.y + 0.5 * ctrlY + 0.25 * end.y
+              : (start.y + end.y) / 2;
+            const pathD = `M ${start.x} ${start.y} Q ${ctrlX} ${ctrlY} ${end.x} ${end.y}`;
+            const strokeColor = isError ? "var(--status-danger-solid)" : "var(--muted)";
+            const strokeWidth = Math.max(1, Math.min(5, 1 + Math.log10(edge.request_count + 1)));
+            const markerEnd = isError ? "url(#arrowhead-error)" : "url(#arrowhead)";
 
             return (
               // biome-ignore lint/a11y/useSemanticElements: <button> is not valid SVG content, so role+tabIndex is the only way to make an SVG group operable
@@ -302,17 +386,41 @@ export function TopologyMap({
                   );
                 }}
               >
-                <line
-                  x1={start.x}
-                  y1={start.y}
-                  x2={end.x}
-                  y2={end.y}
-                  stroke={isError ? "var(--status-danger-solid)" : "var(--muted)"}
-                  strokeWidth={Math.max(1, Math.min(5, 1 + Math.log10(edge.request_count + 1)))}
-                  markerEnd={isError ? "url(#arrowhead-error)" : "url(#arrowhead)"}
-                  opacity={isActive ? 0.6 : 0.15}
-                />
-                <line x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke="transparent" strokeWidth={16} />
+                {isBidirectional ? (
+                  <>
+                    <path
+                      data-bidirectional="true"
+                      d={pathD}
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth={strokeWidth}
+                      markerEnd={markerEnd}
+                      opacity={isActive ? 0.6 : 0.15}
+                    />
+                    <path d={pathD} fill="none" stroke="transparent" strokeWidth={16} />
+                  </>
+                ) : (
+                  <>
+                    <line
+                      x1={start.x}
+                      y1={start.y}
+                      x2={end.x}
+                      y2={end.y}
+                      stroke={strokeColor}
+                      strokeWidth={strokeWidth}
+                      markerEnd={markerEnd}
+                      opacity={isActive ? 0.6 : 0.15}
+                    />
+                    <line
+                      x1={start.x}
+                      y1={start.y}
+                      x2={end.x}
+                      y2={end.y}
+                      stroke="transparent"
+                      strokeWidth={16}
+                    />
+                  </>
+                )}
                 <title>{`${edge.caller} → ${edge.callee}\n${edge.request_count} reqs, ${(edge.error_rate * 100).toFixed(1)}% err, ${edge.p95_latency_ms.toFixed(1)}ms p95`}</title>
               </g>
             );
@@ -329,6 +437,7 @@ export function TopologyMap({
                 pos={pos}
                 isActive={isActive}
                 isFocused={focusedService === svc}
+                metrics={serviceMetrics?.[svc]}
                 onClick={(e) => {
                   e.stopPropagation();
                   onNodeClick(svc);
@@ -336,8 +445,9 @@ export function TopologyMap({
                 onDrag={(dx, dy) => {
                   const node = nodesRef.current.find((n) => n.id === svc);
                   if (node) {
-                    node.x = (node.x ?? 0) + dx;
-                    node.y = (node.y ?? 0) + dy;
+                    const scale = transformRef.current.k || 1;
+                    node.x = (node.x ?? 0) + dx / scale;
+                    node.y = (node.y ?? 0) + dy / scale;
                     node.fx = node.x;
                     node.fy = node.y;
                     forceRender((n) => n + 1);

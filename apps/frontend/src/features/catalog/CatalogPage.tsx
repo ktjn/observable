@@ -8,14 +8,18 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select, SelectOption } from "../../components/ui/select";
-import { catalogPageSize, type EnvironmentClass } from "../../runtime/catalogContract";
+import type { EnvironmentClass } from "../../runtime/catalogContract";
 import {
+  CatalogPagination,
   CatalogResult,
   CatalogTable,
+  CatalogTimestamp,
   CoverageLabel,
+  downloadCsv,
   EnvironmentClassPicker,
   ExpectationLabel,
   labelOf,
+  OperationalServiceLink,
   ProviderLink,
   reasonOf,
   ServiceLink,
@@ -69,36 +73,15 @@ export default function CatalogPage() {
   );
 }
 
-function Pagination({ total, label }: { total: number; label: string }) {
-  const search = route.useSearch();
-  const navigate = useNavigate();
-  const offset = search.offset ?? 0;
-  if (total <= catalogPageSize && offset === 0) return null;
-  const setPage = (value: number) =>
-    void navigate({ to: "/catalog", search: { ...search, offset: value || undefined } });
-  return (
-    <nav aria-label={label} className="flex flex-wrap items-center gap-3">
-      <Button
-        variant="secondary"
-        disabled={offset === 0}
-        onClick={() => setPage(Math.max(0, offset - catalogPageSize))}
-      >
-        Previous
-      </Button>
-      <span>
-        {offset < total
-          ? `${offset + 1}–${Math.min(offset + catalogPageSize, total)} of ${total}`
-          : `${total} results`}
-      </span>
-      <Button
-        variant="secondary"
-        disabled={offset + catalogPageSize >= total}
-        onClick={() => setPage(offset + catalogPageSize)}
-      >
-        Next
-      </Button>
-    </nav>
+function useServiceNameLookup() {
+  const query = useCatalogQuery(["services-lookup"], (catalog, tenant, signal) =>
+    catalog.services ? catalog.services(tenant, 0, "", signal) : Promise.resolve({ items: [], total: 0 }),
   );
+  const nameById = new Map<string, string>();
+  for (const svc of query.data?.items ?? []) {
+    nameById.set(svc.id, svc.business_name);
+  }
+  return nameById;
 }
 
 function ServiceList() {
@@ -152,6 +135,27 @@ function ServiceList() {
       <CatalogResult query={services} label="services">
         {({ items, total }) => (
           <>
+            <div className="flex justify-end">
+              <Button
+                variant="secondary"
+                disabled={items.length === 0}
+                onClick={() =>
+                  downloadCsv(
+                    "catalog-services.csv",
+                    ["Business name", "Operational name", "Domain", "Criticality", "Lifecycle"],
+                    items.map((service) => [
+                      service.business_name,
+                      service.operational_name,
+                      service.domain || "Unassigned",
+                      labelOf(service.criticality),
+                      labelOf(service.lifecycle),
+                    ]),
+                  )
+                }
+              >
+                Export CSV
+              </Button>
+            </div>
             <CatalogTable
               title="Catalog services"
               empty={q ? "No matching services" : "No services on this page"}
@@ -160,14 +164,18 @@ function ServiceList() {
                 id: service.id,
                 cells: [
                   <ServiceLink id={service.id}>{service.business_name}</ServiceLink>,
-                  service.operational_name,
+                  service.operational_name ? (
+                    <OperationalServiceLink operationalName={service.operational_name} />
+                  ) : (
+                    "—"
+                  ),
                   service.domain || "Unassigned",
                   labelOf(service.criticality),
                   labelOf(service.lifecycle),
                 ],
               }))}
             />
-            <Pagination total={total} label="Service pages" />
+            <CatalogPagination total={total} label="Service pages" />
           </>
         )}
       </CatalogResult>
@@ -208,7 +216,7 @@ function ServiceReviewReport() {
   const periodKey = search.period ?? "";
   const accountableOnly = Boolean(search.accountable);
   const bounds = periodKey ? monthBounds(periodKey) : null;
-  const months = recentMonths(3);
+  const months = recentMonths(12);
   const query = useCatalogQuery(
     ["reviews", environmentClass, scope, offset, periodKey, accountableOnly],
     (catalog, tenant, signal) =>
@@ -269,11 +277,44 @@ function ServiceReviewReport() {
       <CatalogResult query={query} label="service review">
         {({ items, total, confidence, period }) => (
           <>
-            <FreshnessNote
-              scope={`${classLabels[environmentClass as EnvironmentClass]} · ${scope === "all" ? "All services" : "Business-critical services"}${accountableOnly ? " · Accountable" : ""}`}
-              freshnessSeconds={period?.freshness_seconds}
-              updatedAt={query.dataUpdatedAt}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <FreshnessNote
+                scope={`${classLabels[environmentClass as EnvironmentClass]} · ${scope === "all" ? "All services" : "Business-critical services"}${accountableOnly ? " · Accountable" : ""}`}
+                freshnessSeconds={period?.freshness_seconds}
+                updatedAt={query.dataUpdatedAt}
+              />
+              <Button
+                variant="secondary"
+                disabled={items.length === 0}
+                onClick={() =>
+                  downloadCsv(
+                    "service-review.csv",
+                    ["Service", "Lifecycle", "Health", "Health evidence", "Expectation", "Expectation basis"],
+                    items.map((review) =>
+                      review.live && review.health && review.expectation
+                        ? [
+                            review.service.business_name,
+                            labelOf(review.service.lifecycle),
+                            labelOf(review.health.state),
+                            reasonOf(review.health.evidence_status),
+                            labelOf(review.expectation.status),
+                            reasonOf(review.expectation.reason),
+                          ]
+                        : [
+                            review.service.business_name,
+                            labelOf(review.service.lifecycle),
+                            "Not live",
+                            "—",
+                            "Not live",
+                            "—",
+                          ],
+                    ),
+                  )
+                }
+              >
+                Export CSV
+              </Button>
+            </div>
             {period?.historical && period.from && period.to && (
               <div
                 data-testid="review-period-disclosure"
@@ -329,7 +370,7 @@ function ServiceReviewReport() {
                       ],
               }))}
             />
-            <Pagination total={total} label="Review pages" />
+            <CatalogPagination total={total} label="Review pages" />
           </>
         )}
       </CatalogResult>
@@ -353,7 +394,7 @@ function CoverageList() {
               <CoverageLabel status={service.stale ? "unknown" : service.coverage_status} />,
               service.assessed_at ? (
                 <>
-                  {new Date(service.assessed_at).toLocaleString()}
+                  <CatalogTimestamp iso={service.assessed_at} />
                   {service.stale && " (Stale)"}
                 </>
               ) : (
@@ -369,6 +410,7 @@ function CoverageList() {
 
 function Gaps() {
   const query = useCatalogQuery(["gaps"], (catalog, tenant, signal) => catalog.gaps(tenant, signal));
+  const serviceNameById = useServiceNameLookup();
   return (
     <CatalogResult query={query} label="coverage gaps">
       {({ items }) => (
@@ -387,7 +429,9 @@ function Gaps() {
             cells: [
               labelOf(gap.item),
               gap.service_id ? (
-                <ServiceLink id={gap.service_id}>Service {gap.service_id}</ServiceLink>
+                <ServiceLink id={gap.service_id}>
+                  {serviceNameById.get(gap.service_id) ?? `Service ${gap.service_id}`}
+                </ServiceLink>
               ) : (
                 `Journey ${gap.journey_id}`
               ),
@@ -428,7 +472,7 @@ function Providers() {
                 ],
               }))}
             />
-            <Pagination total={total} label="Provider pages" />
+            <CatalogPagination total={total} label="Provider pages" />
           </>
         )}
       </CatalogResult>
@@ -464,6 +508,7 @@ function OwnerlessAssets() {
   const query = useCatalogQuery(["ownerless-assets"], (catalog, tenant, signal) =>
     catalog.ownerlessAssets(tenant, signal),
   );
+  const serviceNameById = useServiceNameLookup();
   return (
     <CatalogResult query={query} label="ownerless assets">
       {({ items }) => (
@@ -476,7 +521,9 @@ function OwnerlessAssets() {
               asset.name || asset.external_id,
               labelOf(asset.kind),
               asset.owning_component,
-              <ServiceLink id={asset.service_id}>{asset.service_id}</ServiceLink>,
+              <ServiceLink id={asset.service_id}>
+                {serviceNameById.get(asset.service_id) ?? asset.service_id}
+              </ServiceLink>,
               asset.owner_state === "none" ? "Unassigned" : labelOf(asset.owner_state),
             ],
           }))}

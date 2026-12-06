@@ -1,15 +1,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import type { InfrastructureEntitySummary, InfrastructureEntityType } from "../api/infrastructure";
+import {
+  formatNetworkRate,
+  inferParentEntityType,
+  type InfrastructureEntitySummary,
+  type InfrastructureEntityType,
+} from "../api/infrastructure";
 import { formatTimestamp } from "../utils/formatTimestamp";
 import { useTimeDisplay } from "../lib/timeDisplay";
 import { Badge } from "../components/ui/badge";
 import { CopyableText } from "../components/ui/copy-button";
+import { DataFreshness } from "../components/ui/data-freshness";
 import { EmptyState } from "../components/ui/empty-state";
 import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { Panel } from "../components/ui/panel";
+import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
+import { liveViewQueryOptions } from "../hooks/useLiveRefresh";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
 
@@ -22,13 +30,26 @@ function decodeEntityId(rawId: string | undefined): string {
   }
 }
 
-function splitHrefTarget(href: string): { to: string; search: Record<string, string> } {
+function splitHrefTarget(
+  href: string,
+  preset: string | null,
+  fromMs: number,
+  toMs: number,
+): { to: string; search: Record<string, string> } {
   try {
     const parsed = new URL(href, "http://localhost");
     const search: Record<string, string> = {};
     parsed.searchParams.forEach((value, key) => {
       search[key] = value;
     });
+    if (!search.preset && !search.from) {
+      if (preset) {
+        search.preset = preset;
+      } else {
+        search.from = String(fromMs);
+        search.to = String(toMs);
+      }
+    }
     return { to: parsed.pathname, search };
   } catch {
     return { to: href, search: {} };
@@ -38,16 +59,27 @@ function splitHrefTarget(href: string): { to: string; search: Record<string, str
 export default function InfrastructureDetailPage() {
   const { entityType, entityId } = useParams({ strict: false });
   const { format } = useTimeDisplay();
+  const { preset, fromMs, toMs } = useGlobalDateRange();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
 
   const canonicalEntityId = decodeEntityId(entityId);
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ["infrastructure-detail", tenantId, entityType, canonicalEntityId],
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useQuery({
+    queryKey: ["infrastructure-detail", tenantId, entityType, canonicalEntityId, fromMs, toMs],
     queryFn: () =>
       runtime.infrastructure.get(tenantId, entityType as InfrastructureEntityType, canonicalEntityId),
     enabled: !!entityType && !!entityId,
+    ...liveViewQueryOptions,
+  });
+
+  const { data: inventoryData } = useQuery({
+    queryKey: ["infrastructure-children", tenantId, canonicalEntityId],
+    queryFn: () =>
+      typeof runtime.infrastructure.list === "function"
+        ? runtime.infrastructure.list(tenantId, {})
+        : Promise.resolve({ items: [] }),
+    enabled: Boolean(data) && typeof runtime.infrastructure.list === "function",
   });
 
   if (!entityType || !entityId) {
@@ -97,9 +129,13 @@ export default function InfrastructureDetailPage() {
   }
 
   const { entity, links } = data;
-  const logsTarget = splitHrefTarget(links.logs);
-  const tracesTarget = splitHrefTarget(links.traces);
-  const metricsTarget = splitHrefTarget(links.metrics);
+  const logsTarget = splitHrefTarget(links.logs, preset, fromMs, toMs);
+  const tracesTarget = splitHrefTarget(links.traces, preset, fromMs, toMs);
+  const metricsTarget = splitHrefTarget(links.metrics, preset, fromMs, toMs);
+  const parentType = inferParentEntityType(entity.entity_type);
+  const childEntities = (inventoryData?.items ?? []).filter(
+    (item) => item.parent_id === entity.entity_id && item.entity_id !== entity.entity_id,
+  );
 
   return (
     <section className="page-stack">
@@ -108,9 +144,12 @@ export default function InfrastructureDetailPage() {
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Infrastructure</div>
           <h1>{entity.display_name}</h1>
         </div>
-        <Link to="/infrastructure" className="secondary-link">
-          Back to inventory
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <DataFreshness dataUpdatedAt={dataUpdatedAt} viewMode="live" />
+          <Link to="/infrastructure" className="secondary-link">
+            Back to inventory
+          </Link>
+        </div>
       </div>
 
       <section
@@ -136,7 +175,19 @@ export default function InfrastructureDetailPage() {
           <dl className="definition-grid">
             <div>
               <dt>Parent relationship</dt>
-              <dd>{formatParent(entity)}</dd>
+              <dd>
+                {entity.parent_id && parentType ? (
+                  <Link
+                    to="/infrastructure/$entityType/$entityId"
+                    params={{ entityType: parentType, entityId: entity.parent_id }}
+                    className="font-semibold text-[var(--brand)] hover:underline"
+                  >
+                    {formatParent(entity)}
+                  </Link>
+                ) : (
+                  formatParent(entity)
+                )}
+              </dd>
             </div>
             <div>
               <dt>Entity ID</dt>
@@ -178,7 +229,7 @@ export default function InfrastructureDetailPage() {
             </div>
             <div>
               <dt>Error rate</dt>
-              <dd style={toToneStyle(resourceTone(entity.error_rate, 0.001, 0.01))}>
+              <dd className={toToneClass(resourceTone(entity.error_rate, 0.001, 0.01))}>
                 {formatNullablePercent(entity.error_rate)}
               </dd>
             </div>
@@ -188,25 +239,25 @@ export default function InfrastructureDetailPage() {
             </div>
             <div>
               <dt>CPU usage</dt>
-              <dd style={toToneStyle(resourceTone(entity.cpu_usage, 0.6, 0.8))}>
+              <dd className={toToneClass(resourceTone(entity.cpu_usage, 0.6, 0.8))}>
                 {formatNullablePercent(entity.cpu_usage)}
               </dd>
             </div>
             <div>
               <dt>Memory usage</dt>
-              <dd style={toToneStyle(resourceTone(entity.memory_usage, 0.6, 0.8))}>
+              <dd className={toToneClass(resourceTone(entity.memory_usage, 0.6, 0.8))}>
                 {formatNullablePercent(entity.memory_usage)}
               </dd>
             </div>
             <div>
               <dt>Disk usage</dt>
-              <dd style={toToneStyle(resourceTone(entity.disk_usage, 0.6, 0.8))}>
+              <dd className={toToneClass(resourceTone(entity.disk_usage, 0.6, 0.8))}>
                 {formatNullablePercent(entity.disk_usage)}
               </dd>
             </div>
             <div>
               <dt>Network I/O</dt>
-              <dd>{formatNullableBytes(entity.network_io)}</dd>
+              <dd>{formatNetworkRate(entity.network_io)}</dd>
             </div>
           </dl>
         </Panel>
@@ -237,6 +288,31 @@ export default function InfrastructureDetailPage() {
           </section>
         </Panel>
       </div>
+
+      {childEntities.length > 0 && (
+        <Panel eyebrow="Hierarchy" title="Child Entities">
+          <div data-testid="infra-child-entities" className="grid gap-1.5">
+            {childEntities.map((child) => (
+              <div
+                key={`${child.entity_type}:${child.entity_id}`}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-1 text-xs"
+              >
+                <Link
+                  to="/infrastructure/$entityType/$entityId"
+                  params={{ entityType: child.entity_type, entityId: child.entity_id }}
+                  className="font-semibold text-[var(--brand)] hover:underline"
+                >
+                  {child.display_name}
+                </Link>
+                <div className="flex items-center gap-3">
+                  <span className="text-[var(--muted)]">{child.entity_type}</span>
+                  <HealthStatus healthState={child.health_state} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
     </section>
   );
 }
@@ -261,13 +337,6 @@ function formatNullablePercent(value: number | null) {
   return value === null ? "Unavailable" : `${(value * 100).toFixed(2)}%`;
 }
 
-function formatNullableBytes(value: number | null) {
-  if (value === null) return "Unavailable";
-  if (value >= 1_048_576) return `${(value / 1_048_576).toFixed(1)} MB/s`;
-  if (value >= 1_024) return `${(value / 1_024).toFixed(1)} KB/s`;
-  return `${value.toFixed(0)} B/s`;
-}
-
 function resourceTone(value: number | null, warnAt: number, badAt: number): "bad" | "warn" | null {
   if (value === null) return null;
   if (value >= badAt) return "bad";
@@ -275,10 +344,10 @@ function resourceTone(value: number | null, warnAt: number, badAt: number): "bad
   return null;
 }
 
-function toToneStyle(tone: "bad" | "warn" | null): React.CSSProperties {
-  if (tone === "bad") return { color: "var(--bad)" };
-  if (tone === "warn") return { color: "var(--warn)" };
-  return {};
+function toToneClass(tone: "bad" | "warn" | null): string | undefined {
+  if (tone === "bad") return "text-[var(--bad)] font-semibold";
+  if (tone === "warn") return "text-[var(--warn)] font-semibold";
+  return undefined;
 }
 
 function healthTone(healthState: InfrastructureEntitySummary["health_state"]) {

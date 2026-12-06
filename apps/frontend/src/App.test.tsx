@@ -722,7 +722,10 @@ test("renders infrastructure detail action links from a pod detail route", async
   expect(await screen.findByRole("heading", { name: "checkout-pod-1" })).toBeInTheDocument();
   expect(
     within(screen.getByLabelText("Infrastructure action links")).getByRole("link", { name: "Logs" }),
-  ).toHaveAttribute("href", "/logs?resource_attr=k8s.pod.name%3Aprod-cluster%2Fpayments%2Fcheckout-pod-1");
+  ).toHaveAttribute(
+    "href",
+    "/logs?resource_attr=k8s.pod.name%3Aprod-cluster%2Fpayments%2Fcheckout-pod-1&preset=1h",
+  );
 });
 
 test("renders empty state when infrastructure inventory has no items", async () => {

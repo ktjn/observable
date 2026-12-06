@@ -34,6 +34,26 @@ export interface InfrastructureDetailResponse {
   };
 }
 
+export function inferParentEntityType(entityType: InfrastructureEntityType): InfrastructureEntityType | null {
+  switch (entityType) {
+    case "container":
+      return "pod";
+    case "pod":
+      return "namespace";
+    case "namespace":
+      return "cluster";
+    default:
+      return null;
+  }
+}
+
+export function formatNetworkRate(value: number | null): string {
+  if (value === null) return "Unavailable";
+  if (value >= 1_048_576) return `${(value / 1_048_576).toFixed(1)} MB/s`;
+  if (value >= 1_024) return `${(value / 1_024).toFixed(1)} KB/s`;
+  return `${value.toFixed(0)} B/s`;
+}
+
 export async function listInfrastructure(
   _tenantId: string,
   params: Record<string, string> = {},

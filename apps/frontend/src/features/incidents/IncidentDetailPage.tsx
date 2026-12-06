@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { IncidentEventItem, IncidentFindingItem } from "../../api/incidents";
+import type { TopologyEdge } from "../../api/services";
 import { ActionFeedback, type ActionFeedbackStatus } from "../../components/ui/action-feedback";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
@@ -99,6 +100,12 @@ export function IncidentDetailPage() {
   const [commentText, setCommentText] = useState("");
   const [assigneeText, setAssigneeText] = useState("");
   const [confirmResolveOpen, setConfirmResolveOpen] = useState(false);
+  const [selectedTopoService, setSelectedTopoService] = useState<string | null>(null);
+  const [topoEdgePopover, setTopoEdgePopover] = useState<{
+    edge: TopologyEdge;
+    x: number;
+    y: number;
+  } | null>(null);
   const [feedback, setFeedback] = useState<{
     status: ActionFeedbackStatus;
     message: string;
@@ -694,7 +701,31 @@ export function IncidentDetailPage() {
           ) : topoError ? (
             <p className="text-sm text-[var(--muted)]">Could not load topology data.</p>
           ) : (
-            <div style={{ height: 320 }}>
+            <div className="relative" style={{ height: 320 }}>
+              {topoEdgePopover && (
+                <div
+                  className="absolute z-10 flex flex-col gap-1 rounded border border-[var(--border)] bg-[var(--surface)] p-2 text-xs shadow-md"
+                  style={{ left: topoEdgePopover.x, top: topoEdgePopover.y }}
+                >
+                  <div className="font-semibold text-[var(--text-strong)]">
+                    {topoEdgePopover.edge.caller} → {topoEdgePopover.edge.callee}
+                  </div>
+                  <Link
+                    to="/traces"
+                    search={{ service: topoEdgePopover.edge.caller }}
+                    className="text-[var(--brand)] hover:underline"
+                  >
+                    View Traces
+                  </Link>
+                  <Link
+                    to="/logs"
+                    search={{ service: topoEdgePopover.edge.caller }}
+                    className="text-[var(--brand)] hover:underline"
+                  >
+                    View Logs
+                  </Link>
+                </div>
+              )}
               <TopologyMap
                 edges={topologyData?.edges ?? []}
                 allServices={Array.from(
@@ -703,11 +734,46 @@ export function IncidentDetailPage() {
                     ...(topologyData?.edges.flatMap((e) => [e.caller, e.callee]) ?? []),
                   ]),
                 )}
-                focusedService={data.impacted_service}
-                onNodeClick={() => {}}
-                onEdgeClick={() => {}}
-                onBackgroundClick={() => {}}
+                focusedService={selectedTopoService ?? data.impacted_service}
+                onNodeClick={(svc) => {
+                  setTopoEdgePopover(null);
+                  setSelectedTopoService((prev) => (prev === svc ? null : svc));
+                }}
+                onEdgeClick={(edge, x, y) => setTopoEdgePopover({ edge, x, y })}
+                onBackgroundClick={() => {
+                  setTopoEdgePopover(null);
+                  setSelectedTopoService(null);
+                }}
               />
+              {selectedTopoService && (
+                <div
+                  data-testid="incident-topology-selected"
+                  className="mt-2 flex flex-wrap items-center gap-3 rounded border border-[var(--border)] bg-[var(--surface-1)] px-3 py-1.5 text-xs"
+                >
+                  <strong className="text-[var(--text-strong)]">{selectedTopoService}</strong>
+                  <Link
+                    to="/services/$serviceId"
+                    params={{ serviceId: selectedTopoService }}
+                    className="text-[var(--brand)] hover:underline"
+                  >
+                    Inspect service
+                  </Link>
+                  <Link
+                    to="/traces"
+                    search={{ service: selectedTopoService }}
+                    className="text-[var(--brand)] hover:underline"
+                  >
+                    Traces
+                  </Link>
+                  <Link
+                    to="/logs"
+                    search={{ service: selectedTopoService }}
+                    className="text-[var(--brand)] hover:underline"
+                  >
+                    Logs
+                  </Link>
+                </div>
+              )}
               {(topologyData?.edges ?? []).length === 0 && (
                 <p className="text-xs text-[var(--muted)] mt-2">
                   No observed call relationships during this incident.

@@ -5,7 +5,16 @@ import { ServiceDeploymentsTab } from "./ServiceDeploymentsTab";
 import * as deploymentsApi from "../../api/deployments";
 
 vi.mock("../../hooks/useTenantContext", () => ({
-  useTenantContext: () => ({ tenantId: "test-tenant" }),
+  useTenantContext: () => ({ tenantId: "test-tenant", environment: null }),
+}));
+
+vi.mock("../../hooks/useRuntime", () => ({
+  useRuntime: () => ({
+    deployments: {
+      list: (...args: Parameters<typeof deploymentsApi.listDeployments>) =>
+        deploymentsApi.listDeployments(...args),
+    },
+  }),
 }));
 
 vi.mock("../../hooks/useGlobalDateRange", () => ({

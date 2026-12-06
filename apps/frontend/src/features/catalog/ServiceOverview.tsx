@@ -19,7 +19,16 @@ import {
   type ServiceState,
 } from "../../components/ui/state";
 import type { OverviewItem, ReviewFreshness, ReviewIssues } from "../../runtime/catalogContract";
-import { classLabels, EnvironmentClassPicker, reasonOf, ServiceLink, useCatalogQuery } from "./catalogUi";
+import {
+  CatalogPagination,
+  CatalogTimestamp,
+  classLabels,
+  EnvironmentClassPicker,
+  OperationalServiceLink,
+  reasonOf,
+  ServiceLink,
+  useCatalogQuery,
+} from "./catalogUi";
 import type { validateCatalogSearch } from "./module";
 
 type CatalogSearch = ReturnType<typeof validateCatalogSearch>;
@@ -354,6 +363,7 @@ export function ServiceOverview() {
               </table>
             </TablePanel>
           )}
+          <CatalogPagination total={data.total} label="Service overview pages" />
           {search.selected && (
             <Panel title="Inspection">
               {selected ? <Inspection item={selected} /> : <p>This service is not in the current view.</p>}
@@ -372,6 +382,11 @@ function Inspection({ item }: { item: OverviewItem }) {
       <DlRow label="Service">
         <ServiceLink id={item.service.id}>{item.service.business_name}</ServiceLink>
       </DlRow>
+      {item.service.operational_name && (
+        <DlRow label="Telemetry">
+          <OperationalServiceLink operationalName={item.service.operational_name} />
+        </DlRow>
+      )}
       <DlRow label="State">
         {item.live && item.state ? (
           <StateLabel state={item.state} reason={reasonOf(item.freshness?.status)} />
@@ -381,9 +396,11 @@ function Inspection({ item }: { item: OverviewItem }) {
       </DlRow>
       <DlRow label="Evidence">{reasonOf(item.freshness?.status)}</DlRow>
       <DlRow label="Last evidence">
-        {item.freshness?.last_evidence_at
-          ? new Date(item.freshness.last_evidence_at).toLocaleString()
-          : "None"}
+        {item.freshness?.last_evidence_at ? (
+          <CatalogTimestamp iso={item.freshness.last_evidence_at} />
+        ) : (
+          "None"
+        )}
       </DlRow>
       <DlRow label="Open issues">
         <IssueCount issues={item.issues} />

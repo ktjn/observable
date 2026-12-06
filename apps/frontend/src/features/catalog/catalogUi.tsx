@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Badge } from "../../components/ui/badge";
@@ -10,15 +10,20 @@ import { TablePanel } from "../../components/ui/table-panel";
 import { useRuntime } from "../../hooks/useRuntime";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useAuth } from "../../hooks/useAuth";
-import type {
-  CatalogPrincipal,
-  CatalogRuntime,
-  CoverageStatus,
-  EnvironmentClass,
-  ExpectationStatus,
-  HealthState,
+import { useOptionalTimeDisplay } from "../../lib/timeDisplay";
+import { formatTimestamp, isoToNs } from "../../utils/formatTimestamp";
+import {
+  catalogPageSize,
+  type CatalogRuntime,
+  type CatalogPrincipal,
+  type CoverageStatus,
+  type EnvironmentClass,
+  type ExpectationStatus,
+  type HealthState,
 } from "../../runtime/catalogContract";
 import { environmentClasses } from "../../runtime/catalogContract";
+
+const catalogRoute = getRouteApi("/catalog");
 
 export function useCatalogQuery<T>(
   key: readonly unknown[],
@@ -34,10 +39,8 @@ export function useCatalogQuery<T>(
     enabled: Boolean(user),
     retry: false,
     gcTime: 0,
-    // A refreshing view keeps what it shows until the new answer arrives.
-    ...(refreshMs
-      ? { refetchInterval: refreshMs, refetchIntervalInBackground: false, placeholderData: keepPreviousData }
-      : {}),
+    placeholderData: keepPreviousData,
+    ...(refreshMs ? { refetchInterval: refreshMs, refetchIntervalInBackground: false } : {}),
   });
 }
 
@@ -50,7 +53,7 @@ export function CatalogResult<T>({
   label: string;
   children: (data: T) => ReactNode;
 }) {
-  if (query.isFetching || query.isPending) {
+  if (query.isPending) {
     return (
       <div role="status">
         <LoadingState>Loading {label}…</LoadingState>
@@ -119,6 +122,83 @@ export function ServiceLink({ id, children }: { id: string; children: ReactNode 
       {children}
     </Link>
   );
+}
+
+export function OperationalServiceLink({
+  operationalName,
+  children,
+}: {
+  operationalName: string;
+  children?: ReactNode;
+}) {
+  return (
+    <Link
+      to="/services/$serviceId"
+      params={{ serviceId: operationalName }}
+      className="font-mono text-xs text-[var(--brand)] underline"
+    >
+      {children ?? operationalName}
+    </Link>
+  );
+}
+
+export function CatalogTimestamp({ iso }: { iso: string }) {
+  const { format } = useOptionalTimeDisplay();
+  const ns = isoToNs(iso);
+  if (!Number.isFinite(ns)) return <span>{iso}</span>;
+  return <span>{formatTimestamp(ns, format)}</span>;
+}
+
+export function CatalogPagination({ total, label }: { total: number; label: string }) {
+  const search = catalogRoute.useSearch();
+  const navigate = useNavigate();
+  const offset = search.offset ?? 0;
+  if (total <= catalogPageSize && offset === 0) return null;
+  const setPage = (value: number) =>
+    void navigate({ to: "/catalog", search: { ...search, offset: value || undefined } });
+  return (
+    <nav aria-label={label} className="flex flex-wrap items-center gap-3">
+      <Button
+        variant="secondary"
+        disabled={offset === 0}
+        onClick={() => setPage(Math.max(0, offset - catalogPageSize))}
+      >
+        Previous
+      </Button>
+      <span>
+        {offset < total
+          ? `${offset + 1}–${Math.min(offset + catalogPageSize, total)} of ${total}`
+          : `${total} results`}
+      </span>
+      <Button
+        variant="secondary"
+        disabled={offset + catalogPageSize >= total}
+        onClick={() => setPage(offset + catalogPageSize)}
+      >
+        Next
+      </Button>
+    </nav>
+  );
+}
+
+function escapeCsvCell(value: string): string {
+  if (/[",\n\r]/.test(value)) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
+
+export function downloadCsv(filename: string, headers: string[], rows: string[][]) {
+  const lines = [headers.map(escapeCsvCell).join(","), ...rows.map((r) => r.map(escapeCsvCell).join(","))];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function ProviderLink({ id, children }: { id: string; children: ReactNode }) {
