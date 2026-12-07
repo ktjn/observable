@@ -247,3 +247,48 @@ test("dashboard card shows visibility badge", async () => {
   await waitFor(() => screen.getByText("My Dashboard"));
   expect(screen.getByText("private")).toBeInTheDocument();
 });
+
+test("supports search, visibility filter, clone, clickable heading link, ErrorState on load error, and export error alert", async () => {
+  listMock.mockRejectedValueOnce(new Error("dashboards down"));
+  const firstRender = renderPage();
+  expect(await screen.findByText("Dashboards could not be loaded")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  firstRender.unmount();
+
+  const secondDashboard: dashboardsApi.Dashboard = {
+    ...sampleDashboard,
+    dashboard_id: "dash-2",
+    name: "API Latency",
+    visibility: "public",
+  };
+  listMock.mockResolvedValue({ items: [sampleDashboard, secondDashboard] });
+  createMock.mockResolvedValue({
+    ...sampleDashboard,
+    dashboard_id: "dash-copy",
+    name: "My Dashboard (Copy)",
+  });
+  exportMock.mockRejectedValueOnce(new Error("export blocked"));
+
+  renderPage();
+  await screen.findByRole("link", { name: "My Dashboard" });
+  expect(screen.getByRole("link", { name: "My Dashboard" })).toHaveAttribute("href", "/dashboards/dash-1");
+
+  fireEvent.change(screen.getByLabelText("Search dashboards"), { target: { value: "Latency" } });
+  expect(screen.queryByRole("link", { name: "My Dashboard" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "API Latency" })).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search dashboards"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Filter visibility"), { target: { value: "private" } });
+  expect(screen.queryByRole("link", { name: "API Latency" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clone" }));
+  await waitFor(() =>
+    expect(createMock).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({ name: "My Dashboard (Copy)" }),
+    ),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Export" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Export failed/i);
+});

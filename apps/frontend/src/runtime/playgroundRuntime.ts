@@ -39,6 +39,7 @@ import {
   resolveIncident,
   addIncidentComment,
   linkIncidentDeployment,
+  escalateIncident,
 } from "../api/incidents";
 import type { ListDeploymentsParams, DeploymentMarker } from "../api/deployments";
 import { listDeployments } from "../api/deployments";
@@ -1234,6 +1235,7 @@ export const playgroundRuntime: RuntimeApi = {
     resolve: resolveIncident,
     addComment: addIncidentComment,
     linkDeployment: linkIncidentDeployment,
+    escalate: escalateIncident,
   },
   // Routes through wasmTransport's /v1/slos handlers via dispatch()
   // (ADR-047 §1) — no playground-specific implementation left here.

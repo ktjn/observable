@@ -205,6 +205,12 @@ const alertsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/alerts",
   component: AlertsPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    tab:
+      search.tab === "rules" || search.tab === "slos" || search.tab === "channels" ? search.tab : undefined,
+    filter: typeof search.filter === "string" && search.filter ? search.filter : undefined,
+    q: typeof search.q === "string" && search.q ? search.q : undefined,
+  }),
 });
 const alertRuleDetailRoute = createRoute({
   getParentRoute: () => rootRoute,

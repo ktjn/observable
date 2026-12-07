@@ -35,6 +35,7 @@ import {
   resolveIncident,
   addIncidentComment,
   linkIncidentDeployment,
+  escalateIncident,
 } from "../api/incidents";
 import { listDeployments } from "../api/deployments";
 import { listSlos, createSlo } from "../api/slos";
@@ -119,6 +120,7 @@ export const httpRuntime: RuntimeApi = {
     resolve: resolveIncident,
     addComment: addIncidentComment,
     linkDeployment: linkIncidentDeployment,
+    escalate: escalateIncident,
   },
   slos: {
     list: listSlos,

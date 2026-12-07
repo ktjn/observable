@@ -286,3 +286,87 @@ test("incident topology node click opens service drilldown actions", async () =>
   expect(selectedPanel).toHaveTextContent("gateway");
   expect(screen.getByRole("link", { name: /Inspect service/i })).toHaveAttribute("href", "/services/gateway");
 });
+
+test("escalates via runtime with target/reason, supports Mark mitigated and Link deployment", async () => {
+  const updateStatusMock = vi.fn().mockResolvedValue({ ...baseDetail, status: "mitigated" });
+  const escalateMock = vi.fn().mockResolvedValue({ ...baseDetail, status: "investigating" });
+  const linkDeploymentMock = vi.fn().mockResolvedValue({ ...baseDetail, related_deployment_id: "dep-900" });
+
+  vi.mocked(useRuntime).mockReturnValue({
+    incidents: {
+      list: vi.fn(),
+      get: vi.fn(async () => baseDetail),
+      acknowledge: vi.fn(),
+      updateStatus: updateStatusMock,
+      resolve: vi.fn(),
+      addComment: vi.fn(),
+      linkDeployment: linkDeploymentMock,
+      escalate: escalateMock,
+    },
+    topology: { get: vi.fn() },
+  } as unknown as RuntimeApi);
+
+  renderPage();
+  await waitFor(() => screen.getByRole("button", { name: "Mark mitigated" }));
+
+  fireEvent.click(screen.getByRole("button", { name: "Mark mitigated" }));
+  await waitFor(() => expect(updateStatusMock).toHaveBeenCalledWith("test-tenant", "inc-1", "mitigated"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Escalate" }));
+  fireEvent.change(screen.getByLabelText("Escalation target"), { target: { value: "dba-oncall" } });
+  fireEvent.change(screen.getByLabelText("Escalation reason"), { target: { value: "DB CPU pegged" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send escalation" }));
+  await waitFor(() =>
+    expect(escalateMock).toHaveBeenCalledWith("test-tenant", "inc-1", {
+      target: "dba-oncall",
+      reason: "DB CPU pegged",
+    }),
+  );
+
+  fireEvent.change(screen.getByLabelText("Deployment ID"), { target: { value: "dep-900" } });
+  fireEvent.click(screen.getByRole("button", { name: "Link deployment" }));
+  await waitFor(() => expect(linkDeploymentMock).toHaveBeenCalledWith("test-tenant", "inc-1", "dep-900"));
+});
+
+test("supports Reopen when resolved, clickable evidence links, and Export postmortem", async () => {
+  const updateStatusMock = vi.fn().mockResolvedValue({ ...baseDetail, status: "investigating" });
+  vi.mocked(useRuntime).mockReturnValue({
+    incidents: {
+      list: vi.fn(),
+      get: vi.fn(async () => ({
+        ...baseDetail,
+        status: "resolved",
+        resolved_at: "2026-05-18T10:30:00Z",
+        findings: [
+          {
+            id: "f-1",
+            title: "DB pool exhausted",
+            kind: "confirmed_cause",
+            verified: true,
+            evidence_refs: ["trace:trace-991", "log:pool_exhausted"],
+          },
+        ],
+      })),
+      updateStatus: updateStatusMock,
+    },
+    topology: { get: vi.fn() },
+  } as unknown as RuntimeApi);
+
+  const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:postmortem");
+  const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+  renderPage();
+  const reopenBtn = await screen.findByRole("button", { name: "Reopen" });
+  fireEvent.click(reopenBtn);
+  await waitFor(() => expect(updateStatusMock).toHaveBeenCalledWith("test-tenant", "inc-1", "investigating"));
+
+  expect(screen.getByRole("link", { name: "trace:trace-991" })).toHaveAttribute("href", "/traces/trace-991");
+  expect(screen.getByRole("link", { name: "log:pool_exhausted" }).getAttribute("href")).toMatch(/^\/logs/);
+
+  fireEvent.click(screen.getByRole("button", { name: "Export postmortem" }));
+  expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/Postmortem exported/i)).toBeInTheDocument();
+
+  createObjectUrlSpy.mockRestore();
+  revokeObjectUrlSpy.mockRestore();
+});

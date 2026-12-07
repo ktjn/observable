@@ -4,16 +4,25 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assessRunbookGuidance, type FiringItem } from "../../api/alerts";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { DataFreshness } from "../../components/ui/data-freshness";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Input } from "../../components/ui/input";
 import { LoadingState } from "../../components/ui/loading-state";
 import { Panel } from "../../components/ui/panel";
 import { CopyButton, CopyableText } from "../../components/ui/copy-button";
+import { liveViewQueryOptions } from "../../hooks/useLiveRefresh";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useRuntime } from "../../hooks/useRuntime";
 import { useTimeDisplay } from "../../lib/timeDisplay";
 import { formatTimestamp, isoToNs } from "../../utils/formatTimestamp";
+
+export function formatFiringValue(value: number): string {
+  if (value !== 0 && Math.abs(value) < 1) {
+    return Number(value.toFixed(4)).toString();
+  }
+  return value.toFixed(2);
+}
 
 export function buildAlertScopedTarget(rule: {
   condition?: Record<string, unknown>;
@@ -180,9 +189,10 @@ export function AlertRuleDetailPage() {
   const { format } = useTimeDisplay();
   const { ruleId } = useParams({ from: "/alerts/$ruleId" });
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["alertRule", tenantId, ruleId],
     queryFn: () => runtime.alerts.get(tenantId, ruleId),
+    ...liveViewQueryOptions,
   });
 
   const queryClient = useQueryClient();
@@ -236,15 +246,27 @@ export function AlertRuleDetailPage() {
 
   const scopedTarget = buildAlertScopedTarget(data);
   const scopedLink = splitScopedTarget(scopedTarget.href);
+  const numericFirings = [...data.firings]
+    .filter(
+      (f): f is FiringItem & { value: number } => typeof f.value === "number" && Number.isFinite(f.value),
+    )
+    .sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
+  const thresholdVal = typeof data.condition.threshold === "number" ? data.condition.threshold : null;
 
   return (
     <section className="page-stack">
       <div className="page-header">
         <div>
-          <div className="text-xs font-bold uppercase text-[var(--muted)]">Alert Rule</div>
+          <div className="flex items-center gap-2 text-xs font-bold uppercase text-[var(--muted)]">
+            <span>Alert Rule</span>
+            <Link to="/alerts" className="text-[var(--brand)] normal-case hover:underline">
+              Back to alerts
+            </Link>
+          </div>
           <h1>{data.name}</h1>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <DataFreshness dataUpdatedAt={dataUpdatedAt} viewMode="live" />
           <Link
             to={scopedLink.to as "/incidents"}
             search={scopedLink.search}
@@ -273,7 +295,7 @@ export function AlertRuleDetailPage() {
       )}
 
       <Panel>
-        <div className="grid grid-cols-2 gap-4 text-sm">
+        <div className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
           <div>
             <div className="field-label">Type</div>
             <div className="mt-1 font-mono">{data.alert_type}</div>
@@ -282,6 +304,14 @@ export function AlertRuleDetailPage() {
             <div className="field-label">Condition</div>
             <div className="mt-1 font-mono">
               <ConditionSummary alertType={data.alert_type} condition={data.condition} />
+            </div>
+          </div>
+          <div>
+            <div className="field-label">Owner</div>
+            <div className="mt-1 text-xs">
+              {data.owner_id
+                ? `${data.owner_kind ? `${data.owner_kind}: ` : ""}${data.owner_id}`
+                : "Unassigned"}
             </div>
           </div>
           <div className="col-span-2">
@@ -363,6 +393,12 @@ export function AlertRuleDetailPage() {
         </div>
       </Panel>
 
+      {numericFirings.length > 0 && (
+        <Panel eyebrow="Trend" title="Evaluated values">
+          <FiringTrendSvg firings={numericFirings} threshold={thresholdVal} />
+        </Panel>
+      )}
+
       <Panel eyebrow="Last 20 firings">
         {data.firings.length === 0 ? (
           <EmptyState title="No firings recorded." />
@@ -391,7 +427,7 @@ export function AlertRuleDetailPage() {
                       </div>
                     </td>
                     <td className="py-2 pr-4 font-mono">
-                      {firing.value != null ? firing.value.toFixed(2) : "—"}
+                      {firing.value != null ? formatFiringValue(firing.value) : "—"}
                     </td>
                     <td className="py-2 pr-4 text-[var(--muted)]">
                       {formatTimestamp(isoToNs(firing.occurred_at), format)}
@@ -407,5 +443,63 @@ export function AlertRuleDetailPage() {
         )}
       </Panel>
     </section>
+  );
+}
+
+function FiringTrendSvg({
+  firings,
+  threshold,
+}: {
+  firings: Array<FiringItem & { value: number }>;
+  threshold: number | null;
+}) {
+  const width = 480;
+  const height = 100;
+  const pad = 12;
+  const vals = firings.map((f) => f.value);
+  const allVals = threshold !== null ? [...vals, threshold] : vals;
+  const min = Math.min(...allVals);
+  const max = Math.max(...allVals);
+  const range = Math.max(1e-6, max - min);
+  const yFor = (v: number) => height - pad - ((v - min) / range) * (height - pad * 2);
+  const pts = firings.map((f, i) => {
+    const x =
+      firings.length === 1 ? width / 2 : pad + (i / Math.max(1, firings.length - 1)) * (width - pad * 2);
+    return { x, y: yFor(f.value), firing: f };
+  });
+  const polyline = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+  const thresholdY = threshold !== null ? yFor(threshold) : null;
+
+  return (
+    <svg
+      role="img"
+      aria-label="Firing trend chart"
+      viewBox={`0 0 ${width} ${height}`}
+      className="h-24 w-full"
+    >
+      {thresholdY !== null && (
+        <line
+          x1={pad}
+          y1={thresholdY}
+          x2={width - pad}
+          y2={thresholdY}
+          stroke="var(--warn)"
+          strokeDasharray="4 3"
+          strokeWidth={1}
+        />
+      )}
+      {pts.length > 1 && <polyline fill="none" stroke="var(--brand)" strokeWidth={2} points={polyline} />}
+      {pts.map((p) => (
+        <circle
+          key={p.firing.firing_id}
+          cx={p.x}
+          cy={p.y}
+          r={3.5}
+          fill={p.firing.state === "active" ? "var(--bad)" : "var(--brand)"}
+        >
+          <title>{`${formatFiringValue(p.firing.value)} (${p.firing.state})`}</title>
+        </circle>
+      ))}
+    </svg>
   );
 }

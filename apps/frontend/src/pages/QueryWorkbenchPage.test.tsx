@@ -11,6 +11,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ...actual,
     useSearch: vi.fn(() => ({})),
     useNavigate: () => vi.fn(),
+    Link: ({ children, to, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string }) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
+    ),
   };
 });
 

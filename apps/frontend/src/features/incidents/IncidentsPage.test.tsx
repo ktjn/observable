@@ -3,16 +3,24 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
 import type { IncidentItem } from "../../api/incidents";
 import type { RuntimeApi } from "../../runtime/types";
+import { useAccessContext } from "../../hooks/useAccessContext";
 
 vi.mock("../../hooks/useRuntime", () => ({
   useRuntime: vi.fn(),
 }));
 
+vi.mock("../../hooks/useAccessContext", () => ({
+  useAccessContext: vi.fn(),
+}));
+
 import { useRuntime } from "../../hooks/useRuntime";
 
-function mockIncidents(items: IncidentItem[]) {
+function mockIncidents(
+  items: (IncidentItem & { owner?: string | null; acknowledged_by?: string | null })[],
+  acknowledge = vi.fn(async () => ({})),
+) {
   vi.mocked(useRuntime).mockReturnValue({
-    incidents: { list: vi.fn(async () => ({ items })), get: vi.fn() },
+    incidents: { list: vi.fn(async () => ({ items })), get: vi.fn(), acknowledge },
   } as unknown as RuntimeApi);
 }
 import { IncidentsPage } from "./IncidentsPage";
@@ -75,9 +83,21 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(useRuntime).mockReturnValue({
-    incidents: { list: vi.fn(async () => ({ items: sampleIncidents })), get: vi.fn() },
-  } as unknown as RuntimeApi);
+  vi.mocked(useAccessContext).mockReturnValue({
+    user: {
+      user_id: "u-1",
+      email: "oncall@test.local",
+      tenants: [{ tenant_id: "test-tenant", role: "admin" }],
+    },
+    role: "admin",
+    tenantId: "test-tenant",
+    tenantName: "Test Tenant",
+    canMutateIncidents: true,
+    isElevated: false,
+    elevation: null,
+    impersonating: null,
+  });
+  mockIncidents(sampleIncidents);
 });
 
 test("renders page header with Reliability eyebrow", async () => {
@@ -163,4 +183,72 @@ test("supports investigating status filter and renders ErrorState on failure", a
   } as unknown as RuntimeApi);
   renderPage();
   expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load incidents/i);
+});
+
+test("supports search, severity filter, and sorting", async () => {
+  mockIncidents([
+    {
+      incident_id: "inc-1",
+      title: "Database CPU spike",
+      severity: "warning",
+      status: "acknowledged",
+      triggered_at: "2026-05-15T10:00:00Z",
+      acknowledged_by: "alice",
+    },
+    {
+      incident_id: "inc-2",
+      title: "Payment gateway 5xx",
+      severity: "critical",
+      status: "triggered",
+      triggered_at: "2026-05-15T09:00:00Z",
+    },
+  ]);
+  renderPage();
+  await waitFor(() => screen.getByText("Database CPU spike"));
+
+  expect(screen.getByText("alice")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Filter by severity"), { target: { value: "critical" } });
+  expect(screen.queryByText("Database CPU spike")).not.toBeInTheDocument();
+  expect(screen.getByText("Payment gateway 5xx")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Filter by severity"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Search incidents"), { target: { value: "alice" } });
+  expect(screen.getByText("Database CPU spike")).toBeInTheDocument();
+  expect(screen.queryByText("Payment gateway 5xx")).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search incidents"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Sort incidents"), { target: { value: "severity" } });
+  const rows = screen.getAllByRole("row");
+  expect(rows[1]).toHaveTextContent("Payment gateway 5xx");
+  expect(rows[2]).toHaveTextContent("Database CPU spike");
+});
+
+test("supports inline Acknowledge quick action and hides it for read-only users", async () => {
+  const acknowledgeMock = vi.fn(async () => ({ ...sampleIncidents[0], status: "acknowledged" }));
+  mockIncidents(sampleIncidents, acknowledgeMock);
+  const firstRender = renderPage();
+
+  const ackBtn = await screen.findByRole("button", { name: "Acknowledge Database CPU spike" });
+  fireEvent.click(ackBtn);
+  await waitFor(() => expect(acknowledgeMock).toHaveBeenCalledWith("test-tenant", "inc-1"));
+  firstRender.unmount();
+
+  vi.mocked(useAccessContext).mockReturnValue({
+    user: {
+      user_id: "u-2",
+      email: "viewer@test.local",
+      tenants: [{ tenant_id: "test-tenant", role: "viewer" }],
+    },
+    role: "viewer",
+    tenantId: "test-tenant",
+    tenantName: "Test Tenant",
+    canMutateIncidents: false,
+    isElevated: false,
+    elevation: null,
+    impersonating: null,
+  });
+  renderPage();
+  await waitFor(() => screen.getByText("Database CPU spike"));
+  expect(screen.queryByRole("button", { name: "Acknowledge Database CPU spike" })).not.toBeInTheDocument();
 });

@@ -202,6 +202,11 @@ export interface RuntimeApi {
       deploymentId: string,
       payload?: { actor?: string; message?: string },
     ): Promise<IncidentDetailResponse>;
+    escalate(
+      tenantId: string,
+      incidentId: string,
+      payload?: { target?: string; reason?: string; actor?: string },
+    ): Promise<IncidentDetailResponse>;
   };
   slos: {
     list(tenantId: string): Promise<SloListResponse>;

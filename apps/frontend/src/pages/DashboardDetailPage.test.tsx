@@ -444,3 +444,48 @@ test("governance metadata does not fabricate owner or purpose when absent", asyn
   expect(gov).not.toHaveTextContent("Platform Operations");
   expect(gov).not.toHaveTextContent("Operational service & telemetry overview");
 });
+
+test("supports Close on template library, Markdown template, Edit drawer outside grid, ConfirmDialog on panel delete, and $service variable", async () => {
+  getMock.mockResolvedValue({
+    ...dashboard,
+    panels: [
+      dashboard.panels[0],
+      {
+        ...dashboard.panels[1],
+        content: "## Runbook Steps\n- Check pods",
+      },
+    ],
+  });
+  updateMock.mockResolvedValue(dashboard);
+
+  renderPage();
+  await screen.findByRole("heading", { name: "Checkout Health" });
+  expect(screen.getByRole("heading", { name: "Runbook Steps" })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Add panel" }));
+  expect(await screen.findByTestId("template-markdown-notes")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.queryByTestId("template-markdown-notes")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit panel Error logs" }));
+  const drawer = screen.getByRole("complementary", { name: "Edit panel drawer" });
+  expect(drawer).toBeInTheDocument();
+  expect(drawer.closest('[data-testid="rgl"]')).toBeNull();
+  fireEvent.click(drawer.querySelector('button[type="button"]') as HTMLButtonElement);
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete panel Error logs" }));
+  expect(updateMock).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm Delete Panel" }));
+  await waitFor(() => expect(updateMock).toHaveBeenCalled());
+
+  nlqExecuteMock.mockClear();
+  fireEvent.change(screen.getByLabelText("Dashboard service variable"), {
+    target: { value: "payments" },
+  });
+  await waitFor(() =>
+    expect(nlqExecuteMock).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({ service_name: "payments" }),
+    ),
+  );
+});

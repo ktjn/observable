@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveViewQueryOptions } from "../../hooks/useLiveRefresh";
 import type { AlertRuleItem, CreateRuleRequest, CreateRuleResponse } from "../../api/alerts";
@@ -32,7 +32,22 @@ export function AlertsPage() {
   const queryClient = useQueryClient();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
-  const [ruleFilter, setRuleFilter] = useState<"all" | "firing" | "silenced" | "suppressed">("all");
+  const searchParams = useSearch({ strict: false }) as {
+    tab?: "rules" | "slos" | "channels";
+    filter?: string;
+    q?: string;
+  };
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<"rules" | "slos" | "channels">(searchParams.tab ?? "rules");
+  const [ruleFilter, setRuleFilter] = useState<"all" | "firing" | "silenced" | "suppressed">(
+    searchParams.filter === "firing" ||
+      searchParams.filter === "silenced" ||
+      searchParams.filter === "suppressed"
+      ? searchParams.filter
+      : "all",
+  );
+  const [ruleSearch, setRuleSearch] = useState(searchParams.q ?? "");
+  const [ruleSort, setRuleSort] = useState<"status" | "name" | "severity">("status");
   const [isCreating, setIsCreating] = useState(false);
   const [formName, setFormName] = useState("");
   const [formMetric, setFormMetric] = useState("");
@@ -54,6 +69,9 @@ export function AlertsPage() {
   const [sloService, setSloService] = useState("");
   const [sloEnvironment, setSloEnvironment] = useState("");
   const [sloTarget, setSloTarget] = useState("99.9");
+  const [sloWindowDays, setSloWindowDays] = useState("30");
+  const [sloFastBurn, setSloFastBurn] = useState("14.4");
+  const [sloSlowBurn, setSloSlowBurn] = useState("1.0");
   const [sloDescription, setSloDescription] = useState("");
   const [sloSliOutcome, setSloSliOutcome] = useState("");
   const [sloSliScope, setSloSliScope] = useState("");
@@ -134,6 +152,9 @@ export function AlertsPage() {
       setSloService("");
       setSloEnvironment("");
       setSloTarget("99.9");
+      setSloWindowDays("30");
+      setSloFastBurn("14.4");
+      setSloSlowBurn("1.0");
       setSloDescription("");
       setSloSliOutcome("");
       setSloSliScope("");
@@ -237,14 +258,25 @@ export function AlertsPage() {
       setSloFormError("An SLI without a defined outcome or scope cannot be used for an approved objective");
       return;
     }
+    const windowDays = parseInt(sloWindowDays, 10);
+    const fastBurn = parseFloat(sloFastBurn);
+    const slowBurn = parseFloat(sloSlowBurn);
+    if (!Number.isFinite(windowDays) || windowDays <= 0) {
+      setSloFormError("Window (days) must be positive");
+      return;
+    }
+    if (!Number.isFinite(fastBurn) || fastBurn <= 0 || !Number.isFinite(slowBurn) || slowBurn <= 0) {
+      setSloFormError("Burn rate thresholds must be positive numbers");
+      return;
+    }
     setSloFormError(null);
     createSloMutation.mutate({
       service_name: sloService,
       environment: sloEnvironment,
       target: Number((targetPercentage / 100).toFixed(6)),
-      window_days: 30,
-      burn_rate_fast_threshold: 14.4,
-      burn_rate_slow_threshold: 1.0,
+      window_days: windowDays,
+      burn_rate_fast_threshold: fastBurn,
+      burn_rate_slow_threshold: slowBurn,
       description: sloDescription || undefined,
       sli_outcome: sloSliOutcome.trim() || undefined,
       sli_scope: sloSliScope.trim() || undefined,
@@ -253,6 +285,31 @@ export function AlertsPage() {
     });
   };
 
+  function handleCloneRule(rule: AlertRuleItem) {
+    setFormName(`${rule.name} (copy)`);
+    setFormMetric(rule.metric_name);
+    setFormOperator(rule.operator || "gt");
+    setFormThreshold(String(rule.threshold));
+    setFormAlertType((rule.operator as string) === "no_data" ? "deadman" : "threshold");
+    setFormServiceName(rule.service_name ?? "");
+    setSelectedChannels(rule.notification_channels ?? []);
+    setAutoTriggerIncident(rule.auto_trigger_incident);
+    setFormError(null);
+    setIsCreating(true);
+  }
+
+  function updateAlertsUrl(next: { tab?: "rules" | "slos" | "channels"; filter?: string; q?: string }) {
+    void navigate({
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        tab: next.tab ?? activeTab,
+        filter: (next.filter ?? ruleFilter) === "all" ? undefined : (next.filter ?? ruleFilter),
+        q: (next.q ?? ruleSearch) || undefined,
+      }),
+      replace: true,
+    } as unknown as Parameters<typeof navigate>[0]);
+  }
+
   const rules = data?.items ?? [];
   const slos = sloData?.items ?? [];
   const channels = Array.isArray(channelsData) ? channelsData : [];
@@ -260,14 +317,33 @@ export function AlertsPage() {
   const silencedCount = rules.filter((r) => r.silenced).length;
   const suppressedCount = rules.filter((r) => r.suppressed).length;
   const sloBreachCount = slos.filter((slo) => slo.firing).length;
-  const filteredRules =
-    ruleFilter === "firing"
-      ? rules.filter((r) => r.state === "active")
-      : ruleFilter === "silenced"
-        ? rules.filter((r) => r.silenced)
-        : ruleFilter === "suppressed"
-          ? rules.filter((r) => r.suppressed)
-          : rules;
+  const filteredRules = useMemo(() => {
+    const q = ruleSearch.trim().toLowerCase();
+    const base =
+      ruleFilter === "firing"
+        ? rules.filter((r) => r.state === "active")
+        : ruleFilter === "silenced"
+          ? rules.filter((r) => r.silenced)
+          : ruleFilter === "suppressed"
+            ? rules.filter((r) => r.suppressed)
+            : rules;
+    const searched = q
+      ? base.filter(
+          (r) =>
+            r.name.toLowerCase().includes(q) ||
+            r.metric_name.toLowerCase().includes(q) ||
+            r.severity.toLowerCase().includes(q),
+        )
+      : base;
+    const sevRank: Record<string, number> = { critical: 0, high: 1, warning: 2, warn: 2, info: 3 };
+    return [...searched].sort((a, b) => {
+      if (ruleSort === "name") return a.name.localeCompare(b.name);
+      if (ruleSort === "severity") {
+        return (sevRank[a.severity.toLowerCase()] ?? 9) - (sevRank[b.severity.toLowerCase()] ?? 9);
+      }
+      return (a.state === "active" ? 0 : 1) - (b.state === "active" ? 0 : 1);
+    });
+  }, [rules, ruleFilter, ruleSearch, ruleSort]);
 
   return (
     <section className="page-stack">
@@ -285,7 +361,14 @@ export function AlertsPage() {
         <MetricCard label="SLOs" value={slos.length} tone={sloBreachCount > 0 ? "bad" : "info"} />
       </section>
 
-      <Tabs.Root defaultValue="rules">
+      <Tabs.Root
+        value={activeTab}
+        onValueChange={(val) => {
+          const next = (val as "rules" | "slos" | "channels") || "rules";
+          setActiveTab(next);
+          updateAlertsUrl({ tab: next });
+        }}
+      >
         <Tabs.List>
           <Tabs.Tab value="rules">Alert Rules</Tabs.Tab>
           <Tabs.Tab value="slos">SLOs</Tabs.Tab>
@@ -293,7 +376,7 @@ export function AlertsPage() {
         </Tabs.List>
 
         <Tabs.Panel value="rules" className="space-y-4 pt-4">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
             <fieldset
               className="m-0 min-w-0 border-0 p-0 flex items-center gap-1"
               aria-label="Filter alert rules"
@@ -320,7 +403,10 @@ export function AlertsPage() {
                   <button
                     key={f}
                     type="button"
-                    onClick={() => setRuleFilter(f)}
+                    onClick={() => {
+                      setRuleFilter(f);
+                      updateAlertsUrl({ filter: f });
+                    }}
                     className={[
                       "flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold border rounded transition-colors",
                       isActive
@@ -335,6 +421,27 @@ export function AlertsPage() {
                 );
               })}
             </fieldset>
+            <input
+              type="search"
+              aria-label="Search alert rules"
+              placeholder="Search alert rules…"
+              value={ruleSearch}
+              onChange={(e) => {
+                setRuleSearch(e.target.value);
+                updateAlertsUrl({ q: e.target.value });
+              }}
+              className="min-w-[180px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--text)]"
+            />
+            <Select
+              aria-label="Sort alert rules"
+              value={ruleSort}
+              onChange={(e) => setRuleSort(e.target.value as "status" | "name" | "severity")}
+              className="max-w-[140px]"
+            >
+              <SelectOption value="status">Sort: Status</SelectOption>
+              <SelectOption value="name">Sort: Name</SelectOption>
+              <SelectOption value="severity">Sort: Severity</SelectOption>
+            </Select>
             <Toolbar aria-label="Alert actions" className="ml-auto">
               <Button onClick={() => setIsCreating((v) => !v)}>{isCreating ? "Cancel" : "New Rule"}</Button>
             </Toolbar>
@@ -670,6 +777,7 @@ export function AlertsPage() {
                         key={rule.rule_id}
                         rule={rule}
                         channels={channels}
+                        onClone={() => handleCloneRule(rule)}
                         onToggleSilence={() =>
                           silenceMutation.mutate({
                             ruleId: rule.rule_id,
@@ -754,6 +862,56 @@ export function AlertsPage() {
                       id="slo-description"
                       value={sloDescription}
                       onChange={(e) => setSloDescription(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-window-days"
+                    >
+                      Window (days)
+                    </label>
+                    <Input
+                      id="slo-window-days"
+                      type="number"
+                      min="1"
+                      value={sloWindowDays}
+                      onChange={(e) => setSloWindowDays(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-fast-burn"
+                    >
+                      Fast burn
+                    </label>
+                    <Input
+                      id="slo-fast-burn"
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      value={sloFastBurn}
+                      onChange={(e) => setSloFastBurn(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      className="text-xs font-bold uppercase text-[var(--muted)]"
+                      htmlFor="slo-slow-burn"
+                    >
+                      Slow burn
+                    </label>
+                    <Input
+                      id="slo-slow-burn"
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      value={sloSlowBurn}
+                      onChange={(e) => setSloSlowBurn(e.target.value)}
                     />
                   </div>
                 </div>
@@ -1029,10 +1187,12 @@ const PCT_1_FORMAT = new Intl.NumberFormat("en-US", {
 function AlertRuleRow({
   rule,
   channels,
+  onClone,
   onToggleSilence,
 }: {
   rule: AlertRuleItem;
   channels: NotificationChannelItem[];
+  onClone: () => void;
   onToggleSilence: () => void;
 }) {
   const conditionLabel =
@@ -1077,9 +1237,12 @@ function AlertRuleRow({
           {rule.suppressed && <Badge tone="neutral">Suppressed</Badge>}
         </div>
       </td>
-      <td className="py-3">
+      <td className="py-3 flex items-center gap-1">
         <Button variant="ghost" onClick={onToggleSilence} className="h-8 py-0">
           {rule.silenced ? "Unsilence" : "Silence"}
+        </Button>
+        <Button variant="ghost" aria-label={`Clone ${rule.name}`} onClick={onClone} className="h-8 py-0">
+          Clone
         </Button>
       </td>
     </tr>

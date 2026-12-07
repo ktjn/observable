@@ -16,6 +16,24 @@ import { ErrorState } from "../../components/ui/error-state";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useRuntime } from "../../hooks/useRuntime";
 
+export function maskWebhookUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}/••••`;
+  } catch {
+    return "••••";
+  }
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function NotificationChannelsList() {
   const queryClient = useQueryClient();
   const { tenantId } = useTenantContext();
@@ -25,6 +43,7 @@ export function NotificationChannelsList() {
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<NotificationChannelItem | null>(null);
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["notification-channels", tenantId],
@@ -47,22 +66,40 @@ export function NotificationChannelsList() {
     mutationFn: (channelId: string) => runtime.notificationChannels.delete(tenantId, channelId),
     onSuccess: () => {
       setDeleteTarget(null);
+      setError(null);
       queryClient.invalidateQueries({ queryKey: ["notification-channels", tenantId] });
+    },
+    onError: (e: Error) => {
+      setDeleteTarget(null);
+      setError(e.message);
     },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !url) {
+    if (!name.trim() || !url.trim()) {
       setError("Name and URL are required");
       return;
     }
+    if (!isValidHttpUrl(url.trim())) {
+      setError("Enter a valid http(s) URL");
+      return;
+    }
     createMutation.mutate({
-      name,
+      name: name.trim(),
       channel_type: "webhook",
-      config: { url },
+      config: { url: url.trim() },
     });
   };
+
+  function toggleReveal(channelId: string) {
+    setRevealedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(channelId)) next.delete(channelId);
+      else next.add(channelId);
+      return next;
+    });
+  }
 
   const channels = data ?? [];
 
@@ -71,6 +108,12 @@ export function NotificationChannelsList() {
       <Toolbar aria-label="Notification actions" className="justify-end">
         <Button onClick={() => setIsCreating((v) => !v)}>{isCreating ? "Cancel" : "New Channel"}</Button>
       </Toolbar>
+
+      {error && !isCreating && (
+        <div role="alert" className="text-sm font-bold text-[var(--bad)]">
+          {error}
+        </div>
+      )}
 
       {isCreating && (
         <Panel title="Add Webhook Channel" eyebrow="Outgoing notification">
@@ -135,26 +178,42 @@ export function NotificationChannelsList() {
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {channels.map((channel) => (
-            <Panel key={channel.channel_id} title={channel.name} eyebrow={channel.channel_type}>
-              <div className="flex flex-col gap-2">
-                <CopyableText
-                  value={(channel.config as NotificationChannelConfig).url}
-                  label="Copy webhook URL"
-                  className="text-xs text-[var(--muted)]"
-                />
-                <div className="flex justify-end pt-2">
-                  <Button
-                    variant="ghost"
-                    className="text-[var(--bad)]"
-                    onClick={() => setDeleteTarget(channel)}
-                  >
-                    Delete
-                  </Button>
+          {channels.map((channel) => {
+            const rawUrl = (channel.config as NotificationChannelConfig).url ?? "";
+            const isRevealed = revealedIds.has(channel.channel_id);
+            const shownUrl = isRevealed ? rawUrl : maskWebhookUrl(rawUrl);
+            return (
+              <Panel key={channel.channel_id} title={channel.name} eyebrow={channel.channel_type}>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <CopyableText
+                      value={rawUrl}
+                      label="Copy webhook URL"
+                      className="text-xs text-[var(--muted)] min-w-0"
+                    >
+                      <span className="truncate font-mono">{shownUrl}</span>
+                    </CopyableText>
+                    <Button
+                      variant="ghost"
+                      className="min-h-6 px-2 text-xs shrink-0"
+                      onClick={() => toggleReveal(channel.channel_id)}
+                    >
+                      {isRevealed ? "Hide" : "Reveal"}
+                    </Button>
+                  </div>
+                  <div className="flex justify-end pt-2">
+                    <Button
+                      variant="ghost"
+                      className="text-[var(--bad)]"
+                      onClick={() => setDeleteTarget(channel)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            </Panel>
-          ))}
+              </Panel>
+            );
+          })}
         </div>
       )}
 
