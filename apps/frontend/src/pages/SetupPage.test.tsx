@@ -1,8 +1,21 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi, describe, test, expect, afterEach } from "vitest";
 import SetupPage from "./SetupPage";
 import { TenantContextProvider } from "../hooks/useTenantContext";
+
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    useLocation: () => ({ pathname: "/setup" }),
+    Link: ({ children, to, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string }) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
+    ),
+  };
+});
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
@@ -78,5 +91,32 @@ describe("SetupPage — ingest panel", () => {
     });
     renderPage();
     expect(await screen.findByText("First signal check failed")).toBeInTheDocument();
+  });
+
+  test("renders AdminSurfaceNav, endpoint copy buttons, auto-polling indicator, token link, and quickstart snippets", async () => {
+    mockGetFirstSignalStatus.mockResolvedValue({
+      state: "waiting",
+      traces: 0,
+      logs: 0,
+      metrics: 0,
+    });
+    renderPage();
+
+    expect(screen.getByRole("navigation", { name: "Admin console sections" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy OTLP gRPC URL" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy Traces URL" })).toBeInTheDocument();
+    expect(await screen.findByText(/Auto-checking every 5s/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Manage ingestion tokens/i })).toHaveAttribute(
+      "href",
+      "/setup/tokens",
+    );
+
+    const snippetsRegion = screen.getByRole("region", { name: "Quickstart snippets" });
+    expect(snippetsRegion).toHaveTextContent(/otlp/i);
+    fireEvent.click(screen.getByRole("tab", { name: "Node.js" }));
+    expect(snippetsRegion).toHaveTextContent("OTEL_SERVICE_NAME");
+    expect(snippetsRegion).toHaveTextContent("OTEL_RESOURCE_ATTRIBUTES");
+    fireEvent.click(screen.getByRole("tab", { name: "Go" }));
+    expect(snippetsRegion).toHaveTextContent("otlptracehttp");
   });
 });

@@ -4,6 +4,19 @@ import { vi, describe, test, expect, afterEach } from "vitest";
 import SetupLlmPage from "./SetupLlmPage";
 import { TenantContextProvider } from "../hooks/useTenantContext";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    useLocation: () => ({ pathname: "/setup/llm" }),
+    Link: ({ children, to, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string }) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
+    ),
+  };
+});
+
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
 const { mockGetConfig, mockSaveLlmConfig, mockFetchAvailableModels } = vi.hoisted(() => ({
@@ -371,5 +384,24 @@ describe("SetupLlmPage", () => {
     expect(callArg).not.toHaveProperty("apiKey");
     expect(callArg).not.toHaveProperty("url");
     expect(callArg).not.toHaveProperty("model");
+  });
+
+  test("renders AdminSurfaceNav, provider presets, allows Test connection with API key, and handles config load error", async () => {
+    mockGetConfig.mockResolvedValue({ ...BASE_CONFIG });
+    const { unmount } = renderPage();
+    await screen.findByTestId("llm-key-input");
+
+    expect(screen.getByRole("navigation", { name: "Admin console sections" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("llm-key-input"), { target: { value: "sk-live" } });
+    expect(screen.getByTestId("llm-config-test")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ollama (local)" }));
+    expect((screen.getByTestId("llm-url-input") as HTMLInputElement).value).toBe("http://localhost:11434/v1");
+    unmount();
+
+    mockGetConfig.mockRejectedValueOnce(new Error("config service unavailable"));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load llm configuration/i);
   });
 });

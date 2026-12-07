@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
+import { ErrorState } from "../components/ui/error-state";
 import { Panel } from "../components/ui/panel";
 import { Select, SelectOption } from "../components/ui/select";
+import { AdminSurfaceNav } from "../features/admin/AdminSurfaceNav";
 import type { LlmModelsResult, SaveLlmConfigParams } from "../api/setup";
 import {
   checkWebGpuSupport,
@@ -16,12 +18,24 @@ import { useRuntime } from "../hooks/useRuntime";
 
 type LlmProvider = "remote" | "webllm";
 
+const REMOTE_PRESETS = [
+  { label: "OpenAI", url: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  { label: "Ollama (local)", url: "http://localhost:11434/v1", model: "llama3.1:8b" },
+  { label: "vLLM (local)", url: "http://localhost:8000/v1", model: "meta-llama/Meta-Llama-3-8B-Instruct" },
+];
+
 export default function SetupLlmPage() {
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
-  const { data: config, refetch: refetchConfig } = useQuery({
+  const {
+    data: config,
+    isError: configError,
+    error: configErrObj,
+    refetch: refetchConfig,
+  } = useQuery({
     queryKey: ["setup", "config", tenantId],
     queryFn: () => runtime.setup.getConfig(tenantId),
+    retry: false,
   });
 
   const [apiKey, setApiKey] = useState("");
@@ -144,6 +158,16 @@ export default function SetupLlmPage() {
         </div>
       </div>
 
+      <AdminSurfaceNav />
+
+      {configError && !config && (
+        <ErrorState
+          title="Failed to load LLM configuration"
+          description={configErrObj instanceof Error ? configErrObj.message : undefined}
+          onRetry={() => refetchConfig()}
+        />
+      )}
+
       <Panel
         eyebrow="AI / NLQ"
         title="LLM configuration"
@@ -171,6 +195,22 @@ export default function SetupLlmPage() {
 
           {providerValue === "remote" ? (
             <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase text-[var(--muted)]">Presets:</span>
+                {REMOTE_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.label}
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setUrl(preset.url);
+                      if (!modelValue) setModel(preset.model);
+                    }}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">API Key</span>
                 <input
@@ -323,17 +363,18 @@ export default function SetupLlmPage() {
             >
               {saveState === "saving" ? "Saving…" : "Save"}
             </Button>
-            {providerValue === "remote" && urlValue.trim() && (
-              <Button
-                variant="secondary"
-                type="button"
-                disabled={modelsStatus === "loading"}
-                onClick={() => void handleTestConnection()}
-                data-testid="llm-config-test"
-              >
-                {modelsStatus === "loading" ? "Testing…" : "Test connection"}
-              </Button>
-            )}
+            {providerValue === "remote" &&
+              (Boolean(urlValue.trim()) || Boolean(apiKey.trim()) || configured) && (
+                <Button
+                  variant="secondary"
+                  type="button"
+                  disabled={modelsStatus === "loading"}
+                  onClick={() => void handleTestConnection()}
+                  data-testid="llm-config-test"
+                >
+                  {modelsStatus === "loading" ? "Testing…" : "Test connection"}
+                </Button>
+              )}
             <ConnectivityBadge
               saveState={saveState}
               modelsStatus={modelsStatus}

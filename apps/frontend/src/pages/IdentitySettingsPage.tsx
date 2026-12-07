@@ -1,109 +1,147 @@
 import { useQuery } from "@tanstack/react-query";
+import { CopyButton } from "../components/ui/copy-button";
+import { EmptyState } from "../components/ui/empty-state";
+import { ErrorState } from "../components/ui/error-state";
+import { LoadingState } from "../components/ui/loading-state";
+import { Panel } from "../components/ui/panel";
+import { AdminSurfaceNav } from "../features/admin/AdminSurfaceNav";
+import { resolveZitadelIssuer } from "../features/admin/admin-utils";
 import { useRuntime } from "../hooks/useRuntime";
 import { useTenantContext } from "../hooks/useTenantContext";
-import { CopyButton } from "../components/ui/copy-button";
 
 export default function IdentitySettingsPage() {
   const runtime = useRuntime();
   const { tenantId } = useTenantContext();
-  const { data: user, isLoading } = useQuery({
+  const {
+    data: user,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["me"],
     queryFn: () => runtime.auth.me(),
     retry: false,
   });
 
-  if (isLoading) return <div className="content-shell">Loading…</div>;
+  if (isLoading) return <LoadingState>Loading identity settings…</LoadingState>;
 
-  const activeMembership = user?.tenants.find((t) => t.tenant_id === tenantId);
-  const isTenantAdmin = activeMembership?.role === "tenant_admin";
-  if (!isTenantAdmin) {
+  if (isError) {
     return (
-      <div className="content-shell" style={{ padding: "1.5rem" }}>
-        <p>Only tenant administrators can view identity settings.</p>
-      </div>
+      <ErrorState
+        title="Failed to load identity settings"
+        description={error instanceof Error ? error.message : undefined}
+        onRetry={() => refetch()}
+      />
     );
   }
 
-  const issuer =
-    typeof window !== "undefined"
-      ? ((window as Window & { __OBSERVABLE_ZITADEL_ISSUER__?: string }).__OBSERVABLE_ZITADEL_ISSUER__ ??
-        "http://localhost:8082")
-      : "http://localhost:8082";
+  const activeMembership = user?.tenants.find((t) => t.tenant_id === tenantId);
+  const isTenantAdmin = activeMembership?.role === "tenant_admin";
+
+  if (!isTenantAdmin) {
+    return (
+      <section className="page-stack">
+        <div className="page-header">
+          <div>
+            <div className="text-xs font-bold uppercase text-[var(--muted)]">Administration</div>
+            <h1>Identity Access</h1>
+          </div>
+        </div>
+        <AdminSurfaceNav />
+        <EmptyState
+          title="Restricted access"
+          description="Only tenant administrators can view identity settings."
+        />
+      </section>
+    );
+  }
+
+  const issuer = resolveZitadelIssuer();
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const redirectUri = `${origin}/auth/callback`;
 
   return (
-    <div
-      style={{ padding: "1.5rem", maxWidth: "640px", display: "flex", flexDirection: "column", gap: "1rem" }}
-    >
-      <h1 style={{ fontSize: "1.1rem", fontWeight: 700, margin: 0 }}>Identity Settings</h1>
+    <section className="page-stack">
+      <div className="page-header">
+        <div>
+          <div className="text-xs font-bold uppercase text-[var(--muted)]">Administration</div>
+          <h1>Identity Settings</h1>
+          <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">
+            OIDC federation endpoints and SCIM configuration for the active tenant.
+          </p>
+        </div>
+      </div>
 
-      <table style={{ borderCollapse: "collapse", width: "100%", fontSize: "0.9rem" }}>
-        <tbody>
-          <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
-              Provider
-            </td>
-            <td>Zitadel 2.71.x</td>
-          </tr>
-          <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
-              Issuer URL
-            </td>
-            <td>
-              <span className="group" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                <code style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>{issuer}</code>
-                <CopyButton value={issuer} label="Copy issuer URL" />
-              </span>
-            </td>
-          </tr>
-          <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
-              OIDC Discovery
-            </td>
-            <td>
-              <a
-                href={`${issuer}/.well-known/openid-configuration`}
-                target="_blank"
-                rel="noreferrer"
-                style={{ color: "var(--accent, #3b82f6)" }}
-              >
-                {issuer}/.well-known/openid-configuration
-              </a>
-            </td>
-          </tr>
-          <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
-              Redirect URI
-            </td>
-            <td>
-              <span className="group" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                <code style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>
-                  {typeof window !== "undefined" ? window.location.origin : ""}/auth/callback
-                </code>
-                <CopyButton
-                  value={`${typeof window !== "undefined" ? window.location.origin : ""}/auth/callback`}
-                  label="Copy redirect URI"
-                />
-              </span>
-            </td>
-          </tr>
-          <tr>
-            <td style={{ padding: "0.4rem 1rem 0.4rem 0", fontWeight: 600, whiteSpace: "nowrap" }}>
-              SCIM 2.0 (planned)
-            </td>
-            <td>
-              <span className="group" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                <code style={{ fontFamily: "monospace", fontSize: "0.85rem" }}>
-                  {issuer}/scim/v2/&lt;org-id&gt;/
-                </code>
-                <CopyButton value={`${issuer}/scim/v2/<org-id>/`} label="Copy SCIM URL" />
-              </span>
-              <span style={{ marginLeft: "0.5rem", color: "var(--text-muted, #888)", fontSize: "0.8rem" }}>
-                — enable per-org in Zitadel Admin Console
-              </span>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+      <AdminSurfaceNav />
+
+      <Panel title="Identity provider" eyebrow="Auth">
+        <div className="overflow-x-auto">
+          <table className="min-w-full border-collapse text-left text-sm">
+            <tbody>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Provider
+                </td>
+                <td className="py-1.5 text-[var(--text)]">Zitadel 2.71.x</td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Issuer URL
+                </td>
+                <td className="py-1.5">
+                  <span className="group inline-flex items-center gap-1.5">
+                    <code className="font-mono text-xs text-[var(--text)]">{issuer}</code>
+                    <CopyButton value={issuer} label="Copy issuer URL" />
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  OIDC Discovery
+                </td>
+                <td className="py-1.5">
+                  <a
+                    href={`${issuer}/.well-known/openid-configuration`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono text-xs text-[var(--brand)] hover:text-[var(--text)]"
+                  >
+                    {issuer}/.well-known/openid-configuration
+                  </a>
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Redirect URI
+                </td>
+                <td className="py-1.5">
+                  <span className="group inline-flex items-center gap-1.5">
+                    <code className="font-mono text-xs text-[var(--text)]">{redirectUri}</code>
+                    <CopyButton value={redirectUri} label="Copy redirect URI" />
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  SCIM 2.0 (planned)
+                </td>
+                <td className="py-1.5">
+                  <span className="group inline-flex items-center gap-1.5">
+                    <code className="font-mono text-xs text-[var(--text)]">
+                      {issuer}/scim/v2/&lt;org-id&gt;/
+                    </code>
+                    <CopyButton value={`${issuer}/scim/v2/<org-id>/`} label="Copy SCIM URL" />
+                  </span>
+                  <span className="ml-2 text-xs text-[var(--muted)]">
+                    — enable per-org in Zitadel Admin Console
+                  </span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </section>
   );
 }

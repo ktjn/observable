@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const TENANT_ID = "00000000-0000-0000-0000-000000000002";
 const ALICE_ID = "aaaaaaaa-0000-0000-0000-000000000001";
@@ -203,4 +203,24 @@ test("shows ErrorState with Retry when members list fails", async () => {
   render(<App />);
   expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load members/i);
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+});
+
+test("supports member search, role filtering, and renders Joined dates", async () => {
+  window.history.pushState({}, "", "/admin/members");
+  render(<App />);
+  await screen.findByText("Members (2)");
+
+  const table = screen.getByRole("table");
+  expect(within(table).getByRole("columnheader", { name: "Joined" })).toBeInTheDocument();
+  expect(within(table).getByText("2026-01-01")).toBeInTheDocument();
+  expect(within(table).getByText("2026-01-02")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search members"), { target: { value: "bob" } });
+  expect(within(table).getByText("bob@example.com")).toBeInTheDocument();
+  expect(within(table).queryByText("alice@example.com")).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search members"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Filter by role"), { target: { value: "tenant_admin" } });
+  expect(within(table).getByText("alice@example.com")).toBeInTheDocument();
+  expect(within(table).queryByText("bob@example.com")).not.toBeInTheDocument();
 });

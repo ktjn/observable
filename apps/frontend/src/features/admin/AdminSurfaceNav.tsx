@@ -8,11 +8,17 @@ type AdminSection = {
 const sections: AdminSection[] = [
   { to: "/admin", label: "Overview" },
   { to: "/admin/members", label: "Members" },
-  { to: "/admin/fleet", label: "Fleet management" },
+  { to: "/admin/identity", label: "Identity" },
+  { to: "/admin/fleet", label: "Fleet" },
+  { to: "/setup", label: "Setup" },
+  { to: "/setup/tokens", label: "Tokens" },
+  { to: "/setup/llm", label: "LLM" },
 ];
 
 function isActive(pathname: string, to: string): boolean {
-  return to === "/admin" ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
+  return to === "/admin" || to === "/setup"
+    ? pathname === to
+    : pathname === to || pathname.startsWith(`${to}/`);
 }
 
 export function AdminSurfaceNav() {

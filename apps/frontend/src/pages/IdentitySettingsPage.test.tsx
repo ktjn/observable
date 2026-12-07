@@ -3,6 +3,19 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import IdentitySettingsPage from "./IdentitySettingsPage";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    useLocation: () => ({ pathname: "/admin/identity" }),
+    Link: ({ children, to, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string }) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
+    ),
+  };
+});
+
 let mockTenantId = "tenant-b";
 
 vi.mock("../hooks/useTenantContext", () => ({
@@ -62,5 +75,7 @@ describe("IdentitySettingsPage", () => {
 
     renderPage();
     expect(await screen.findByRole("heading", { name: "Identity Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Admin console sections" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Identity provider" })).toBeInTheDocument();
   });
 });
