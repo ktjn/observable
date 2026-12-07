@@ -1,11 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
 import { ErrorState } from "../components/ui/error-state";
 import { Panel } from "../components/ui/panel";
 import { CopyButton } from "../components/ui/copy-button";
+import { AdminSurfaceNav } from "../features/admin/AdminSurfaceNav";
 import type { TokenRecord, CreateTokenRequest } from "../api/tokens";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
@@ -22,6 +23,8 @@ export default function SetupTokensPage() {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
   const [environment, setEnvironment] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"" | "active" | "revoked">("");
   const [newPlaintext, setNewPlaintext] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -39,6 +42,19 @@ export default function SetupTokensPage() {
         .filter(Boolean),
     ),
   ).sort();
+
+  const filteredTokens = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return (data?.tokens ?? []).filter((t) => {
+      if (statusFilter === "active" && t.revoked) return false;
+      if (statusFilter === "revoked" && !t.revoked) return false;
+      if (query) {
+        const haystack = `${t.name} ${t.environment} ${t.id}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [data?.tokens, searchQuery, statusFilter]);
 
   const createMutation = useMutation({
     mutationFn: (body: CreateTokenRequest) => runtime.tokens.create(tenantId, body),
@@ -128,7 +144,34 @@ export default function SetupTokensPage() {
         </div>
       </div>
 
-      <Panel eyebrow="Credentials" title="Ingestion tokens">
+      <AdminSurfaceNav />
+
+      <Panel
+        eyebrow="Credentials"
+        title="Ingestion tokens"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              aria-label="Search tokens"
+              placeholder="Search tokens…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="input-base text-xs py-1 px-2.5 w-44"
+            />
+            <select
+              aria-label="Filter tokens by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as "" | "active" | "revoked")}
+              className="input-base text-xs py-1 px-2"
+            >
+              <option value="">All statuses</option>
+              <option value="active">Active only</option>
+              <option value="revoked">Revoked only</option>
+            </select>
+          </div>
+        }
+      >
         <p className="mb-4 text-sm text-[var(--text-muted)]">
           Each token binds a client to a tenant and environment. The ingest gateway resolves the environment
           from the token — clients need no additional configuration.
@@ -136,10 +179,10 @@ export default function SetupTokensPage() {
 
         {newPlaintext && (
           <div
-            className="mb-4 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3"
+            className="mb-4 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3 space-y-2"
             role="alert"
           >
-            <p className="mb-1 text-xs font-semibold text-[var(--text-muted)]">
+            <p className="text-xs font-semibold text-[var(--text-muted)]">
               Token value — copy it now. It will not be shown again.
             </p>
             <div className="flex items-center gap-2">
@@ -148,6 +191,17 @@ export default function SetupTokensPage() {
               <Button variant="ghost" onClick={() => setNewPlaintext(null)}>
                 Dismiss
               </Button>
+            </div>
+            <div className="flex items-center gap-2 border-t border-[var(--border)] pt-2">
+              <code className="flex-1 break-all text-xs text-[var(--muted)]">
+                {`OTEL_EXPORTER_OTLP_HEADERS="x-api-key=${newPlaintext}"`}
+              </code>
+              <CopyButton
+                value={`OTEL_EXPORTER_OTLP_HEADERS="x-api-key=${newPlaintext}"`}
+                label="Copy OTLP header snippet"
+                visibility="always"
+                size="sm"
+              />
             </div>
           </div>
         )}
@@ -226,7 +280,8 @@ export default function SetupTokensPage() {
           />
         ) : (
           <TokenTable
-            tokens={data?.tokens ?? []}
+            tokens={filteredTokens}
+            totalCount={(data?.tokens ?? []).length}
             onRevoke={(token) => setConfirmAction({ type: "revoke", token })}
             revoking={revokeMutation.isPending ? revokeMutation.variables : undefined}
             onRenew={(token) => setConfirmAction({ type: "renew", token })}
@@ -289,6 +344,7 @@ export default function SetupTokensPage() {
 
 interface TokenTableProps {
   tokens: TokenRecord[];
+  totalCount: number;
   onRevoke: (token: TokenRecord) => void;
   revoking?: string;
   onRenew: (token: TokenRecord) => void;
@@ -301,6 +357,7 @@ interface TokenTableProps {
 
 function TokenTable({
   tokens,
+  totalCount,
   onRevoke,
   revoking,
   onRenew,
@@ -310,8 +367,11 @@ function TokenTable({
   onDelete,
   deleting,
 }: TokenTableProps) {
-  if (tokens.length === 0) {
+  if (totalCount === 0) {
     return <p className="text-sm text-[var(--text-muted)]">No tokens registered.</p>;
+  }
+  if (tokens.length === 0) {
+    return <p className="text-sm text-[var(--text-muted)]">No tokens match the current filters.</p>;
   }
 
   return (
@@ -320,6 +380,7 @@ function TokenTable({
         <thead>
           <tr className="border-b border-[var(--border)] text-left text-xs font-medium text-[var(--text-muted)]">
             <th className="py-2 pr-4">Name</th>
+            <th className="py-2 pr-4">ID prefix</th>
             <th className="py-2 pr-4">Environment</th>
             <th className="py-2 pr-4">Created</th>
             <th className="py-2 pr-4">Status</th>
@@ -330,6 +391,12 @@ function TokenTable({
           {tokens.map((t) => (
             <tr key={t.id} className="border-b border-[var(--border)]">
               <td className="py-2 pr-4 font-medium">{t.name}</td>
+              <td className="py-2 pr-4">
+                <span className="inline-flex items-center gap-1 font-mono text-xs text-[var(--muted)]">
+                  <span>{`${t.id.slice(0, 8)}…`}</span>
+                  <CopyButton value={t.id} label={`Copy token id for ${t.name}`} />
+                </span>
+              </td>
               <td className="py-2 pr-4">
                 <code className="text-xs">
                   {t.environment || <em className="text-[var(--text-muted)]">—</em>}

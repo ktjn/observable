@@ -108,17 +108,24 @@ test("renders the tenant usage report for the admin overview", async () => {
 
   expect(screen.getByText(/1 environment available in the selected tenant/)).toBeInTheDocument();
 
-  // Quota posture panel
+  // Quota posture panel (deduplicated from Usage summary)
   const quotaPosture = screen.getByRole("heading", { name: "Quota posture" });
   expect(quotaPosture).toBeInTheDocument();
+  const quotaSection = quotaPosture.closest("section")!;
+  expect(within(quotaSection).getByText("Retention window")).toBeInTheDocument();
+  expect(within(quotaSection).queryByText("Cost index")).not.toBeInTheDocument();
 
   // Environment scope panel
   const envScope = screen.getByRole("heading", { name: "Environment scope" });
   expect(envScope).toBeInTheDocument();
 
-  // Identity panel inlined in Overview
-  expect(screen.getByRole("heading", { name: "Identity provider" })).toBeInTheDocument();
-  expect(screen.getByText("Zitadel 2.71.x")).toBeInTheDocument();
+  // Unified surface nav includes Admin, Identity, Fleet, and Setup tabs; no duplicated Identity panel
+  const nav = screen.getByRole("navigation", { name: "Admin console sections" });
+  expect(within(nav).getByRole("link", { name: "Identity" })).toHaveAttribute("href", "/admin/identity");
+  expect(within(nav).getByRole("link", { name: "Setup" })).toHaveAttribute("href", "/setup");
+  expect(within(nav).getByRole("link", { name: "Tokens" })).toHaveAttribute("href", "/setup/tokens");
+  expect(within(nav).getByRole("link", { name: "LLM" })).toHaveAttribute("href", "/setup/llm");
+  expect(screen.queryByRole("heading", { name: "Identity provider" })).not.toBeInTheDocument();
 });
 
 test("renders zero usage without an empty state", async () => {
@@ -250,15 +257,75 @@ test("renders tenant context and an inline error when the usage report fails", a
   expect(screen.queryByRole("region", { name: "Usage summary" })).not.toBeInTheDocument();
 });
 
-test("renders the fleet management page at /admin/fleet", async () => {
+test("renders the fleet management page at /admin/fleet with empty state and active reporting hosts", async () => {
   window.history.pushState({}, "", "/admin/fleet");
 
-  render(<App />);
-
+  const first = render(<App />);
   await screen.findByRole("heading", { name: "Fleet management" });
-  expect(screen.getByText("Fleet management is not yet available")).toBeInTheDocument();
-  // contract tables should be gone
+  expect(await screen.findByText("No reporting hosts yet")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Configure collector setup/i })).toHaveAttribute("href", "/setup");
+  expect(screen.getByText(/Remote config \(OpAMP\)/i)).toBeInTheDocument();
   expect(screen.queryByText("agent.up", { selector: "td" })).not.toBeInTheDocument();
+  first.unmount();
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "alice@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "tenant_admin" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/infrastructure")) {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                entity_type: "host",
+                entity_id: "host-web-01",
+                display_name: "web-01.prod",
+                parent_id: null,
+                parent_display_name: null,
+                environment: "prod",
+                health_state: "healthy",
+                last_seen_unix_nano: 1_780_000_000_000_000_000,
+                related_services: ["checkout", "gateway"],
+                log_rate_per_minute: 120,
+                error_rate: 0.01,
+                restart_count: 0,
+                cpu_usage: 0.35,
+                memory_usage: 0.55,
+                disk_usage: 0.4,
+                network_io: 1024,
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/tenants")) {
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+
+  vi.resetModules();
+  ({ default: App } = await import("../App"));
+
+  render(<App />);
+  const hostLink = await screen.findByRole("link", { name: "web-01.prod" });
+  expect(hostLink).toHaveAttribute("href", "/infrastructure/host/host-web-01");
+  expect(screen.getByRole("heading", { name: "Reporting hosts" })).toBeInTheDocument();
+  expect(screen.getByText("checkout, gateway")).toBeInTheDocument();
 });
 
 test("renders the members management page at /admin/members", async () => {
@@ -322,7 +389,33 @@ test("high telemetry volume counts use neutral info tone instead of danger tone"
 
   render(<App />);
   const telemetry = await screen.findByRole("region", { name: "Telemetry volume" });
+  expect(within(telemetry).getByText("50.0K")).toBeInTheDocument();
+  expect(within(telemetry).getByText("100.0K")).toBeInTheDocument();
   const spansCard = within(telemetry).getByText("Spans").closest("article");
   expect(spansCard?.className).toContain("border-t-[var(--brand)]");
   expect(spansCard?.className).not.toContain("border-t-[var(--bad)]");
+});
+
+test("supports billing period selector and CSV usage report export", async () => {
+  const fetchSpy = vi.mocked(globalThis.fetch);
+  const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:usage-csv");
+  const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const { fireEvent, waitFor } = await import("@testing-library/react");
+
+  render(<App />);
+  const periodSelect = await screen.findByLabelText("Billing period");
+  fireEvent.change(periodSelect, { target: { value: "24h" } });
+
+  await waitFor(() =>
+    expect(
+      fetchSpy.mock.calls.filter(([input]) => String(input).includes("/v1/tenants/usage-report")).length,
+    ).toBeGreaterThanOrEqual(2),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/Usage report exported/i)).toBeInTheDocument();
+
+  createObjectUrlSpy.mockRestore();
+  revokeObjectUrlSpy.mockRestore();
 });

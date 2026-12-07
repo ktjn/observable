@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MemberRecord, TenantRole } from "../../api/admin-members";
 import { Badge } from "../../components/ui/badge";
@@ -20,6 +20,13 @@ import { AdminSurfaceNav } from "./AdminSurfaceNav";
 
 const ROLES: TenantRole[] = ["tenant_admin", "member", "viewer"];
 
+function formatJoinedDate(iso?: string): string {
+  if (!iso) return "—";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "—";
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
 export function MemberManagementPage() {
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
@@ -32,6 +39,8 @@ export function MemberManagementPage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<MemberRecord | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<MemberRecord | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"" | TenantRole>("");
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["admin-members", tenantId],
@@ -121,9 +130,21 @@ export function MemberManagementPage() {
     setRemoveTarget(member);
   }
 
-  if (isLoading) return <LoadingState>Loading members…</LoadingState>;
-
   const members = data?.members ?? [];
+
+  const filteredMembers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return members.filter((member) => {
+      if (roleFilter && member.role !== roleFilter) return false;
+      if (query) {
+        const haystack = `${member.name ?? ""} ${member.email} ${member.user_id}`.toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [members, roleFilter, searchQuery]);
+
+  if (isLoading) return <LoadingState>Loading members…</LoadingState>;
 
   return (
     <section className="page-stack">
@@ -194,9 +215,41 @@ export function MemberManagementPage() {
           onRetry={() => refetch()}
         />
       ) : (
-        <Panel title={`Members (${members.length})`} eyebrow="RBAC">
+        <Panel
+          title={`Members (${members.length})`}
+          eyebrow="RBAC"
+          actions={
+            members.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="search"
+                  aria-label="Search members"
+                  placeholder="Search members…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="input-base text-xs py-1 px-2.5 w-48"
+                />
+                <select
+                  aria-label="Filter by role"
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value as "" | TenantRole)}
+                  className="input-base text-xs py-1 px-2"
+                >
+                  <option value="">All roles</option>
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {roleLabel(r)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : undefined
+          }
+        >
           {members.length === 0 ? (
             <EmptyState title="No members" description="No users are assigned to this tenant." />
+          ) : filteredMembers.length === 0 ? (
+            <EmptyState title="No matching members" description="No members match the current filters." />
           ) : (
             <TablePanel>
               <table className="min-w-full border-collapse text-left text-sm">
@@ -208,6 +261,9 @@ export function MemberManagementPage() {
                     <th scope="col" className="px-3 py-2 font-semibold">
                       Role
                     </th>
+                    <th scope="col" className="px-3 py-2 font-semibold">
+                      Joined
+                    </th>
                     {isAdmin && (
                       <th scope="col" className="px-3 py-2 font-semibold">
                         Actions
@@ -216,7 +272,7 @@ export function MemberManagementPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {members.map((member) => {
+                  {filteredMembers.map((member) => {
                     const isSelf = member.user_id === me?.user_id;
                     const rowUpdatingRole =
                       roleMutation.isPending && roleMutation.variables?.userId === member.user_id;
@@ -263,6 +319,9 @@ export function MemberManagementPage() {
                           ) : (
                             <Badge tone={roleTone(member.role)}>{roleLabel(member.role)}</Badge>
                           )}
+                        </td>
+                        <td className="px-3 py-2 text-xs text-[var(--muted)] tabular-nums">
+                          {formatJoinedDate(member.joined_at)}
                         </td>
                         {isAdmin && (
                           <td className="px-3 py-2">

@@ -1,24 +1,45 @@
+import { useMemo, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { Badge } from "../../components/ui/badge";
+import { Button } from "../../components/ui/button";
 import { MetricCard } from "../../components/ui/metric-card";
 import { LoadingState } from "../../components/ui/loading-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Panel } from "../../components/ui/panel";
 import { TablePanel } from "../../components/ui/table-panel";
-import { CopyButton, CopyableText } from "../../components/ui/copy-button";
+import { CopyableText } from "../../components/ui/copy-button";
 import { useAuth } from "../../hooks/useAuth";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useRuntime } from "../../hooks/useRuntime";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { useTimeDisplay } from "../../lib/timeDisplay";
 import { AdminSurfaceNav } from "./AdminSurfaceNav";
-import { formatInterval, roleLabel, roleTone } from "./admin-utils";
+import { buildUsageReportCsv, formatCompactCount, formatInterval, roleLabel, roleTone } from "./admin-utils";
+
+type BillingPeriodOption = "global" | "24h" | "7d" | "30d" | "mtd";
 
 export function BillingReportPage() {
   const { tenantId, tenantName, environment } = useTenantContext();
   const runtime = useRuntime();
   const { fromMs, toMs } = useGlobalDateRange();
   const { format } = useTimeDisplay();
+  const [billingPeriod, setBillingPeriod] = useState<BillingPeriodOption>("global");
+  const [exportNote, setExportNote] = useState<string | null>(null);
+
+  const { periodFromMs, periodToMs } = useMemo(() => {
+    if (billingPeriod === "global") {
+      return { periodFromMs: fromMs, periodToMs: toMs };
+    }
+    const now = Date.now();
+    if (billingPeriod === "24h") return { periodFromMs: now - 86_400_000, periodToMs: now };
+    if (billingPeriod === "7d") return { periodFromMs: now - 7 * 86_400_000, periodToMs: now };
+    if (billingPeriod === "30d") return { periodFromMs: now - 30 * 86_400_000, periodToMs: now };
+    const startOfMonth = new Date(now);
+    startOfMonth.setUTCDate(1);
+    startOfMonth.setUTCHours(0, 0, 0, 0);
+    return { periodFromMs: startOfMonth.getTime(), periodToMs: now };
+  }, [billingPeriod, fromMs, toMs]);
 
   const { data: meData } = useAuth();
 
@@ -42,8 +63,8 @@ export function BillingReportPage() {
   const usageTenantId = currentMembership?.tenant_id ?? tenantId;
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["tenant-usage-report", usageTenantId, fromMs, toMs],
-    queryFn: () => runtime.usage.report(usageTenantId, { from: fromMs, to: toMs }),
+    queryKey: ["tenant-usage-report", usageTenantId, periodFromMs, periodToMs],
+    queryFn: () => runtime.usage.report(usageTenantId, { from: periodFromMs, to: periodToMs }),
     enabled: !!meData,
     retry: false,
     placeholderData: keepPreviousData,
@@ -55,26 +76,60 @@ export function BillingReportPage() {
 
   const telemetry = data?.telemetry_summary;
   const control = data?.control_plane_summary;
+  const totalVolume = telemetry ? telemetry.spans + telemetry.logs + telemetry.metric_points : 0;
 
-  const issuer =
-    typeof window !== "undefined"
-      ? ((window as Window & { __OBSERVABLE_ZITADEL_ISSUER__?: string }).__OBSERVABLE_ZITADEL_ISSUER__ ??
-        "http://localhost:8082")
-      : "http://localhost:8082";
+  function handleExportCsv() {
+    if (!data) return;
+    const csv = buildUsageReportCsv(data);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `usage-report-${usageTenantId}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setExportNote("Usage report exported");
+  }
 
   return (
     <section className="page-stack">
-      <div className="page-header">
+      <div className="page-header flex-wrap gap-3">
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Administration</div>
           <h1>Admin Console</h1>
           <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">
             Read-only tenant context, RBAC scope, and usage summary for the selected workspace. Selected
-            environment: {environment ?? "All envs"}. Billing interval: {formatInterval(fromMs, toMs, format)}
-            .
+            environment: {environment ?? "All envs"}. Billing interval:{" "}
+            {formatInterval(periodFromMs, periodToMs, format)}.{" "}
+            <Link to="/admin/identity" className="text-[var(--brand)] hover:underline">
+              Identity provider settings →
+            </Link>
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Billing period"
+            value={billingPeriod}
+            onChange={(e) => setBillingPeriod(e.target.value as BillingPeriodOption)}
+            className="input-base text-xs py-1 px-2"
+          >
+            <option value="global">Global range</option>
+            <option value="24h">Last 24h</option>
+            <option value="7d">Last 7d</option>
+            <option value="30d">Last 30d</option>
+            <option value="mtd">Month to date</option>
+          </select>
+          <Button variant="secondary" disabled={!data} onClick={handleExportCsv}>
+            Export CSV
+          </Button>
+        </div>
       </div>
+
+      {exportNote && (
+        <p className="text-xs font-medium text-[var(--good)]" role="status">
+          {exportNote}
+        </p>
+      )}
 
       <AdminSurfaceNav />
 
@@ -170,7 +225,7 @@ export function BillingReportPage() {
 
       {data && telemetry && control && (
         <>
-          <Panel title="Quota posture" eyebrow="Usage">
+          <Panel title="Quota posture" eyebrow="Limits & Retention">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <MetricCard
                 label="Retention window"
@@ -184,19 +239,41 @@ export function BillingReportPage() {
               />
               <MetricCard
                 label="Active metric series"
-                value={telemetry.active_metric_series ?? telemetry.metric_series_created}
+                value={formatCompactCount(telemetry.active_metric_series ?? telemetry.metric_series_created)}
                 tone="info"
               />
-              <MetricCard label="Token operations" value={control.token_operations ?? 0} tone="info" />
-              <MetricCard label="Cost index" value={data.estimated_cost_index} tone="info" />
-              <MetricCard label="Query reads" value={control.query_reads} tone="info" />
-              <MetricCard label="Telemetry spans" value={telemetry.spans} tone="info" />
               <MetricCard
-                label="Credential denials"
-                value={control.credential_denies}
-                tone={control.credential_denies > 0 ? "warn" : "good"}
+                label="Token operations"
+                value={formatCompactCount(control.token_operations ?? 0)}
+                tone="info"
               />
             </div>
+            {totalVolume > 0 && (
+              <section className="mt-4 space-y-1.5" aria-label="Telemetry mix breakdown">
+                <div className="flex justify-between text-xs text-[var(--muted)]">
+                  <span>Telemetry mix ({formatCompactCount(totalVolume)} events)</span>
+                  <span>
+                    Spans {Math.round((telemetry.spans / totalVolume) * 100)}% · Logs{" "}
+                    {Math.round((telemetry.logs / totalVolume) * 100)}% · Metrics{" "}
+                    {Math.round((telemetry.metric_points / totalVolume) * 100)}%
+                  </span>
+                </div>
+                <div className="flex h-2 w-full overflow-hidden rounded bg-[var(--surface-inset)]">
+                  <div
+                    className="bg-[var(--brand)]"
+                    style={{ width: `${(telemetry.spans / totalVolume) * 100}%` }}
+                  />
+                  <div
+                    className="bg-[var(--good)]"
+                    style={{ width: `${(telemetry.logs / totalVolume) * 100}%` }}
+                  />
+                  <div
+                    className="bg-[var(--warn)]"
+                    style={{ width: `${(telemetry.metric_points / totalVolume) * 100}%` }}
+                  />
+                </div>
+              </section>
+            )}
           </Panel>
 
           <Panel title="Usage summary" eyebrow={`Tenant: ${tenantName}`}>
@@ -204,22 +281,38 @@ export function BillingReportPage() {
               className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
               aria-label="Usage summary"
             >
-              <MetricCard label="Cost index" value={data.estimated_cost_index} tone="info" />
-              <MetricCard label="Query reads" value={control.query_reads} tone="info" />
-              <MetricCard label="Credential checks" value={control.credential_checks} tone="info" />
-              <MetricCard label="Metric series" value={telemetry.metric_series_created} tone="info" />
+              <MetricCard
+                label="Cost index"
+                value={formatCompactCount(data.estimated_cost_index)}
+                tone="info"
+              />
+              <MetricCard label="Query reads" value={formatCompactCount(control.query_reads)} tone="info" />
+              <MetricCard
+                label="Credential checks"
+                value={formatCompactCount(control.credential_checks)}
+                tone="info"
+              />
+              <MetricCard
+                label="Metric series"
+                value={formatCompactCount(telemetry.metric_series_created)}
+                tone="info"
+              />
             </section>
           </Panel>
 
           <div className="grid gap-4 xl:grid-cols-2">
             <Panel title="Telemetry volume" eyebrow="Hot-path data" className="h-full">
               <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Telemetry volume">
-                <MetricCard label="Spans" value={telemetry.spans} tone="info" />
-                <MetricCard label="Logs" value={telemetry.logs} tone="info" />
-                <MetricCard label="Metric points" value={telemetry.metric_points} tone="info" />
+                <MetricCard label="Spans" value={formatCompactCount(telemetry.spans)} tone="info" />
+                <MetricCard label="Logs" value={formatCompactCount(telemetry.logs)} tone="info" />
+                <MetricCard
+                  label="Metric points"
+                  value={formatCompactCount(telemetry.metric_points)}
+                  tone="info"
+                />
                 <MetricCard
                   label="Metric series created"
-                  value={telemetry.metric_series_created}
+                  value={formatCompactCount(telemetry.metric_series_created)}
                   tone="info"
                 />
               </section>
@@ -227,17 +320,21 @@ export function BillingReportPage() {
 
             <Panel title="Control-plane activity" eyebrow="Tenant work" className="h-full">
               <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Control-plane activity">
-                <MetricCard label="Query reads" value={control.query_reads} tone="info" />
-                <MetricCard label="Query rows" value={control.query_rows} tone="info" />
-                <MetricCard label="Credential checks" value={control.credential_checks} tone="info" />
+                <MetricCard label="Query reads" value={formatCompactCount(control.query_reads)} tone="info" />
+                <MetricCard label="Query rows" value={formatCompactCount(control.query_rows)} tone="info" />
+                <MetricCard
+                  label="Credential checks"
+                  value={formatCompactCount(control.credential_checks)}
+                  tone="info"
+                />
                 <MetricCard
                   label="Credential allowances"
-                  value={control.credential_allows}
+                  value={formatCompactCount(control.credential_allows)}
                   tone={control.credential_allows > 0 ? "good" : "info"}
                 />
                 <MetricCard
                   label="Credential denials"
-                  value={control.credential_denies}
+                  value={formatCompactCount(control.credential_denies)}
                   tone={control.credential_denies > 0 ? "warn" : "good"}
                 />
               </section>
@@ -276,79 +373,6 @@ export function BillingReportPage() {
           )}
         </>
       )}
-
-      <Panel title="Identity provider" eyebrow="Auth">
-        <div className="overflow-x-auto">
-          <table className="min-w-full border-collapse text-left text-sm">
-            <tbody>
-              <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
-                  Provider
-                </td>
-                <td className="py-1.5 text-[var(--text)]">Zitadel 2.71.x</td>
-              </tr>
-              <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
-                  Issuer URL
-                </td>
-                <td className="py-1.5">
-                  <span className="group inline-flex items-center gap-1.5">
-                    <code className="font-mono text-xs text-[var(--text)]">{issuer}</code>
-                    <CopyButton value={issuer} label="Copy issuer URL" />
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
-                  OIDC Discovery
-                </td>
-                <td className="py-1.5">
-                  <a
-                    href={`${issuer}/.well-known/openid-configuration`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-mono text-xs text-[var(--brand)] hover:text-[var(--text)]"
-                  >
-                    {issuer}/.well-known/openid-configuration
-                  </a>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
-                  Redirect URI
-                </td>
-                <td className="py-1.5">
-                  <span className="group inline-flex items-center gap-1.5">
-                    <code className="font-mono text-xs text-[var(--text)]">
-                      {typeof window !== "undefined" ? window.location.origin : ""}/auth/callback
-                    </code>
-                    <CopyButton
-                      value={`${typeof window !== "undefined" ? window.location.origin : ""}/auth/callback`}
-                      label="Copy redirect URI"
-                    />
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
-                  SCIM 2.0 (planned)
-                </td>
-                <td className="py-1.5">
-                  <span className="group inline-flex items-center gap-1.5">
-                    <code className="font-mono text-xs text-[var(--text)]">
-                      {issuer}/scim/v2/&lt;org-id&gt;/
-                    </code>
-                    <CopyButton value={`${issuer}/scim/v2/<org-id>/`} label="Copy SCIM URL" />
-                  </span>
-                  <span className="ml-2 text-xs text-[var(--muted)]">
-                    — enable per-org in Zitadel Admin Console
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </Panel>
     </section>
   );
 }

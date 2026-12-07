@@ -4,6 +4,19 @@ import { vi, describe, test, expect, afterEach } from "vitest";
 import SetupTokensPage from "./SetupTokensPage";
 import { TenantContextProvider } from "../hooks/useTenantContext";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    useLocation: () => ({ pathname: "/setup/tokens" }),
+    Link: ({ children, to, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string }) => (
+      <a href={to} {...props}>
+        {children}
+      </a>
+    ),
+  };
+});
+
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
 const {
@@ -156,5 +169,59 @@ describe("SetupTokensPage", () => {
     mockListTokens.mockRejectedValueOnce(new Error("tokens unavailable"));
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load tokens/i);
+  });
+
+  test("renders AdminSurfaceNav, ID prefix, token search/filter, and OTLP header snippet on create", async () => {
+    mockListTokens.mockResolvedValue({
+      tokens: [
+        {
+          id: "tok-12345678-abcd",
+          name: "shop-api",
+          environment: "production",
+          created_at: "2026-05-01T00:00:00Z",
+          revoked: false,
+        },
+        {
+          id: "tok-87654321-efgh",
+          name: "worker-old",
+          environment: "staging",
+          created_at: "2026-04-01T00:00:00Z",
+          revoked: true,
+        },
+      ],
+    });
+    mockCreateToken.mockResolvedValue({
+      id: "tok-new-9999",
+      name: "billing-api",
+      environment: "production",
+      created_at: "2026-05-14T00:00:00Z",
+      revoked: false,
+      plaintext: "secret-token-123",
+    });
+
+    renderPage();
+    await screen.findByText("shop-api");
+    expect(screen.getByRole("navigation", { name: "Admin console sections" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "ID prefix" })).toBeInTheDocument();
+    expect(screen.getByText("tok-1234…")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter tokens by status"), { target: { value: "active" } });
+    expect(screen.getByText("shop-api")).toBeInTheDocument();
+    expect(screen.queryByText("worker-old")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Filter tokens by status"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Search tokens"), { target: { value: "worker" } });
+    expect(screen.getByText("worker-old")).toBeInTheDocument();
+    expect(screen.queryByText("shop-api")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("+ New token"));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "billing-api" } });
+    fireEvent.change(screen.getByLabelText("Environment"), { target: { value: "production" } });
+    fireEvent.click(screen.getByText("Create token"));
+
+    expect(
+      await screen.findByText('OTEL_EXPORTER_OTLP_HEADERS="x-api-key=secret-token-123"'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy OTLP header snippet" })).toBeInTheDocument();
   });
 });
