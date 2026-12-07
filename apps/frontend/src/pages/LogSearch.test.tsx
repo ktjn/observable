@@ -591,7 +591,7 @@ test("renders left facet sidebar, include/exclude attribute chips, surrounding l
 
   expect(within(sidebar).getByText("JSON / Structured")).toBeInTheDocument();
 
-  fireEvent.click(within(sidebar).getByRole("button", { name: /Include service\.name = checkout/i }));
+  fireEvent.click(within(sidebar).getByRole("button", { name: /Filter for service\.name = checkout/i }));
   expect(screen.getByTestId("log-attr-filter-chips")).toHaveTextContent("service.name=checkout");
   expect(screen.queryByText("payment failed")).not.toBeInTheDocument();
 

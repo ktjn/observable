@@ -838,6 +838,8 @@ function LogContextSidebar({
           <DlRow
             key={key}
             label={key}
+            copyValue={value}
+            onFilter={(exclude) => onAddFilter(key, value, exclude)}
             onToggleColumn={() => onToggleColumn(key)}
             columnVisible={visibleColumns.includes(key)}
           >
@@ -861,27 +863,6 @@ function LogContextSidebar({
               </Link>
             ) : (
               value
-            )}
-            <CopyButton value={value} label={`Copy ${key}`} />
-            {value && (
-              <>
-                <button
-                  type="button"
-                  aria-label={`Include ${key} = ${value}`}
-                  onClick={() => onAddFilter(key, value, false)}
-                  className="ml-1 text-[10px] font-bold text-[var(--muted)] hover:text-[var(--brand)]"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Exclude ${key} = ${value}`}
-                  onClick={() => onAddFilter(key, value, true)}
-                  className="ml-0.5 text-[10px] font-bold text-[var(--muted)] hover:text-[var(--bad)]"
-                >
-                  −
-                </button>
-              </>
             )}
           </DlRow>
         ))}
