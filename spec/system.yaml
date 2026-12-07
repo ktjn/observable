@@ -2312,20 +2312,6 @@ evidence:
     verifier: playwright
     environment: local
 
-  - id: ev-ui-tenant-header-e2e
-    requirement_id: req-ui-tenant-session
-    requirement_version: "0.1.0"
-    subject_id: explore-telemetry-ui
-    subject_revision: "0.1.0"
-    method: test
-    passed: true
-    provenance: "apps/frontend/e2e/tenant-isolation.spec.ts::API calls include tenant context"
-    criteria:
-      - "All UI telemetry queries bind the active session tenant_id"
-    timestamp: "2026-11-06T06:30:00Z"
-    verifier: playwright
-    environment: local
-
   - id: ev-ui-tenant-binding-unit
     requirement_id: req-ui-tenant-session
     requirement_version: "0.1.0"
@@ -2333,7 +2319,7 @@ evidence:
     subject_revision: "0.1.0"
     method: test
     passed: true
-    provenance: "apps/frontend/src/api/telemetry-tenant-binding.test.ts::every telemetry query function sends the active session tenant_id"
+    provenance: "apps/frontend/src/api/telemetry-tenant-binding.test.ts::every telemetry query function uses credentials: include"
     criteria:
       - "All UI telemetry queries bind the active session tenant_id"
     timestamp: "2026-11-06T06:30:00Z"
@@ -2808,20 +2794,6 @@ evidence:
     method: test
     passed: true
     provenance: "libs/observable-auth/src/lib.rs::verify_session_with_tenant_forbidden_on_403"
-    criteria:
-      - "observable-auth verifies SHA-256 API key hashes and rejects invalid, expired, or cross-tenant credentials with 401/403"
-    timestamp: "2026-11-06T06:30:00Z"
-    verifier: cargo-test
-    environment: local
-
-  - id: ev-auth-key-cross-tenant-403
-    requirement_id: req-tenant-auth-isolation
-    requirement_version: "0.1.0"
-    subject_id: validate-credential
-    subject_revision: "0.1.0"
-    method: test
-    passed: true
-    provenance: "services/admin-service/src/middleware/auth.rs::api_key_for_other_tenant_is_forbidden"
     criteria:
       - "observable-auth verifies SHA-256 API key hashes and rejects invalid, expired, or cross-tenant credentials with 401/403"
     timestamp: "2026-11-06T06:30:00Z"
@@ -7425,8 +7397,7 @@ evidence:
     subject_revision: 0.1.0
     method: test
     passed: true
-    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-06:
-      responder sees a related deployment in the incident timeline'
+    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-06: responder sees a related deployment in the incident timeline'
     criteria:
     - 'Acceptance: A responder sees a related deployment in the incident timeline.'
     verifier: vitest
@@ -7439,8 +7410,7 @@ evidence:
     subject_revision: 0.1.0
     method: test
     passed: true
-    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-07:
-      shift handover preserves documented evidence, decisions, and open questions'
+    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-07: shift handover preserves documented evidence, decisions, and open questions'
     criteria:
     - 'Acceptance: A shift handover preserves documented evidence, decisions, and open
       questions.'
@@ -7454,8 +7424,7 @@ evidence:
     subject_revision: 0.1.0
     method: test
     passed: true
-    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-08:
-      reviewer can follow the incident from detection through resolution'
+    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-08: reviewer can follow the incident from detection through resolution'
     criteria:
     - 'Acceptance: A reviewer can follow the incident from detection through resolution.'
     verifier: vitest
@@ -7468,8 +7437,7 @@ evidence:
     subject_revision: 0.1.0
     method: test
     passed: true
-    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-09:
-      responder inspects evidence and basis for critical status without hidden logic'
+    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-09: responder inspects evidence and basis for critical status without hidden logic'
     criteria:
     - 'Acceptance: A responder can inspect the evidence and basis for a critical status
       without interpreting hidden logic.'
@@ -7483,8 +7451,7 @@ evidence:
     subject_revision: 0.1.0
     method: test
     passed: true
-    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-10:
-      second responder opens incident and reviews selected observations and open questions'
+    provenance: 'apps/frontend/src/features/incidents/investigateIncidentsP1.test.tsx::OBS-23-10: second responder opens incident and reviews selected observations and open questions'
     criteria:
     - 'Acceptance: A second responder opens the incident and reviews the selected observations
       and open questions.'
@@ -9711,7 +9678,7 @@ evidence:
     subject_revision: 0.1.0
     method: test
     passed: true
-    provenance: apps/frontend/src/p2_access_ui.test.ts::OBS-25-08
+    provenance: "apps/frontend/src/p2_access_ui.test.ts::OBS-25-08: wall display shows priority incidents and critical-service status legibly without interaction"
     criteria:
     - 'Acceptance: A wall display shows priority incidents and critical-service status legibly without user interaction.'
     verifier: vitest
@@ -9724,7 +9691,7 @@ evidence:
     subject_revision: 0.1.0
     method: test
     passed: true
-    provenance: apps/frontend/src/p2_access_ui.test.ts::OBS-25-09
+    provenance: "apps/frontend/src/p2_access_ui.test.ts::OBS-25-09: responder completes essential incident workflow in an approved working language"
     criteria:
     - 'Acceptance: A responder completes the essential incident workflow in an approved language.'
     verifier: vitest

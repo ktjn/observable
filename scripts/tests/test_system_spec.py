@@ -25,6 +25,12 @@ MANIFEST_TO_SPEC_COMPONENT = {
     "web": "observable-web",
 }
 
+# Spec components with no runtime image of their own, mapped to the manifest key of the
+# component whose binary ships them (docs/plans/wire-unrouted-capabilities.md D3).
+EMBEDDED_SPEC_COMPONENTS = {
+    "observable-response": "control",
+}
+
 
 def parse_manifest_versions(text: str) -> tuple[str, dict[str, str]]:
     m = re.search(r"(?m)^productVersion:\s*(\S+)", text)
@@ -111,10 +117,14 @@ class SystemSpecConsistencyTests(unittest.TestCase):
 
         self.assertEqual(
             set(spec_comps.keys()),
-            set(MANIFEST_TO_SPEC_COMPONENT.values()),
-            "spec/system.yaml components must match runtime components in distribution/manifest.yaml",
+            set(MANIFEST_TO_SPEC_COMPONENT.values()) | set(EMBEDDED_SPEC_COMPONENTS),
+            "spec/system.yaml components must match runtime components in distribution/manifest.yaml"
+            " plus EMBEDDED_SPEC_COMPONENTS",
         )
-        for mkey, cid in MANIFEST_TO_SPEC_COMPONENT.items():
+        pairs = list(MANIFEST_TO_SPEC_COMPONENT.items()) + [
+            (mkey, cid) for cid, mkey in EMBEDDED_SPEC_COMPONENTS.items()
+        ]
+        for mkey, cid in pairs:
             cver, paths = spec_comps[cid]
             self.assertEqual(
                 cver,
