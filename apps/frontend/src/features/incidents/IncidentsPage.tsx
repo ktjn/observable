@@ -138,11 +138,14 @@ export function IncidentsPage() {
   const investigatingCount = items.filter((i) => i.status === "investigating").length;
   const resolvedCount = items.filter((i) => i.status === "resolved").length;
 
-  const resolvedItems = items.filter((i) => i.status === "resolved" && i.resolved_at != null);
+  const resolvedItems = items.filter(
+    (i): i is IncidentListRow & { resolved_at: string } =>
+      i.status === "resolved" && typeof i.resolved_at === "string",
+  );
   const mttrMin = resolvedItems.length
     ? Math.round(
         resolvedItems.reduce(
-          (sum, i) => sum + (new Date(i.resolved_at!).getTime() - new Date(i.triggered_at).getTime()),
+          (sum, i) => sum + (new Date(i.resolved_at).getTime() - new Date(i.triggered_at).getTime()),
           0,
         ) /
           resolvedItems.length /

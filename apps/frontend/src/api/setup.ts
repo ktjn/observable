@@ -73,11 +73,6 @@ export async function saveLlmConfig(_tenantId: string, params: SaveLlmConfigPara
   });
 }
 
-/** Legacy alias — kept for backwards compatibility. */
-export async function saveLlmKey(tenantId: string, key: string): Promise<void> {
-  return saveLlmConfig(tenantId, { apiKey: key });
-}
-
 // ── LLM model listing / connectivity probe ────────────────────────────────────
 
 export interface LlmModelsResult {

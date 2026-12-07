@@ -1,6 +1,8 @@
 # Frontend Page-by-Page Review & Industry Alignment Plan
 
-Benchmark: **New Relic**, **Datadog**, and **Dynatrace** alongside Observable's UX contracts ([`spec/05-frontend.md`](../../spec/05-frontend.md), [`ux-workflows.yaml`](../../spec/business/experience/ux-workflows.yaml), [ADR-016](../../spec/adr/ADR-016-grafana-visualization-strategy.md), [ADR-026](../../spec/adr/ADR-026-no-proprietary-query-dsl.md), [ADR-030](../../spec/adr/ADR-030-timestamp-representation.md), [ADR-031](../../spec/adr/ADR-031-global-tenant-environment-context.md), [ADR-042](../../spec/adr/ADR-042-operational-domain-boundaries.md), [ADR-049](../../spec/adr/ADR-049-designed-component-library-adoption.md)).
+**Status:** Completed (PRs #1073–#1078).
+
+Benchmark: **New Relic**, **Datadog**, and **Dynatrace** alongside Observable's UX contracts ([`spec/05-frontend.md`](../../../spec/05-frontend.md), [`ux-workflows.yaml`](../../../spec/business/experience/ux-workflows.yaml), [ADR-016](../../../spec/adr/ADR-016-grafana-visualization-strategy.md), [ADR-026](../../../spec/adr/ADR-026-no-proprietary-query-dsl.md), [ADR-030](../../../spec/adr/ADR-030-timestamp-representation.md), [ADR-031](../../../spec/adr/ADR-031-global-tenant-environment-context.md), [ADR-042](../../../spec/adr/ADR-042-operational-domain-boundaries.md), [ADR-049](../../../spec/adr/ADR-049-designed-component-library-adoption.md)).
 
 ## Cross-Cutting Systemic Gaps
 

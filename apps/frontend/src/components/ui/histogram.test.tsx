@@ -58,7 +58,8 @@ describe("Histogram", () => {
     const onRangeSelect = vi.fn();
     renderHistogram(onRangeSelect);
     const group = screen.getByRole("region", { name: "Test histogram" });
-    const svg = group.querySelector("svg")!;
+    const svg = group.querySelector("svg");
+    if (!svg) throw new Error("Expected histogram svg");
     const rect = {
       left: 0,
       width: 200,

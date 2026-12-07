@@ -147,10 +147,9 @@ export default function HomePage() {
   const stats = useMemo(() => {
     const count = services.length;
     const avgP95 = count > 0 ? services.reduce((a, s) => a + s.p95_latency_ms, 0) / count : 0;
-    const avgError = count > 0 ? services.reduce((a, s) => a + s.error_rate, 0) / count : 0;
     const firingAlerts = alerts.filter((a) => a.firing).length;
     const openIncidents = incidents.length;
-    return { count, avgP95, avgError, firingAlerts, openIncidents };
+    return { count, avgP95, firingAlerts, openIncidents };
   }, [services, alerts, incidents]);
 
   // Status comes from the catalog service review of business-critical production services,

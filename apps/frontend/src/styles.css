@@ -928,10 +928,6 @@ button.tree-link:hover {
   box-shadow: none;
 }
 
-.modern-table-row:hover td {
-  background: var(--surface-subtle);
-}
-
 /*
  * Wrapped in @layer base so Tailwind utility classes (e.g. whitespace-normal,
  * break-all) on individual cells can override these defaults — unlayered CSS
@@ -974,6 +970,10 @@ button.tree-link:hover {
 
 tbody tr:nth-child(even) td {
   background: var(--surface-inset);
+}
+
+.modern-table-row:hover td {
+  background: var(--surface-subtle);
 }
 
 .strong-cell {

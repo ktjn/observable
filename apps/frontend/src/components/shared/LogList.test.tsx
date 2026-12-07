@@ -85,8 +85,8 @@ test("shows custom emptyMessage when no logs", () => {
 
 test("highlights the pivot row with warn-bg class", () => {
   render(<LogList logs={[log]} pivotId="log-1" timeFormat="iso-utc-ms" />);
-  const row = screen.getByText("checkout completed").closest("div[data-log-id]")!;
-  expect(row.className).toMatch(/warn-bg/);
+  const row = screen.getByText("checkout completed").closest("div[data-log-id]");
+  expect(row?.className).toMatch(/warn-bg/);
 });
 
 test("calls onRowClick when row is clicked", () => {

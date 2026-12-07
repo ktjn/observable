@@ -118,8 +118,8 @@ test("panel close button clears selection", () => {
 test("panel container has w-1/4 class when open", () => {
   render(<SignalExplorer {...makeProps()} />, { wrapper });
   fireEvent.click(screen.getByTestId("table")); // open
-  const panelContainer = screen.getByTestId("panel").parentElement!;
-  expect(panelContainer.className).toMatch(/w-1\/4/);
+  const panelContainer = screen.getByTestId("panel").parentElement;
+  expect(panelContainer?.className).toMatch(/w-1\/4/);
 });
 
 test("query input calls onQuerySubmit with the raw text", async () => {

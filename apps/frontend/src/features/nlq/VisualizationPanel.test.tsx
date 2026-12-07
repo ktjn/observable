@@ -215,11 +215,11 @@ describe("VisualizationPanel", () => {
       frame_type: "timeseries",
       x_field: "bucket",
       y_field: "value",
-      data: [{ bucket: "10:00", value: 3.14159 }],
+      data: [{ bucket: "10:00", value: 4.56789 }],
     });
     renderViz(frame);
     switchToTable();
-    expect(screen.getByText("3.142")).toBeInTheDocument();
+    expect(screen.getByText("4.568")).toBeInTheDocument();
   });
 
   test("renders em-dash for null/undefined values", () => {
