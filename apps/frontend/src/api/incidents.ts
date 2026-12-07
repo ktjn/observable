@@ -112,3 +112,15 @@ export async function linkIncidentDeployment(
     body: { deployment_id: deploymentId, ...payload },
   });
 }
+
+export async function escalateIncident(
+  _tenantId: string,
+  incidentId: string,
+  payload?: { target?: string; reason?: string; actor?: string },
+): Promise<IncidentDetailResponse> {
+  return dispatch<IncidentDetailResponse>({
+    method: "POST",
+    path: `/v1/incidents/${incidentId}/escalate`,
+    body: payload ?? {},
+  });
+}

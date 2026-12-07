@@ -1,3 +1,6 @@
+import type { ReactNode } from "react";
+import { Bug, Clock, Cpu, FileText, Plus, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { Button } from "../../components/ui/button";
 import { Panel } from "../../components/ui/panel";
 import type { DashboardPanelKind, DashboardQueryKind } from "../../api/dashboards";
 
@@ -10,7 +13,7 @@ export interface PanelTemplate {
   query_text: string | null;
   content: string | null;
   service: string | null;
-  icon: string;
+  icon: ReactNode;
 }
 
 export const PANEL_TEMPLATES: PanelTemplate[] = [
@@ -23,7 +26,7 @@ export const PANEL_TEMPLATES: PanelTemplate[] = [
     query_text: "error rate over time",
     content: null,
     service: null,
-    icon: "📉",
+    icon: <TrendingDown className="size-4 text-[var(--bad)]" aria-hidden="true" />,
   },
   {
     id: "request-rate",
@@ -34,7 +37,7 @@ export const PANEL_TEMPLATES: PanelTemplate[] = [
     query_text: "request rate over time",
     content: null,
     service: null,
-    icon: "📈",
+    icon: <TrendingUp className="size-4 text-[var(--brand)]" aria-hidden="true" />,
   },
   {
     id: "p99-latency",
@@ -45,7 +48,7 @@ export const PANEL_TEMPLATES: PanelTemplate[] = [
     query_text: "p99 latency over time",
     content: null,
     service: null,
-    icon: "⏱️",
+    icon: <Clock className="size-4 text-[var(--warn)]" aria-hidden="true" />,
   },
   {
     id: "slow-traces",
@@ -56,7 +59,7 @@ export const PANEL_TEMPLATES: PanelTemplate[] = [
     query_text: "top 10 slowest traces",
     content: null,
     service: null,
-    icon: "🔍",
+    icon: <Search className="size-4 text-[var(--brand)]" aria-hidden="true" />,
   },
   {
     id: "recent-errors",
@@ -67,7 +70,7 @@ export const PANEL_TEMPLATES: PanelTemplate[] = [
     query_text: "recent errors",
     content: null,
     service: null,
-    icon: "🐛",
+    icon: <Bug className="size-4 text-[var(--bad)]" aria-hidden="true" />,
   },
   {
     id: "cpu-usage",
@@ -78,19 +81,42 @@ export const PANEL_TEMPLATES: PanelTemplate[] = [
     query_text: "cpu usage over time",
     content: null,
     service: null,
-    icon: "🖥️",
+    icon: <Cpu className="size-4 text-[var(--brand)]" aria-hidden="true" />,
+  },
+  {
+    id: "markdown-notes",
+    title: "Markdown notes",
+    description: "Runbook summary or triage notes",
+    panel_kind: "text",
+    query_kind: null,
+    query_text: null,
+    content: "## Overview\n- Add notes or runbook links here.",
+    service: null,
+    icon: <FileText className="size-4 text-[var(--muted)]" aria-hidden="true" />,
   },
 ];
 
 export function PanelTemplateLibrary({
   onSelectTemplate,
   onCustomPanel,
+  onCancel,
 }: {
   onSelectTemplate: (template: PanelTemplate) => void;
   onCustomPanel: () => void;
+  onCancel?: () => void;
 }) {
   return (
-    <Panel title="Add panel" eyebrow="Templates">
+    <Panel
+      title="Add panel"
+      eyebrow="Templates"
+      actions={
+        onCancel ? (
+          <Button variant="secondary" onClick={onCancel}>
+            Close
+          </Button>
+        ) : undefined
+      }
+    >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {PANEL_TEMPLATES.map((template) => (
           <button
@@ -100,9 +126,7 @@ export function PanelTemplateLibrary({
             className="flex flex-col items-start gap-1 rounded border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--brand)] hover:bg-[var(--surface-raised)] focus:border-[var(--brand)] focus:outline-none"
             onClick={() => onSelectTemplate(template)}
           >
-            <span className="text-lg" aria-hidden="true">
-              {template.icon}
-            </span>
+            <span>{template.icon}</span>
             <span className="text-sm font-semibold text-[var(--text)]">{template.title}</span>
             <span className="text-xs text-[var(--muted)]">{template.description}</span>
           </button>
@@ -113,9 +137,7 @@ export function PanelTemplateLibrary({
           className="flex flex-col items-start gap-1 rounded border border-dashed border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--brand)] hover:bg-[var(--surface-raised)] focus:border-[var(--brand)] focus:outline-none"
           onClick={onCustomPanel}
         >
-          <span className="text-lg" aria-hidden="true">
-            ➕
-          </span>
+          <Plus className="size-4 text-[var(--brand)]" aria-hidden="true" />
           <span className="text-sm font-semibold text-[var(--text)]">Custom panel</span>
           <span className="text-xs text-[var(--muted)]">Build your own query or text panel</span>
         </button>

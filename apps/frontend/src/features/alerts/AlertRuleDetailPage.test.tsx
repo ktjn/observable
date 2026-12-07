@@ -208,3 +208,27 @@ test("renders ErrorState with Retry when rule fetch fails", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load alert rule/i);
   expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });
+
+test("renders Back to alerts link, firing trend chart, small-rate precision, and owner metadata", async () => {
+  mockRule({
+    ...sampleRule,
+    owner_kind: "team",
+    owner_id: "checkout-oncall",
+    firings: [
+      {
+        firing_id: "f-small",
+        state: "active",
+        value: 0.0042,
+        occurred_at: "2026-05-18T10:00:05Z",
+      },
+      ...sampleRule.firings,
+    ],
+  });
+  renderPage();
+
+  await waitFor(() => screen.getByRole("heading", { level: 1, name: "High CPU Alert" }));
+  expect(screen.getByRole("link", { name: /Back to alerts/i })).toHaveAttribute("href", "/alerts");
+  expect(screen.getByText("0.0042")).toBeInTheDocument();
+  expect(screen.getByText(/checkout-oncall/)).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Firing trend chart" })).toBeInTheDocument();
+});

@@ -1,5 +1,5 @@
 import Editor from "@monaco-editor/react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { WorkbenchMode } from "./workbenchState";
 import { ShorthandHint } from "../nlq/ShorthandHint";
 import { useTheme } from "../../lib/theme";
@@ -8,13 +8,19 @@ interface Props {
   value: string;
   mode: WorkbenchMode;
   onChange: (value: string) => void;
+  onRunShortcut?: () => void;
   disabled?: boolean;
 }
 
-export function NotebookEditor({ value, mode, onChange, disabled = false }: Props) {
+export function NotebookEditor({ value, mode, onChange, onRunShortcut, disabled = false }: Props) {
   const labelId = useId();
   const { resolvedTheme } = useTheme();
   const language = mode === "raw" ? "json" : "plaintext";
+  const shortcutRef = useRef(onRunShortcut);
+
+  useEffect(() => {
+    shortcutRef.current = onRunShortcut;
+  }, [onRunShortcut]);
 
   const editor = (
     <div className="overflow-hidden rounded border border-[var(--border)] bg-[var(--surface)]">
@@ -36,9 +42,17 @@ export function NotebookEditor({ value, mode, onChange, disabled = false }: Prop
         }}
         loading={<div className="p-3 text-sm text-[var(--text-muted)]">Loading editor…</div>}
         className="workbench-monaco"
-        onMount={(editor) => {
+        onMount={(ed) => {
           if (!disabled) {
-            editor.updateOptions({ readOnly: false });
+            ed.updateOptions({ readOnly: false });
+          }
+          const maybeCommandEditor = ed as unknown as {
+            addCommand?: (keybinding: number, handler: () => void) => void;
+          };
+          if (typeof maybeCommandEditor.addCommand === "function") {
+            maybeCommandEditor.addCommand(2048 | 3, () => {
+              shortcutRef.current?.();
+            });
           }
         }}
       />
@@ -50,11 +64,22 @@ export function NotebookEditor({ value, mode, onChange, disabled = false }: Prop
       className="m-0 min-w-0 border-0 p-0 space-y-2"
       data-testid="workbench-editor"
       aria-labelledby={labelId}
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !disabled) {
+          event.preventDefault();
+          onRunShortcut?.();
+        }
+      }}
     >
-      <div className="text-xs font-medium text-[var(--text-muted)]" id={labelId}>
-        {mode === "raw" ? "Raw IR" : "Natural-language query"}
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-muted)]">
+        <span id={labelId}>{mode === "raw" ? "Raw IR" : "Natural-language query"}</span>
+        {mode === "nlq" && (
+          <ShorthandHint className="relative z-20 group">
+            <span className="cursor-help underline decoration-dotted">Shorthand syntax</span>
+          </ShorthandHint>
+        )}
       </div>
-      {mode === "nlq" ? <ShorthandHint className="relative group">{editor}</ShorthandHint> : editor}
+      {editor}
     </fieldset>
   );
 }

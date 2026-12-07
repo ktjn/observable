@@ -3,7 +3,7 @@ import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   DashboardPanel,
   DashboardPanelKind,
@@ -16,6 +16,7 @@ import { VisualizationPanel } from "../features/nlq/VisualizationPanel";
 import { PanelTemplateLibrary, type PanelTemplate } from "../features/dashboards/PanelTemplateLibrary";
 import type { NlqIrLike } from "../features/nlq/queryFilters";
 import { Button } from "../components/ui/button";
+import { ConfirmDialog } from "../components/ui/confirm-dialog";
 import { Input } from "../components/ui/input";
 import { Select, SelectOption } from "../components/ui/select";
 import { LoadingState } from "../components/ui/loading-state";
@@ -24,6 +25,7 @@ import { ErrorState } from "../components/ui/error-state";
 import { Panel } from "../components/ui/panel";
 import { Badge } from "../components/ui/badge";
 import { DataFreshness } from "../components/ui/data-freshness";
+import { LIVE_VIEW_REFRESH_INTERVAL_MS } from "../hooks/useLiveRefresh";
 import { presetToMs, useGlobalDateRange } from "../hooks/useGlobalDateRange";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
@@ -89,13 +91,15 @@ function stringFilter(value: unknown): string | null {
 export default function DashboardDetailPage() {
   const params = useParams({ strict: false }) as { dashboardId: string };
   const dashboardId = params.dashboardId;
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment: globalEnvironment } = useTenantContext();
   const runtime = useRuntime();
   const router = useRouter();
   const globalDateRange = useGlobalDateRange();
   const queryClient = useQueryClient();
   const [addPanelMode, setAddPanelMode] = useState<null | "templates" | "custom">(null);
   const [editingPanelId, setEditingPanelId] = useState<string | null>(null);
+  const [deletePanelTarget, setDeletePanelTarget] = useState<DashboardPanel | null>(null);
+  const [serviceOverride, setServiceOverride] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [stagedLayout, setStagedLayout] = useState<LayoutItem[] | null>(null);
@@ -369,7 +373,22 @@ export default function DashboardDetailPage() {
               </span>
             )}
           </div>
-          <Badge tone={isMaintained ? "good" : "warn"}>{isMaintained ? "Maintained" : "Needs review"}</Badge>
+          <div className="flex items-center gap-2">
+            <label className="inline-flex items-center gap-1.5">
+              <span>$service</span>
+              <input
+                type="text"
+                value={serviceOverride}
+                onChange={(e) => setServiceOverride(e.target.value)}
+                placeholder="All services"
+                aria-label="Dashboard service variable"
+                className="w-32 border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs text-[var(--text)]"
+              />
+            </label>
+            <Badge tone={isMaintained ? "good" : "warn"}>
+              {isMaintained ? "Maintained" : "Needs review"}
+            </Badge>
+          </div>
         </div>
       </Panel>
 
@@ -377,6 +396,7 @@ export default function DashboardDetailPage() {
         <PanelTemplateLibrary
           onSelectTemplate={addTemplatePanel}
           onCustomPanel={() => setAddPanelMode("custom")}
+          onCancel={() => setAddPanelMode(null)}
         />
       )}
 
@@ -387,6 +407,21 @@ export default function DashboardDetailPage() {
           isPending={updateMutation.isPending}
         />
       )}
+
+      {editingPanelId &&
+        (() => {
+          const targetPanel = data.panels.find((p) => p.panel_id === editingPanelId);
+          return targetPanel ? (
+            <aside aria-label="Edit panel drawer">
+              <EditPanelForm
+                panel={targetPanel}
+                onSave={(changes) => editPanel(targetPanel.panel_id, changes)}
+                onCancel={() => setEditingPanelId(null)}
+                isPending={updateMutation.isPending}
+              />
+            </aside>
+          ) : null;
+        })()}
 
       <div ref={containerRef}>
         {mounted && (
@@ -412,32 +447,38 @@ export default function DashboardDetailPage() {
               if (editMode) setStagedLayout([...layout]);
             }}
           >
-            {data.panels.map((panel) =>
-              editingPanelId === panel.panel_id ? (
-                <div key={panel.panel_id} className="min-w-0">
-                  <EditPanelForm
-                    panel={panel}
-                    onSave={(changes) => editPanel(panel.panel_id, changes)}
-                    onCancel={() => setEditingPanelId(null)}
-                    isPending={updateMutation.isPending}
-                  />
-                </div>
-              ) : (
-                <div key={panel.panel_id} className="min-w-0">
-                  <DashboardPanelView
-                    dashboardId={data.dashboard_id}
-                    panel={panel}
-                    globalRange={{ fromMs: globalDateRange.fromMs, toMs: globalDateRange.toMs }}
-                    editMode={editMode}
-                    onDelete={() => deletePanel(panel.panel_id)}
-                    onEdit={() => setEditingPanelId(panel.panel_id)}
-                  />
-                </div>
-              ),
-            )}
+            {data.panels.map((panel) => (
+              <div key={panel.panel_id} className="min-w-0">
+                <DashboardPanelView
+                  dashboardId={data.dashboard_id}
+                  panel={panel}
+                  globalRange={{ fromMs: globalDateRange.fromMs, toMs: globalDateRange.toMs }}
+                  serviceOverride={serviceOverride.trim() || undefined}
+                  environment={globalEnvironment ?? undefined}
+                  editMode={editMode}
+                  onDelete={() => setDeletePanelTarget(panel)}
+                  onEdit={() => setEditingPanelId(panel.panel_id)}
+                />
+              </div>
+            ))}
           </GridLayout>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deletePanelTarget !== null}
+        title="Delete Panel"
+        description={`Remove panel "${deletePanelTarget?.title}" from this dashboard?`}
+        confirmLabel="Confirm Delete Panel"
+        cancelLabel="Cancel"
+        variant="destructive"
+        isPending={updateMutation.isPending}
+        onConfirm={() => {
+          if (deletePanelTarget) deletePanel(deletePanelTarget.panel_id);
+          setDeletePanelTarget(null);
+        }}
+        onCancel={() => setDeletePanelTarget(null)}
+      />
     </section>
   );
 }
@@ -696,6 +737,8 @@ function DashboardPanelView({
   dashboardId,
   panel,
   globalRange,
+  serviceOverride,
+  environment,
   editMode,
   onDelete,
   onEdit,
@@ -703,6 +746,8 @@ function DashboardPanelView({
   dashboardId: string;
   panel: DashboardPanel;
   globalRange: { fromMs: number; toMs: number };
+  serviceOverride?: string;
+  environment?: string;
   editMode: boolean;
   onDelete: () => void;
   onEdit: () => void;
@@ -745,16 +790,90 @@ function DashboardPanelView({
         {panel.panel_kind === "text" ? (
           <TextPanel panel={panel} />
         ) : (
-          <QueryPanel dashboardId={dashboardId} panel={panel} globalRange={globalRange} />
+          <QueryPanel
+            dashboardId={dashboardId}
+            panel={panel}
+            globalRange={globalRange}
+            serviceOverride={serviceOverride}
+            environment={environment}
+          />
         )}
       </div>
     </Panel>
   );
 }
 
+function createKeyAllocator() {
+  const counts = new Map<string, number>();
+  return (value: string) => {
+    const count = (counts.get(value) ?? 0) + 1;
+    counts.set(value, count);
+    return `${value}#${count}`;
+  };
+}
+
+function renderInlineMarkdown(text: string): ReactNode[] {
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  const nextKey = createKeyAllocator();
+  return tokens.map((part) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return <strong key={nextKey(part)}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code key={nextKey(part)} className="rounded bg-[var(--surface-inset)] px-1 font-mono text-xs">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return part;
+  });
+}
+
 function TextPanel({ panel }: { panel: DashboardPanel }) {
+  const raw = panel.content ?? "";
+  const lines = raw.split(/\r?\n/);
+  const nextKey = createKeyAllocator();
   return (
-    <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-[var(--text)]">{panel.content ?? ""}</p>
+    <div className="space-y-1.5 text-sm leading-6 text-[var(--text)]">
+      {lines.map((line) => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("### ")) {
+          return (
+            <h4 key={nextKey(trimmed)} className="m-0 text-xs font-bold uppercase text-[var(--text-strong)]">
+              {renderInlineMarkdown(trimmed.slice(4))}
+            </h4>
+          );
+        }
+        if (trimmed.startsWith("## ")) {
+          return (
+            <h3 key={nextKey(trimmed)} className="m-0 text-sm font-bold text-[var(--text-strong)]">
+              {renderInlineMarkdown(trimmed.slice(3))}
+            </h3>
+          );
+        }
+        if (trimmed.startsWith("# ")) {
+          return (
+            <h2 key={nextKey(trimmed)} className="m-0 text-base font-bold text-[var(--text-strong)]">
+              {renderInlineMarkdown(trimmed.slice(2))}
+            </h2>
+          );
+        }
+        if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+          return (
+            <div key={nextKey(trimmed)} className="flex gap-1.5 pl-2">
+              <span aria-hidden="true">•</span>
+              <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
+            </div>
+          );
+        }
+        return trimmed ? (
+          <p key={nextKey(trimmed)} className="m-0">
+            {renderInlineMarkdown(line)}
+          </p>
+        ) : null;
+      })}
+    </div>
   );
 }
 
@@ -762,27 +881,40 @@ function QueryPanel({
   dashboardId,
   panel,
   globalRange,
+  serviceOverride,
+  environment,
 }: {
   dashboardId: string;
   panel: DashboardPanel;
   globalRange: { fromMs: number; toMs: number };
+  serviceOverride?: string;
+  environment?: string;
 }) {
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
-  const resolved = resolvePanelTimeRange(panel.time_range as DashboardPanelTimeRange, globalRange);
+  const timeRange = panel.time_range as DashboardPanelTimeRange;
+  const resolved = resolvePanelTimeRange(timeRange, globalRange);
   const signal = panel.query_kind ?? "logs";
   const hasQuestion = Boolean(panel.query_text?.trim());
+  const effectiveService = serviceOverride ?? panel.service ?? undefined;
+  const nlqFilters = dashboardFiltersToNlqFilters((panel.filters ?? {}) as Record<string, unknown>);
+  if (environment && !nlqFilters.some((f) => f.field === "environment")) {
+    nlqFilters.push({ field: "environment", op: "=", value: environment });
+  }
   const baseIr: NlqIrLike = {
     operation: signal === "metrics" && !hasQuestion ? "catalog" : "table",
     signals: [signal],
     catalog_field: signal === "metrics" && !hasQuestion ? "metric_name" : undefined,
-    filters:
-      signal === "metrics" ? dashboardFiltersToNlqFilters(panel.filters as Record<string, unknown>) : [],
+    filters: nlqFilters,
     time_range: {
       from: msToNsString(resolved.fromMs),
       to: msToNsString(resolved.toMs),
     },
   };
+
+  const windowKey =
+    timeRange.mode === "preset" ? `preset:${timeRange.preset}` : `${resolved.fromMs}:${resolved.toMs}`;
+  const filtersKey = JSON.stringify(panel.filters ?? {});
 
   const { data, isLoading, error } = useQuery({
     queryKey: [
@@ -790,19 +922,23 @@ function QueryPanel({
       tenantId,
       dashboardId,
       panel.panel_id,
+      signal,
+      filtersKey,
       panel.query_text,
-      panel.service,
-      resolved.fromMs,
-      resolved.toMs,
+      effectiveService ?? "",
+      environment ?? "all",
+      windowKey,
     ],
     queryFn: () =>
       runtime.nlq.execute(tenantId, {
         question: panel.query_text ?? undefined,
         mode: "execute",
-        service_name: panel.service ?? undefined,
+        service_name: effectiveService,
         base_ir: baseIr,
       }),
     placeholderData: keepPreviousData,
+    refetchInterval: timeRange.mode === "absolute" ? false : LIVE_VIEW_REFRESH_INTERVAL_MS,
+    refetchIntervalInBackground: false,
   });
 
   if (isLoading) return <LoadingState>Loading panel…</LoadingState>;

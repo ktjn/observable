@@ -1,4 +1,4 @@
-export type WorkbenchSignal = "metrics" | "logs" | "traces";
+export type WorkbenchSignal = "metrics" | "logs" | "traces" | "markdown";
 export type WorkbenchMode = "nlq" | "raw";
 
 export interface WorkbenchBlockState {
@@ -18,6 +18,19 @@ export interface NotebookStateV1 {
 
 const WORKBENCH_TITLE = "Query Workbench";
 const DEFAULT_BLOCKS: WorkbenchSignal[] = ["metrics", "logs", "traces"];
+
+export function createWorkbenchBlock(
+  signal: WorkbenchSignal,
+  id = `${signal}-${Date.now()}`,
+): WorkbenchBlockState {
+  return {
+    id,
+    signal,
+    mode: "nlq",
+    draft: "",
+    collapsed: false,
+  };
+}
 
 export function createStarterWorkbenchState(): NotebookStateV1 {
   return {
@@ -58,7 +71,7 @@ function normalizeDecodedState(value: unknown): NotebookStateV1 {
   if (value.version !== 1) return createStarterWorkbenchState();
   if (typeof value.title !== "string") return createStarterWorkbenchState();
   if (typeof value.activeBlockId !== "string") return createStarterWorkbenchState();
-  if (!Array.isArray(value.blocks) || value.blocks.length !== DEFAULT_BLOCKS.length) {
+  if (!Array.isArray(value.blocks) || value.blocks.length === 0) {
     return createStarterWorkbenchState();
   }
 
@@ -111,7 +124,7 @@ function normalizeBlockState(
 }
 
 function isWorkbenchSignal(value: unknown): value is WorkbenchSignal {
-  return value === "metrics" || value === "logs" || value === "traces";
+  return value === "metrics" || value === "logs" || value === "traces" || value === "markdown";
 }
 
 function isWorkbenchMode(value: unknown): value is WorkbenchMode {

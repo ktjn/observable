@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { IncidentEventItem, IncidentFindingItem } from "../../api/incidents";
+import type { IncidentDetailResponse, IncidentEventItem, IncidentFindingItem } from "../../api/incidents";
 import type { TopologyEdge } from "../../api/services";
 import { ActionFeedback, type ActionFeedbackStatus } from "../../components/ui/action-feedback";
 import { Badge } from "../../components/ui/badge";
@@ -88,6 +88,46 @@ function eventGlyph(eventType: string): string {
   }
 }
 
+function safeFormatTimestamp(iso: string | null | undefined, format: TimeFormat): string {
+  if (!iso) return "—";
+  if (!Number.isFinite(Date.parse(iso))) return iso;
+  try {
+    return formatTimestamp(isoToNs(iso), format);
+  } catch {
+    return iso;
+  }
+}
+
+export function buildPostmortemMarkdown(data: IncidentDetailResponse): string {
+  const lines: string[] = [
+    `# Incident Postmortem: ${data.title}`,
+    "",
+    `- **Incident ID:** ${data.incident_id}`,
+    `- **Severity:** ${data.severity}`,
+    `- **Status:** ${data.status}`,
+    `- **Triggered:** ${data.triggered_at}`,
+    `- **Resolved:** ${data.resolved_at ?? "Open"}`,
+    `- **Owner:** ${data.owner ?? data.acknowledged_by ?? "Unassigned"}`,
+    `- **Impacted service:** ${data.impacted_service ?? "Unknown"}`,
+    `- **Related deployment:** ${data.related_deployment_id ?? "None"}`,
+    "",
+    "## Business Impact",
+    data.impact_summary?.trim() ? data.impact_summary : "Unknown",
+    "",
+    "## Timeline",
+    ...data.timeline.map(
+      (ev) => `- \`${ev.event_time}\` **${ev.event_type}** (${ev.actor}): ${ev.message ?? ""}`,
+    ),
+  ];
+  if ((data.findings ?? []).length > 0) {
+    lines.push("", "## Findings");
+    for (const f of data.findings ?? []) {
+      lines.push(`- **${f.title}** [${f.kind}]${f.summary ? ` — ${f.summary}` : ""}`);
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 const LINKED_EVENT_TYPES = new Set(["alert_fired", "alert_resolved"]);
 
 export function IncidentDetailPage() {
@@ -99,6 +139,10 @@ export function IncidentDetailPage() {
   const { incidentId } = useParams({ from: "/incidents/$incidentId" });
   const [commentText, setCommentText] = useState("");
   const [assigneeText, setAssigneeText] = useState("");
+  const [deploymentIdText, setDeploymentIdText] = useState("");
+  const [escalateOpen, setEscalateOpen] = useState(false);
+  const [escalateTarget, setEscalateTarget] = useState("secondary-oncall");
+  const [escalateReason, setEscalateReason] = useState("Responder escalation");
   const [confirmResolveOpen, setConfirmResolveOpen] = useState(false);
   const [selectedTopoService, setSelectedTopoService] = useState<string | null>(null);
   const [topoEdgePopover, setTopoEdgePopover] = useState<{
@@ -226,29 +270,43 @@ export function IncidentDetailPage() {
   });
 
   const escalateMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch(`/v1/incidents/${incidentId}/escalate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ target: "secondary-oncall", reason: "Responder escalation" }),
-      });
-      if (!res.ok) throw new Error(`Failed to escalate incident: ${res.status}`);
-      return res.json();
-    },
+    mutationFn: (payload: { target: string; reason: string }) =>
+      runtime.incidents.escalate(tenantId, incidentId, payload),
     onMutate: () => {
       setFeedback({ status: "pending", message: "Escalating incident…" });
     },
-    onSuccess: () => {
-      setFeedback({ status: "success", message: "Incident escalated to secondary-oncall" });
+    onSuccess: (_data, payload) => {
+      setEscalateOpen(false);
+      setFeedback({ status: "success", message: `Incident escalated to ${payload.target}` });
       queryClient.invalidateQueries({ queryKey: ["incident", tenantId, incidentId] });
     },
-    onError: (err) => {
+    onError: (err, payload) => {
       setFeedback({
         status: "error",
         message: "Escalation failed",
         detail: err instanceof Error ? err.message : String(err),
-        retry: () => escalateMutation.mutate(),
+        retry: () => escalateMutation.mutate(payload),
+      });
+    },
+  });
+
+  const linkDeploymentMutation = useMutation({
+    mutationFn: (deploymentId: string) =>
+      runtime.incidents.linkDeployment(tenantId, incidentId, deploymentId),
+    onMutate: (deploymentId) => {
+      setFeedback({ status: "pending", message: `Linking deployment ${deploymentId}…` });
+    },
+    onSuccess: (_data, deploymentId) => {
+      setDeploymentIdText("");
+      setFeedback({ status: "success", message: `Linked deployment ${deploymentId}` });
+      queryClient.invalidateQueries({ queryKey: ["incident", tenantId, incidentId] });
+    },
+    onError: (err, deploymentId) => {
+      setFeedback({
+        status: "error",
+        message: "Failed to link deployment",
+        detail: err instanceof Error ? err.message : String(err),
+        retry: () => linkDeploymentMutation.mutate(deploymentId),
       });
     },
   });
@@ -347,13 +405,31 @@ export function IncidentDetailPage() {
               Investigate
             </Button>
           )}
+          {canMutateIncidents && data.status !== "mitigated" && data.status !== "resolved" && (
+            <Button
+              variant="secondary"
+              disabled={statusMutation.isPending}
+              onClick={() => statusMutation.mutate("mitigated")}
+            >
+              Mark mitigated
+            </Button>
+          )}
           {canMutateIncidents && data.status !== "resolved" && (
             <Button
               variant="secondary"
               disabled={escalateMutation.isPending}
-              onClick={() => escalateMutation.mutate()}
+              onClick={() => setEscalateOpen((prev) => !prev)}
             >
               {escalateMutation.isPending ? "Escalating…" : "Escalate"}
+            </Button>
+          )}
+          {canMutateIncidents && data.status === "resolved" && (
+            <Button
+              variant="secondary"
+              disabled={statusMutation.isPending}
+              onClick={() => statusMutation.mutate("investigating")}
+            >
+              Reopen
             </Button>
           )}
           {canMutateIncidents && data.status !== "resolved" && (
@@ -365,12 +441,74 @@ export function IncidentDetailPage() {
               Resolve
             </Button>
           )}
+          <Button
+            variant="secondary"
+            onClick={() => {
+              const md = buildPostmortemMarkdown(data);
+              const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+              const url = URL.createObjectURL(blob);
+              const anchor = document.createElement("a");
+              anchor.href = url;
+              anchor.download = `${data.incident_id}-postmortem.md`;
+              anchor.click();
+              URL.revokeObjectURL(url);
+              setFeedback({ status: "success", message: "Postmortem exported" });
+            }}
+          >
+            Export postmortem
+          </Button>
           <Badge tone={severityColor(data.severity)}>{data.severity}</Badge>
           <Badge tone={statusColor(data.status)}>
             {data.status.charAt(0).toUpperCase() + data.status.slice(1)}
           </Badge>
         </div>
       </div>
+
+      {escalateOpen && canMutateIncidents && data.status !== "resolved" && (
+        <Panel>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              escalateMutation.mutate({
+                target: escalateTarget.trim() || "secondary-oncall",
+                reason: escalateReason.trim() || "Responder escalation",
+              });
+            }}
+          >
+            <label className="flex flex-col gap-1 text-xs">
+              <span className="field-label">Escalation target</span>
+              <input
+                type="text"
+                aria-label="Escalation target"
+                className="input-base text-xs py-1 px-2.5 w-48"
+                value={escalateTarget}
+                onChange={(e) => setEscalateTarget(e.target.value)}
+                disabled={escalateMutation.isPending}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs flex-1 min-w-48">
+              <span className="field-label">Escalation reason</span>
+              <input
+                type="text"
+                aria-label="Escalation reason"
+                className="input-base text-xs py-1 px-2.5"
+                value={escalateReason}
+                onChange={(e) => setEscalateReason(e.target.value)}
+                disabled={escalateMutation.isPending}
+              />
+            </label>
+            <div className="flex items-center gap-2">
+              <Button type="submit" variant="primary" disabled={escalateMutation.isPending}>
+                Send escalation
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setEscalateOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      )}
 
       <ActionFeedback
         status={feedback.status}
@@ -404,13 +542,11 @@ export function IncidentDetailPage() {
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
             <div className="field-label">Triggered</div>
-            <div className="mt-1">{formatTimestamp(isoToNs(data.triggered_at), format)}</div>
+            <div className="mt-1">{safeFormatTimestamp(data.triggered_at, format)}</div>
           </div>
           <div>
             <div className="field-label">Resolved</div>
-            <div className="mt-1">
-              {data.resolved_at ? formatTimestamp(isoToNs(data.resolved_at), format) : "—"}
-            </div>
+            <div className="mt-1">{safeFormatTimestamp(data.resolved_at, format)}</div>
           </div>
           <div>
             <div className="field-label">Owner</div>
@@ -476,6 +612,44 @@ export function IncidentDetailPage() {
                 )
               ) : (
                 <span className="text-[var(--muted)]">Unknown</span>
+              )}
+            </div>
+          </div>
+          <div className="col-span-2">
+            <div className="field-label">Related deployment</div>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {data.related_deployment_id ? (
+                <Badge tone="neutral">{data.related_deployment_id}</Badge>
+              ) : (
+                <span className="text-[var(--muted)]">None linked</span>
+              )}
+              {canMutateIncidents && data.status !== "resolved" && (
+                <form
+                  className="flex items-center gap-1"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (deploymentIdText.trim()) {
+                      linkDeploymentMutation.mutate(deploymentIdText.trim());
+                    }
+                  }}
+                >
+                  <input
+                    type="text"
+                    aria-label="Deployment ID"
+                    className="input-base text-xs py-0.5 px-2 w-36"
+                    placeholder="dep-123…"
+                    value={deploymentIdText}
+                    onChange={(e) => setDeploymentIdText(e.target.value)}
+                    disabled={linkDeploymentMutation.isPending}
+                  />
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    disabled={!deploymentIdText.trim() || linkDeploymentMutation.isPending}
+                  >
+                    Link deployment
+                  </Button>
+                </form>
               )}
             </div>
           </div>
@@ -576,7 +750,7 @@ export function IncidentDetailPage() {
                         dateTime={isoEventTime}
                         title={isoEventTime ?? event.event_time}
                       >
-                        {formatTimestamp(isoToNs(event.event_time), format)}
+                        {safeFormatTimestamp(event.event_time, format)}
                       </time>
                       {isClockUncertain && <Badge tone="warn">Clock uncertain</Badge>}
                     </div>
@@ -637,9 +811,63 @@ export function IncidentDetailPage() {
                   </div>
                   {finding.summary && <p className="text-xs text-[var(--muted)]">{finding.summary}</p>}
                   {(finding.evidence_refs?.length ?? 0) > 0 && (
-                    <p className="text-xs text-[var(--muted)]">
-                      Evidence: {finding.evidence_refs!.join(", ")}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
+                      <span>Evidence:</span>
+                      {finding.evidence_refs!.map((ref) => {
+                        if (ref.startsWith("trace:")) {
+                          const traceId = ref.slice("trace:".length);
+                          return (
+                            <Link
+                              key={ref}
+                              to="/traces/$traceId"
+                              params={{ traceId }}
+                              className="text-[var(--brand)] hover:underline font-mono"
+                            >
+                              {ref}
+                            </Link>
+                          );
+                        }
+                        if (ref.startsWith("log:")) {
+                          return (
+                            <Link
+                              key={ref}
+                              to="/logs"
+                              search={(prev: RootSearch) => ({
+                                ...prev,
+                                service: data.impacted_service ?? prev.service,
+                                from: parseTimestampMs(data.triggered_at) ?? prev.from,
+                                to: parseTimestampMs(data.resolved_at) ?? prev.to,
+                              })}
+                              className="text-[var(--brand)] hover:underline font-mono"
+                            >
+                              {ref}
+                            </Link>
+                          );
+                        }
+                        if (ref.startsWith("metric:")) {
+                          return (
+                            <Link
+                              key={ref}
+                              to="/metrics"
+                              search={(prev: RootSearch) => ({
+                                ...prev,
+                                service: data.impacted_service ?? prev.service,
+                                from: parseTimestampMs(data.triggered_at) ?? prev.from,
+                                to: parseTimestampMs(data.resolved_at) ?? prev.to,
+                              })}
+                              className="text-[var(--brand)] hover:underline font-mono"
+                            >
+                              {ref}
+                            </Link>
+                          );
+                        }
+                        return (
+                          <span key={ref} className="font-mono">
+                            {ref}
+                          </span>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
               );

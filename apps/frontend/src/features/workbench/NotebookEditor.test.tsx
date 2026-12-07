@@ -53,4 +53,11 @@ describe("NotebookEditor", () => {
 
     expect(onChange).toHaveBeenCalledWith("p95 latency");
   });
+
+  test("triggers onRunShortcut on Cmd/Ctrl+Enter", () => {
+    const onRunShortcut = vi.fn();
+    render(<NotebookEditor value="latency" mode="nlq" onChange={vi.fn()} onRunShortcut={onRunShortcut} />);
+    fireEvent.keyDown(screen.getByTestId("workbench-editor"), { key: "Enter", ctrlKey: true });
+    expect(onRunShortcut).toHaveBeenCalledTimes(1);
+  });
 });

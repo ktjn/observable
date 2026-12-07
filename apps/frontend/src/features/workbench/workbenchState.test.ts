@@ -57,4 +57,14 @@ describe("workbenchState", () => {
 
     expect(decodeWorkbenchState(encodedTampered)).toEqual(createStarterWorkbenchState());
   });
+
+  test("round-trips notebooks with variable block count and markdown signal", () => {
+    const custom: NotebookStateV1 = {
+      version: 1,
+      title: "Incident Triage",
+      activeBlockId: "md-1",
+      blocks: [{ id: "md-1", signal: "markdown", mode: "nlq", draft: "## Findings", collapsed: false }],
+    };
+    expect(decodeWorkbenchState(encodeWorkbenchState(custom))).toEqual(custom);
+  });
 });

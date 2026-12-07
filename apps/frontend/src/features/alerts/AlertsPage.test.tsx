@@ -15,6 +15,8 @@ vi.mock("../../hooks/useRuntime", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useSearch: () => ({}),
+  useNavigate: () => vi.fn(),
   Link: ({
     to,
     params,
@@ -369,4 +371,78 @@ test("SloHealthCard does not plot targetPct as attainment on unassessed SLOs", a
   fireEvent.click(await screen.findByRole("tab", { name: "SLOs" }));
   const bar = await screen.findByRole("progressbar");
   expect(bar).toHaveAttribute("aria-valuenow", "0");
+});
+
+test("supports alert rule search, clone, and configurable SLO window and burn thresholds", async () => {
+  const createSloMock = vi.fn(async () => ({ slo_id: "slo-new" }));
+  vi.mocked(useRuntime).mockReturnValue({
+    alerts: {
+      list: vi.fn(
+        async (): Promise<AlertRuleListResponse> => ({
+          items: [
+            {
+              rule_id: "rule-1",
+              name: "High Latency",
+              metric_name: "p95_ms",
+              operator: "gt",
+              threshold: 250,
+              severity: "critical",
+              silenced: false,
+              state: "active",
+              firing: true,
+              notification_channels: [],
+              auto_trigger_incident: true,
+              suppressed: false,
+            },
+            {
+              rule_id: "rule-2",
+              name: "CPU Warning",
+              metric_name: "cpu_pct",
+              operator: "gt",
+              threshold: 80,
+              severity: "warning",
+              silenced: false,
+              state: "ok",
+              firing: false,
+              notification_channels: [],
+              auto_trigger_incident: false,
+              suppressed: false,
+            },
+          ],
+        }),
+      ),
+      create: createMock,
+    },
+    slos: { list: vi.fn(async () => ({ items: [] })), create: createSloMock },
+    notificationChannels: { list: vi.fn(async () => []) },
+  } as unknown as RuntimeApi);
+
+  renderPage();
+  await screen.findByText("High Latency");
+
+  fireEvent.change(screen.getByLabelText("Search alert rules"), { target: { value: "Latency" } });
+  expect(screen.queryByText("CPU Warning")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clone High Latency" }));
+  expect(screen.getByLabelText("Rule name")).toHaveValue("High Latency (copy)");
+
+  fireEvent.click(screen.getByRole("tab", { name: "SLOs" }));
+  fireEvent.click(await screen.findByRole("button", { name: "New SLO" }));
+  fireEvent.change(screen.getByLabelText("SLO service"), { target: { value: "checkout" } });
+  fireEvent.change(screen.getByLabelText("SLO environment"), { target: { value: "prod" } });
+  fireEvent.change(screen.getByLabelText("Window (days)"), { target: { value: "14" } });
+  fireEvent.change(screen.getByLabelText("Fast burn"), { target: { value: "10" } });
+  fireEvent.change(screen.getByLabelText("Slow burn"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create SLO" }));
+
+  await waitFor(() =>
+    expect(createSloMock).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({
+        window_days: 14,
+        burn_rate_fast_threshold: 10,
+        burn_rate_slow_threshold: 2,
+      }),
+    ),
+  );
 });

@@ -10,6 +10,15 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ...actual,
     useSearch: vi.fn(() => ({})),
     useNavigate: () => vi.fn(),
+    Link: ({
+      children,
+      to,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string; children?: React.ReactNode }) => (
+      <a href={to ?? "#"} {...props}>
+        {children}
+      </a>
+    ),
   };
 });
 
@@ -19,7 +28,10 @@ vi.mock("../../api/nlq", () => ({
   completeNlqQuery: vi.fn(),
 }));
 
-const { mockGetConfig } = vi.hoisted(() => ({ mockGetConfig: vi.fn() }));
+const { mockGetConfig, mockCreateDashboard } = vi.hoisted(() => ({
+  mockGetConfig: vi.fn(),
+  mockCreateDashboard: vi.fn(),
+}));
 
 vi.mock("../../hooks/useRuntime", () => ({
   useRuntime: () => ({
@@ -28,6 +40,9 @@ vi.mock("../../hooks/useRuntime", () => ({
       saveLlmConfig: vi.fn(),
       fetchAvailableModels: vi.fn(),
       getFirstSignalStatus: vi.fn(),
+    },
+    dashboards: {
+      create: mockCreateDashboard,
     },
   }),
 }));
@@ -348,5 +363,36 @@ describe("QueryWorkbench", () => {
     await waitFor(() =>
       expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument(),
     );
+  });
+
+  test("supports adding markdown blocks, Run all, raw sample IR, title edit, and Promote to dashboard", async () => {
+    mockSubmit.mockResolvedValue(FRAME_RESPONSE);
+    mockCreateDashboard.mockResolvedValue({ dashboard_id: "dash-wb-1" });
+    renderWorkbench();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename notebook" }));
+    fireEvent.change(screen.getByLabelText("Notebook title"), { target: { value: "Latency Investigation" } });
+    fireEvent.keyDown(screen.getByLabelText("Notebook title"), { key: "Enter" });
+    expect(screen.getByRole("heading", { name: "Latency Investigation" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Markdown" }));
+    expect(screen.getByTestId("workbench-block-list").children).toHaveLength(4);
+
+    const logsBlock = screen.getByTestId("workbench-block-logs");
+    fireEvent.click(within(logsBlock).getByRole("button", { name: "Raw" }));
+    fireEvent.click(within(logsBlock).getByRole("button", { name: /Insert sample IR/i }));
+    expect((within(logsBlock).getByLabelText("Raw IR editor") as HTMLTextAreaElement).value).toContain(
+      '"signals"',
+    );
+
+    const metricsBlock = screen.getByTestId("workbench-block-metrics");
+    fireEvent.change(within(metricsBlock).getByRole("textbox"), { target: { value: "p95 latency" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run all" }));
+    await waitFor(() =>
+      expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument(),
+    );
+
+    fireEvent.click(within(metricsBlock).getByRole("button", { name: "Promote to dashboard" }));
+    await waitFor(() => expect(mockCreateDashboard).toHaveBeenCalled());
   });
 });

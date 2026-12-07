@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { NlqIrLike } from "../../api/nlq";
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "../../hooks/useRuntime";
@@ -10,6 +10,7 @@ import {
 } from "./workbenchRuntime";
 import {
   createStarterWorkbenchState,
+  createWorkbenchBlock,
   decodeWorkbenchState,
   encodeWorkbenchState,
   type NotebookStateV1,
@@ -20,7 +21,7 @@ import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { Button } from "../../components/ui/button";
 
-const BASE_IR_BY_SIGNAL: Record<WorkbenchSignal, NlqIrLike> = {
+const BASE_IR_BY_SIGNAL: Record<Exclude<WorkbenchSignal, "markdown">, NlqIrLike> = {
   metrics: {
     operation: "catalog",
     signals: ["metrics"],
@@ -59,15 +60,22 @@ export default function QueryWorkbench() {
   const [runStateById, setRunStateById] = useState<Record<string, WorkbenchQueryState>>(() =>
     createIdleWorkbenchQueryStateMap(notebook.blocks.map((block) => block.id)),
   );
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(notebook.title);
+  const [promoteStatus, setPromoteStatus] = useState<string | null>(null);
+  const requestSeqRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
-    void navigate({
-      search: (prev: Record<string, unknown>) => ({
-        ...prev,
-        state: encodeWorkbenchState(notebook),
-      }),
-      replace: true,
-    } as unknown as Parameters<typeof navigate>[0]);
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev: Record<string, unknown>) => ({
+          ...prev,
+          state: encodeWorkbenchState(notebook),
+        }),
+        replace: true,
+      } as unknown as Parameters<typeof navigate>[0]);
+    }, 150);
+    return () => clearTimeout(timer);
   }, [navigate, notebook]);
 
   const blockById = useMemo(
@@ -90,16 +98,49 @@ export default function QueryWorkbench() {
     }));
   }
 
-  function setBlockRuntime(id: string, runtime: WorkbenchQueryState) {
-    setRunStateById((current) => ({ ...current, [id]: runtime }));
+  function setBlockRuntime(id: string, nextRuntime: WorkbenchQueryState) {
+    setRunStateById((current) => ({ ...current, [id]: nextRuntime }));
+  }
+
+  function addBlock(signal: WorkbenchSignal) {
+    const newBlock = createWorkbenchBlock(signal, `${signal}-${notebook.blocks.length + 1}`);
+    updateNotebook((current) => ({
+      ...current,
+      activeBlockId: newBlock.id,
+      blocks: [...current.blocks, newBlock],
+    }));
+    setBlockRuntime(newBlock.id, { status: "idle" });
+  }
+
+  function moveBlock(index: number, delta: -1 | 1) {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= notebook.blocks.length) return;
+    updateNotebook((current) => {
+      const blocks = [...current.blocks];
+      const [moved] = blocks.splice(index, 1);
+      blocks.splice(nextIdx, 0, moved);
+      return { ...current, blocks };
+    });
+  }
+
+  function removeBlock(id: string) {
+    if (notebook.blocks.length <= 1) return;
+    updateNotebook((current) => {
+      const blocks = current.blocks.filter((b) => b.id !== id);
+      const activeBlockId = current.activeBlockId === id ? (blocks[0]?.id ?? "") : current.activeBlockId;
+      return { ...current, activeBlockId, blocks };
+    });
   }
 
   async function runBlock(id: string) {
     const block = blockById.get(id);
-    if (!block) return;
+    if (!block || block.signal === "markdown") return;
 
     const question = block.draft.trim();
     if (!question) return;
+
+    const nextSeq = (requestSeqRef.current.get(id) ?? 0) + 1;
+    requestSeqRef.current.set(id, nextSeq);
 
     updateNotebook((current) => ({ ...current, activeBlockId: id }));
     setBlockRuntime(id, { status: "loading" });
@@ -118,10 +159,12 @@ export default function QueryWorkbench() {
         try {
           rawIr = JSON.parse(block.draft) as NlqIrLike;
         } catch {
-          setBlockRuntime(id, {
-            status: "error",
-            message: "Raw mode expects valid JSON.",
-          });
+          if (requestSeqRef.current.get(id) === nextSeq) {
+            setBlockRuntime(id, {
+              status: "error",
+              message: "Raw mode expects valid JSON.",
+            });
+          }
           return;
         }
 
@@ -138,8 +181,9 @@ export default function QueryWorkbench() {
           { provider, webllmModel: config?.webllm_model },
           { base_ir: mergedBaseIr, mode: "execute" },
         );
-
-        setBlockRuntime(id, { status: "result", response, question: block.draft });
+        if (requestSeqRef.current.get(id) === nextSeq) {
+          setBlockRuntime(id, { status: "result", response, question: block.draft });
+        }
         return;
       }
 
@@ -148,31 +192,117 @@ export default function QueryWorkbench() {
         { provider, webllmModel: config?.webllm_model },
         { base_ir: baseIr, question, mode: "execute" },
       );
-      setBlockRuntime(id, { status: "result", response, question });
+      if (requestSeqRef.current.get(id) === nextSeq) {
+        setBlockRuntime(id, { status: "result", response, question });
+      }
     } catch (error) {
-      setBlockRuntime(id, {
-        status: "error",
-        message: error instanceof Error ? error.message : "Query failed",
+      if (requestSeqRef.current.get(id) === nextSeq) {
+        setBlockRuntime(id, {
+          status: "error",
+          message: error instanceof Error ? error.message : "Query failed",
+        });
+      }
+    }
+  }
+
+  async function runAllBlocks() {
+    for (const block of notebook.blocks) {
+      if (block.signal !== "markdown" && block.draft.trim()) {
+        await runBlock(block.id);
+      }
+    }
+  }
+
+  async function promoteBlock(block: NotebookStateV1["blocks"][number]) {
+    if (block.signal === "markdown" || typeof runtime.dashboards?.create !== "function") return;
+    setPromoteStatus(null);
+    try {
+      await runtime.dashboards.create(tenantId, {
+        name: `${notebook.title} — ${block.signal}`,
+        panels: [
+          {
+            title: `${block.signal} panel`,
+            panel_kind: "query",
+            query_kind: block.signal,
+            query_text: block.mode === "nlq" ? block.draft : undefined,
+            filters: {},
+            preset: null,
+          },
+        ],
       });
+      setPromoteStatus("Promoted block to dashboard.");
+    } catch (err) {
+      setPromoteStatus(err instanceof Error ? err.message : "Failed to promote block.");
     }
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto space-y-4">
+    <div className="p-6 max-w-5xl mx-auto space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">{notebook.title}</h1>
+          {editingTitle ? (
+            <input
+              type="text"
+              aria-label="Notebook title"
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={() => {
+                updateNotebook((cur) => ({ ...cur, title: titleDraft.trim() || "Query Workbench" }));
+                setEditingTitle(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  updateNotebook((cur) => ({ ...cur, title: titleDraft.trim() || "Query Workbench" }));
+                  setEditingTitle(false);
+                } else if (e.key === "Escape") {
+                  setTitleDraft(notebook.title);
+                  setEditingTitle(false);
+                }
+              }}
+              // biome-ignore lint/a11y/noAutofocus: revealed only when Rename notebook is clicked
+              autoFocus
+              className="border border-[var(--brand)] bg-[var(--surface)] px-2 py-1 text-xl font-semibold text-[var(--text-strong)]"
+            />
+          ) : (
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-semibold">{notebook.title}</h1>
+              <Button
+                variant="ghost"
+                className="min-h-7 px-2 text-xs"
+                onClick={() => {
+                  setTitleDraft(notebook.title);
+                  setEditingTitle(true);
+                }}
+              >
+                Rename notebook
+              </Button>
+            </div>
+          )}
           <p className="text-sm text-[var(--text-muted)] mt-1">
-            Shareable notebook workspace for metrics, logs, and traces.
+            Shareable notebook workspace for metrics, logs, traces, and notes.
           </p>
         </div>
-        <div className="rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text-muted)]">
-          URL state is synchronized as you edit blocks.
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" onClick={() => void runAllBlocks()}>
+            Run all
+          </Button>
+          <Link to="/alerts" className="secondary-link text-xs">
+            Create alert →
+          </Link>
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        {notebook.blocks.map((block) => (
+      {promoteStatus && (
+        <div
+          role="status"
+          className="rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs"
+        >
+          {promoteStatus}
+        </div>
+      )}
+
+      <div data-testid="workbench-block-list" className="flex flex-col gap-4">
+        {notebook.blocks.map((block, index) => (
           <NotebookBlock
             key={block.id}
             id={block.id}
@@ -182,6 +312,9 @@ export default function QueryWorkbench() {
             collapsed={block.collapsed}
             runtime={runStateById[block.id] ?? { status: "idle" }}
             isActive={notebook.activeBlockId === block.id}
+            canMoveUp={index > 0}
+            canMoveDown={index < notebook.blocks.length - 1}
+            canRemove={notebook.blocks.length > 1}
             onActivate={() => {
               updateNotebook((current) => ({ ...current, activeBlockId: block.id }));
             }}
@@ -194,12 +327,28 @@ export default function QueryWorkbench() {
             onToggleCollapsed={() => {
               updateBlock(block.id, (current) => ({ ...current, collapsed: !current.collapsed }));
             }}
+            onMoveUp={() => moveBlock(index, -1)}
+            onMoveDown={() => moveBlock(index, 1)}
+            onRemove={() => removeBlock(block.id)}
+            onPromote={() => void promoteBlock(block)}
             onRun={() => void runBlock(block.id)}
           />
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2 text-xs text-[var(--text-muted)]">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+        <Button variant="secondary" className="min-h-8 px-2 text-xs" onClick={() => addBlock("metrics")}>
+          + Metrics
+        </Button>
+        <Button variant="secondary" className="min-h-8 px-2 text-xs" onClick={() => addBlock("logs")}>
+          + Logs
+        </Button>
+        <Button variant="secondary" className="min-h-8 px-2 text-xs" onClick={() => addBlock("traces")}>
+          + Traces
+        </Button>
+        <Button variant="secondary" className="min-h-8 px-2 text-xs" onClick={() => addBlock("markdown")}>
+          + Markdown
+        </Button>
         <Button
           variant="secondary"
           className="min-h-8 px-2 text-xs"

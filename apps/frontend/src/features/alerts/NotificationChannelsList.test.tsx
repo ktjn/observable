@@ -78,3 +78,33 @@ test("renders ErrorState with retry when channels fail to load", async () => {
   await waitFor(() => expect(listMock).toHaveBeenCalledTimes(2));
   expect(await screen.findByText("No notification channels")).toBeInTheDocument();
 });
+
+test("masks webhook URLs with Reveal toggle and rejects invalid webhook URL schemes", async () => {
+  listMock.mockResolvedValue([
+    {
+      channel_id: "chan-1",
+      name: "Prod Webhook",
+      channel_type: "webhook",
+      config: { url: "https://hooks.example.com/services/secret-token-123" },
+    } as unknown as NotificationChannelItem,
+  ]);
+  const createMock = vi.fn();
+  vi.mocked(useRuntime).mockReturnValue({
+    notificationChannels: { list: listMock, create: createMock, delete: vi.fn() },
+  } as unknown as RuntimeApi);
+
+  renderList();
+  await screen.findByText("Prod Webhook");
+  expect(screen.queryByText(/secret-token-123/)).not.toBeInTheDocument();
+  expect(screen.getByText(/hooks\.example\.com\/••••/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
+  expect(screen.getByText(/secret-token-123/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "New Channel" }));
+  fireEvent.change(screen.getByLabelText("Channel name"), { target: { value: "Bad Hook" } });
+  fireEvent.change(screen.getByLabelText("Webhook URL"), { target: { value: "ftp://bad.example.com" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add Channel" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/valid http\(s\) URL/i);
+  expect(createMock).not.toHaveBeenCalled();
+});
