@@ -92,7 +92,6 @@ function renderFrame(frame: VisualizationFrame, mode: "chart" | "table") {
       return mode === "chart" ? <TopkChart frame={frame} /> : <TopkTable frame={frame} />;
     case "distribution":
       return mode === "chart" ? <DistributionCards frame={frame} /> : <DistributionTable frame={frame} />;
-    case "table":
     default:
       return <GenericTable frame={frame} />;
   }
@@ -592,7 +591,7 @@ function GenericTable({ frame }: Props) {
 function formatValue(v: unknown): string {
   if (v === null || v === undefined) return "—";
   if (typeof v === "number") {
-    if (isNaN(v)) return "—";
+    if (Number.isNaN(v)) return "—";
     return v % 1 === 0 ? v.toString() : v.toFixed(3);
   }
   return String(v);

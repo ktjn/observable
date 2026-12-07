@@ -72,8 +72,9 @@ describe("TreeNav", () => {
   test("expands parent when toggle is clicked", () => {
     render(<TreeNav items={testItems} pathname="/" />);
 
-    const signalsNode = screen.getByText("Signals").closest(".tree-node")!;
-    const signalsToggle = signalsNode.querySelector("[aria-expanded='false']")!;
+    const signalsNode = screen.getByText("Signals").closest(".tree-node");
+    const signalsToggle = signalsNode?.querySelector("[aria-expanded='false']");
+    if (!signalsToggle) throw new Error("Expected collapsed Signals toggle");
     fireEvent.click(signalsToggle);
 
     expect(screen.getByText("Traces")).toBeInTheDocument();
@@ -83,12 +84,14 @@ describe("TreeNav", () => {
   test("collapses parent when toggle is clicked again", () => {
     render(<TreeNav items={testItems} pathname="/" />);
 
-    const signalsNode = screen.getByText("Signals").closest(".tree-node")!;
-    const signalsToggle = signalsNode.querySelector("[aria-expanded='false']")!;
+    const signalsNode = screen.getByText("Signals").closest(".tree-node");
+    const signalsToggle = signalsNode?.querySelector("[aria-expanded='false']");
+    if (!signalsToggle) throw new Error("Expected collapsed Signals toggle");
     fireEvent.click(signalsToggle);
     expect(screen.getByText("Traces")).toBeInTheDocument();
 
-    const collapseToggle = signalsNode.querySelector("[aria-expanded='true']")!;
+    const collapseToggle = signalsNode?.querySelector("[aria-expanded='true']");
+    if (!collapseToggle) throw new Error("Expected expanded Signals toggle");
     fireEvent.click(collapseToggle);
 
     expect(screen.queryByText("Traces")).not.toBeInTheDocument();
@@ -134,15 +137,15 @@ describe("TreeNav", () => {
   test("renders an icon when item.icon is provided", () => {
     render(<TreeNav items={testItems} pathname="/" />);
 
-    const homeLink = screen.getByText("Home").closest("a")!;
-    expect(homeLink.querySelector("svg")).toBeInTheDocument();
+    const homeLink = screen.getByText("Home").closest("a");
+    expect(homeLink?.querySelector("svg")).toBeInTheDocument();
   });
 
   test("renders no icon element when item.icon is omitted", () => {
     render(<TreeNav items={testItems} pathname="/" />);
 
-    const setupLink = screen.getByText("Setup").closest("a")!;
-    expect(setupLink.querySelector("svg")).not.toBeInTheDocument();
+    const setupLink = screen.getByText("Setup").closest("a");
+    expect(setupLink?.querySelector("svg")).not.toBeInTheDocument();
   });
 
   test("marks query-matched item active without double-highlighting base path siblings", () => {

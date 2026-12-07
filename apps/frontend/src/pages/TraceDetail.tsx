@@ -39,7 +39,8 @@ function buildDepthMap(spans: Span[]): Map<string, number> {
   const memo = new Map<string, number>();
   const visiting = new Set<string>();
   function depth(id: string): number {
-    if (memo.has(id)) return memo.get(id)!;
+    const cached = memo.get(id);
+    if (cached !== undefined) return cached;
     if (visiting.has(id)) return 0;
     visiting.add(id);
     const parent = parentOf.get(id);

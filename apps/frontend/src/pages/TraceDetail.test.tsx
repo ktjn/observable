@@ -302,7 +302,6 @@ test("sorts waterfall spans in DFS parent-child order and guards cyclic parent_s
     operation_name: "CHILD_B",
     start_time_unix_nano: 2000,
   };
-  // Pass childB before grandchild so raw array order is NOT tree order.
   render(<TraceDetail traceId="abc" spans={[root, childB, childA, grandchild]} />, { wrapper });
   const rows = screen.getAllByRole("button").map((el) => el.textContent ?? "");
   const order = rows
@@ -310,7 +309,6 @@ test("sorts waterfall spans in DFS parent-child order and guards cyclic parent_s
     .filter((op): op is string => Boolean(op));
   expect(order).toEqual(["ROOT_OP", "CHILD_A", "GRAND_A", "CHILD_B"]);
 
-  // Cyclic parent_span_id must not overflow the stack.
   const cyc1: Span = { ...baseSpan, span_id: "c1", parent_span_id: "c2", operation_name: "CYC1" };
   const cyc2: Span = { ...baseSpan, span_id: "c2", parent_span_id: "c1", operation_name: "CYC2" };
   render(<TraceDetail traceId="cyc" spans={[cyc1, cyc2]} />, { wrapper });

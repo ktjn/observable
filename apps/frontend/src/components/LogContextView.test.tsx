@@ -144,8 +144,8 @@ test("renders log lines with pivot highlighted", async () => {
 
   expect(screen.getByText("[PIVOT]")).toBeInTheDocument();
 
-  const pivotRow = screen.getByText("pivot message").closest("div")!;
-  expect(pivotRow.className).toMatch(/warn-bg/);
+  const pivotRow = screen.getByText("pivot message").closest("div");
+  expect(pivotRow?.className).toMatch(/warn-bg/);
 });
 
 test("trace-linked log renders a link with correct href and aria-label", async () => {

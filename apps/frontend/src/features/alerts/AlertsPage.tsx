@@ -208,7 +208,7 @@ export function AlertsPage() {
 
     if (formAlertType === "deadman") {
       const windowSecs = parseInt(formWindowSecs, 10);
-      if (isNaN(windowSecs) || windowSecs <= 0) {
+      if (Number.isNaN(windowSecs) || windowSecs <= 0) {
         setFormError("Window must be a positive number of seconds");
         return;
       }
@@ -229,7 +229,7 @@ export function AlertsPage() {
     }
 
     const threshold = parseFloat(formThreshold);
-    if (isNaN(threshold)) {
+    if (Number.isNaN(threshold)) {
       setFormError("Threshold must be a number");
       return;
     }
@@ -1278,7 +1278,6 @@ function alertStatus(rule: AlertRuleItem): {
       return { label: "Silenced", tone: "neutral" };
     case "suppressed":
       return { label: "Suppressed", tone: "neutral" };
-    case "ok":
     default:
       return { label: "OK", tone: "good" };
   }

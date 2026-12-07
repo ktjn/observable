@@ -88,7 +88,8 @@ describe("TimeSeriesGraph brush", () => {
   it("does not fire onRangeSelect when prop is not provided", () => {
     const onRangeSelect = vi.fn();
     render(<TimeSeriesGraph series={[]} rangeStartMs={1000} rangeEndMs={2000} ariaLabel="test graph" />);
-    const svg = document.querySelector("svg")!;
+    const svg = document.querySelector("svg");
+    if (!svg) throw new Error("Expected graph svg");
     fireEvent.pointerDown(svg, { clientX: 10 });
     fireEvent.pointerUp(svg, { clientX: 50 });
     expect(onRangeSelect).not.toHaveBeenCalled();
@@ -107,7 +108,8 @@ describe("TimeSeriesGraph brush", () => {
         ariaLabel="test graph"
       />,
     );
-    const svg = document.querySelector("svg")!;
+    const svg = document.querySelector("svg");
+    if (!svg) throw new Error("Expected graph svg");
     Object.defineProperty(svg, "getBoundingClientRect", {
       value: () => ({ left: 0, width: 400, top: 0, height: 80 }) as DOMRect,
     });

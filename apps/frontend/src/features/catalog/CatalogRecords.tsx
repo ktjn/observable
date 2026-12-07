@@ -214,7 +214,7 @@ function mergeHealthIntoReview(
   review: ServiceReview | null | undefined,
   healthPatch: Partial<ReviewHealth> | null,
 ): ServiceReview | null | undefined {
-  if (!review || !review.live || !healthPatch) return review;
+  if (!review?.live || !healthPatch) return review;
   return {
     ...review,
     health: {

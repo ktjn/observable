@@ -108,18 +108,16 @@ test("renders the tenant usage report for the admin overview", async () => {
 
   expect(screen.getByText(/1 environment available in the selected tenant/)).toBeInTheDocument();
 
-  // Quota posture panel (deduplicated from Usage summary)
   const quotaPosture = screen.getByRole("heading", { name: "Quota posture" });
   expect(quotaPosture).toBeInTheDocument();
-  const quotaSection = quotaPosture.closest("section")!;
+  const quotaSection = quotaPosture.closest("section");
+  if (!quotaSection) throw new Error("Expected Quota posture section");
   expect(within(quotaSection).getByText("Retention window")).toBeInTheDocument();
   expect(within(quotaSection).queryByText("Cost index")).not.toBeInTheDocument();
 
-  // Environment scope panel
   const envScope = screen.getByRole("heading", { name: "Environment scope" });
   expect(envScope).toBeInTheDocument();
 
-  // Unified surface nav includes Admin, Identity, Fleet, and Setup tabs; no duplicated Identity panel
   const nav = screen.getByRole("navigation", { name: "Admin console sections" });
   expect(within(nav).getByRole("link", { name: "Identity" })).toHaveAttribute("href", "/admin/identity");
   expect(within(nav).getByRole("link", { name: "Setup" })).toHaveAttribute("href", "/setup");

@@ -320,12 +320,16 @@ export function IncidentDetailPage() {
     isError: topoError,
   } = useQuery({
     queryKey: ["topology-impact", tenantId, data?.impacted_service, triggeredAtMs, resolvedAtMs],
-    queryFn: () =>
-      runtime.topology.get(tenantId, {
-        service: data!.impacted_service!,
+    queryFn: () => {
+      if (!data?.impacted_service) {
+        return Promise.resolve({ edges: [] });
+      }
+      return runtime.topology.get(tenantId, {
+        service: data.impacted_service,
         from: triggeredAtMs,
         to: resolvedAtMs ?? Date.now(),
-      }),
+      });
+    },
     enabled: !!data?.impacted_service,
   });
 
@@ -587,14 +591,14 @@ export function IncidentDetailPage() {
           <div>
             <div className="field-label">Impacted services</div>
             <div className="mt-1 flex flex-wrap gap-2">
-              {(data.affected_services?.length
-                ? data.affected_services
-                : data.impacted_service
-                  ? [data.impacted_service]
-                  : []
-              ).length > 0 ? (
-                (data.affected_services?.length ? data.affected_services : [data.impacted_service!]).map(
-                  (svc) => (
+              {(() => {
+                const services = data.affected_services?.length
+                  ? data.affected_services
+                  : data.impacted_service
+                    ? [data.impacted_service]
+                    : [];
+                return services.length > 0 ? (
+                  services.map((svc) => (
                     <Link
                       key={svc}
                       to="/services/$serviceId"
@@ -608,11 +612,11 @@ export function IncidentDetailPage() {
                     >
                       {svc}
                     </Link>
-                  ),
-                )
-              ) : (
-                <span className="text-[var(--muted)]">Unknown</span>
-              )}
+                  ))
+                ) : (
+                  <span className="text-[var(--muted)]">Unknown</span>
+                );
+              })()}
             </div>
           </div>
           <div className="col-span-2">
@@ -757,10 +761,10 @@ export function IncidentDetailPage() {
                     {event.message && <p className="text-sm text-[var(--muted)] mt-0.5">{event.message}</p>}
                     <div className="flex items-center gap-3">
                       <p className="text-xs text-[var(--muted)]">by {event.actor}</p>
-                      {showLink && (
+                      {showLink && data.triggered_by_rule_id && (
                         <Link
                           to="/alerts/$ruleId"
-                          params={{ ruleId: data.triggered_by_rule_id! }}
+                          params={{ ruleId: data.triggered_by_rule_id }}
                           className="text-xs text-[var(--brand)] hover:underline"
                         >
                           → View rule
@@ -813,7 +817,7 @@ export function IncidentDetailPage() {
                   {(finding.evidence_refs?.length ?? 0) > 0 && (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted)]">
                       <span>Evidence:</span>
-                      {finding.evidence_refs!.map((ref) => {
+                      {(finding.evidence_refs ?? []).map((ref) => {
                         if (ref.startsWith("trace:")) {
                           const traceId = ref.slice("trace:".length);
                           return (

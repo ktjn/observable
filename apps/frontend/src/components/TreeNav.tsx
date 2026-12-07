@@ -178,7 +178,7 @@ function TreeNode({ item, depth, expanded, onToggle, pathname, search, onNavigat
       </div>
       {hasChildren && isExpanded && (
         <div className="tree-node-children">
-          {item.children!.map((child) => (
+          {(item.children ?? []).map((child) => (
             <TreeNode
               key={child.id}
               item={child}

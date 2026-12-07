@@ -1478,7 +1478,8 @@ test("alerts page silence button calls PATCH and refreshes list", async () => {
       ([url, init]) => String(url).includes("silence") && (init as RequestInit)?.method === "PATCH",
     );
     expect(patchCall).toBeDefined();
-    const body = JSON.parse((patchCall![1] as RequestInit).body as string);
+    if (!patchCall) throw new Error("Expected PATCH silence call");
+    const body = JSON.parse((patchCall[1] as RequestInit).body as string);
     expect(body.silenced).toBe(true);
   });
 });
@@ -1528,7 +1529,8 @@ test("alerts page create form submits POST and closes panel", async () => {
         String(url).includes("/v1/admin/alerts/rules") && (init as RequestInit)?.method === "POST",
     );
     expect(postCall).toBeDefined();
-    const body = JSON.parse((postCall![1] as RequestInit).body as string);
+    if (!postCall) throw new Error("Expected POST rule call");
+    const body = JSON.parse((postCall[1] as RequestInit).body as string);
     expect(body.name).toBe("High latency");
     expect(body.metric_name).toBe("p95_latency_ms");
     expect(body.threshold).toBe(500);
@@ -1643,7 +1645,8 @@ test("alerts page creates an availability SLO", async () => {
       ([url, init]) => String(url).includes("/v1/slos") && (init as RequestInit)?.method === "POST",
     );
     expect(postCall).toBeDefined();
-    const body = JSON.parse((postCall![1] as RequestInit).body as string);
+    if (!postCall) throw new Error("Expected POST slo call");
+    const body = JSON.parse((postCall[1] as RequestInit).body as string);
     expect(body.service_name).toBe("checkout");
     expect(body.environment).toBe("prod");
     expect(body.target).toBe(0.999);

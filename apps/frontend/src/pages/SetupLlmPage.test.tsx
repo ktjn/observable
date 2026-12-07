@@ -134,7 +134,7 @@ describe("SetupLlmPage", () => {
     fireEvent.change(screen.getByTestId("llm-key-input"), {
       target: { value: "  sk-test-key  " },
     });
-    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form")!);
+    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form") ?? document.body);
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,
@@ -155,7 +155,7 @@ describe("SetupLlmPage", () => {
     fireEvent.change(screen.getByTestId("llm-model-input"), {
       target: { value: "gpt-4o" },
     });
-    fireEvent.submit(screen.getByTestId("llm-url-input").closest("form")!);
+    fireEvent.submit(screen.getByTestId("llm-url-input").closest("form") ?? document.body);
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,
@@ -169,7 +169,7 @@ describe("SetupLlmPage", () => {
     mockSaveLlmConfig.mockResolvedValue(undefined);
     renderPage();
     await screen.findByTestId("llm-key-input");
-    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form")!);
+    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form") ?? document.body);
     await waitFor(() => expect(screen.getByTestId("llm-config-saved")).toBeInTheDocument());
     expect(screen.getByTestId("llm-config-saved").textContent).toContain("Saved");
   });
@@ -179,7 +179,7 @@ describe("SetupLlmPage", () => {
     mockSaveLlmConfig.mockRejectedValue(new Error("server error"));
     renderPage();
     await screen.findByTestId("llm-key-input");
-    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form")!);
+    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form") ?? document.body);
     await waitFor(() => expect(screen.getByTestId("llm-config-error")).toBeInTheDocument());
   });
 
@@ -188,7 +188,7 @@ describe("SetupLlmPage", () => {
     mockSaveLlmConfig.mockResolvedValue(undefined);
     renderPage();
     await screen.findByTestId("llm-key-input");
-    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form")!);
+    fireEvent.submit(screen.getByTestId("llm-key-input").closest("form") ?? document.body);
     await waitFor(() => expect(mockSaveLlmConfig).toHaveBeenCalled());
     const callArg = mockSaveLlmConfig.mock.calls[0][1];
     expect(callArg).not.toHaveProperty("apiKey");
@@ -346,7 +346,7 @@ describe("SetupLlmPage", () => {
     await screen.findByTestId("llm-url-input");
     fireEvent.change(screen.getByTestId("llm-url-input"), { target: { value: "http://localhost:8000" } });
     fireEvent.change(screen.getByTestId("llm-model-input"), { target: { value: "gpt-4o" } });
-    fireEvent.submit(screen.getByTestId("llm-url-input").closest("form")!);
+    fireEvent.submit(screen.getByTestId("llm-url-input").closest("form") ?? document.body);
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,
@@ -373,7 +373,7 @@ describe("SetupLlmPage", () => {
     fireEvent.change(screen.getByTestId("webllm-model-select"), {
       target: { value: "Llama-3-8B-Instruct-q4f16_1" },
     });
-    fireEvent.submit(screen.getByTestId("webllm-model-select").closest("form")!);
+    fireEvent.submit(screen.getByTestId("webllm-model-select").closest("form") ?? document.body);
     await waitFor(() =>
       expect(mockSaveLlmConfig).toHaveBeenCalledWith(
         DEFAULT_TENANT_ID,

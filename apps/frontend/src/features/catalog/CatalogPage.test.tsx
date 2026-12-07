@@ -99,7 +99,7 @@ describe("Catalog Phase 2 upgrades", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSearch = {};
-    vi.mocked(catalogMock.services!).mockResolvedValue({
+    vi.mocked(catalogMock.services ?? vi.fn()).mockResolvedValue({
       items: [
         {
           id: "svc-1",
@@ -125,7 +125,7 @@ describe("Catalog Phase 2 upgrades", () => {
 
   test("Gaps and OwnerlessAssets resolve service UUIDs to service business names", async () => {
     mockSearch = { view: "gaps" };
-    vi.mocked(catalogMock.gaps!).mockResolvedValue({
+    vi.mocked(catalogMock.gaps ?? vi.fn()).mockResolvedValue({
       items: [
         {
           id: "gap-1",
@@ -150,7 +150,7 @@ describe("Catalog Phase 2 upgrades", () => {
     first.unmount();
 
     mockSearch = { view: "assets" };
-    vi.mocked(catalogMock.ownerlessAssets!).mockResolvedValue({
+    vi.mocked(catalogMock.ownerlessAssets ?? vi.fn()).mockResolvedValue({
       items: [
         {
           kind: "endpoint",
@@ -173,7 +173,7 @@ describe("Catalog Phase 2 upgrades", () => {
 
   test("ServiceOverview renders pagination controls and Inspection telemetry link", async () => {
     mockSearch = { view: "overview", selected: "svc-1" };
-    vi.mocked(catalogMock.overview!).mockResolvedValue({
+    vi.mocked(catalogMock.overview ?? vi.fn()).mockResolvedValue({
       scope: { environment_class: "production", context: "business_critical" },
       period: { as_of: "2026-12-06T12:00:00Z", freshness_seconds: 15 },
       confidence: {
@@ -247,7 +247,7 @@ describe("Catalog Phase 2 upgrades", () => {
   });
 
   test("CatalogServicePage provides Open telemetry & APM bridge link", async () => {
-    vi.mocked(catalogMock.service!).mockResolvedValue({
+    vi.mocked(catalogMock.service ?? vi.fn()).mockResolvedValue({
       id: "svc-1",
       business_name: "Checkout API",
       operational_name: "checkout-svc",
@@ -261,8 +261,8 @@ describe("Catalog Phase 2 upgrades", () => {
       outcomes: [],
       exceptions: [],
     });
-    vi.mocked(catalogMock.assessment!).mockResolvedValue(null);
-    vi.mocked(catalogMock.review!).mockResolvedValue(null);
+    vi.mocked(catalogMock.assessment ?? vi.fn()).mockResolvedValue(null);
+    vi.mocked(catalogMock.review ?? vi.fn()).mockResolvedValue(null);
 
     render(wrap(<CatalogServicePage />));
 

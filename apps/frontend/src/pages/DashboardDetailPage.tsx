@@ -945,7 +945,7 @@ function QueryPanel({
   if (error) {
     return <ErrorState title="Panel query failed" description={String(error)} />;
   }
-  if (!data || data.type !== "frame") {
+  if (data?.type !== "frame") {
     return (
       <EmptyState title="No panel data" description="This panel returned no data for the selected range." />
     );

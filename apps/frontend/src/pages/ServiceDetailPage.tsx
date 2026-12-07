@@ -683,12 +683,16 @@ function ResponseTimeGraphSection({
       compareRange?.fromMs ?? null,
       compareRange?.toMs ?? null,
     ],
-    queryFn: () =>
-      runtime.services.responseTimeHistory(tenantId, serviceName, {
-        from: compareRange!.fromMs,
-        to: compareRange!.toMs,
+    queryFn: () => {
+      if (!compareRange) {
+        throw new Error("Missing compare range");
+      }
+      return runtime.services.responseTimeHistory(tenantId, serviceName, {
+        from: compareRange.fromMs,
+        to: compareRange.toMs,
         buckets: 60,
-      }),
+      });
+    },
     enabled: Boolean(compareRange),
     placeholderData: keepPreviousData,
   });
