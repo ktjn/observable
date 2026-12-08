@@ -417,3 +417,49 @@ test("supports billing period selector and CSV usage report export", async () =>
   createObjectUrlSpy.mockRestore();
   revokeObjectUrlSpy.mockRestore();
 });
+
+test("renders DataFreshness, Refresh button refetches report, and role 'admin' maps cleanly", async () => {
+  const { fireEvent, waitFor } = await import("@testing-library/react");
+  let reportCalls = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "alice@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "admin" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/tenants/") && url.includes("/environments")) {
+        return new Response(JSON.stringify({ environments: [{ environment: "prod" }] }), { status: 200 });
+      }
+      if (url.includes("/v1/tenants/usage-report")) {
+        reportCalls += 1;
+        return new Response(JSON.stringify(buildUsageReportResponse()), { status: 200 });
+      }
+      if (url.includes("/v1/tenants")) {
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+  vi.resetModules();
+  ({ default: App } = await import("../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Admin Console" });
+  expect(await screen.findByTestId("data-freshness")).toBeInTheDocument();
+  expect(within(screen.getAllByRole("table")[0]).getByText("Admin")).toBeInTheDocument();
+
+  const refreshBtn = screen.getByRole("button", { name: "Refresh" });
+  const before = reportCalls;
+  fireEvent.click(refreshBtn);
+  await waitFor(() => expect(reportCalls).toBeGreaterThan(before));
+});

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { CopyButton } from "../components/ui/copy-button";
+import { CopyButton, CopyableText } from "../components/ui/copy-button";
 import { EmptyState } from "../components/ui/empty-state";
 import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
 import { Panel } from "../components/ui/panel";
 import { AdminSurfaceNav } from "../features/admin/AdminSurfaceNav";
-import { resolveZitadelIssuer } from "../features/admin/admin-utils";
+import { isTenantAdminRole, resolveZitadelIssuer, roleLabel } from "../features/admin/admin-utils";
 import { useRuntime } from "../hooks/useRuntime";
 import { useTenantContext } from "../hooks/useTenantContext";
 
@@ -37,7 +37,7 @@ export default function IdentitySettingsPage() {
   }
 
   const activeMembership = user?.tenants.find((t) => t.tenant_id === tenantId);
-  const isTenantAdmin = activeMembership?.role === "tenant_admin";
+  const isTenantAdmin = isTenantAdminRole(activeMembership?.role);
 
   if (!isTenantAdmin) {
     return (
@@ -101,14 +101,21 @@ export default function IdentitySettingsPage() {
                   OIDC Discovery
                 </td>
                 <td className="py-1.5">
-                  <a
-                    href={`${issuer}/.well-known/openid-configuration`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-mono text-xs text-[var(--brand)] hover:text-[var(--text)]"
-                  >
-                    {issuer}/.well-known/openid-configuration
-                  </a>
+                  <span className="group inline-flex items-center gap-1.5">
+                    <a
+                      href={`${issuer}/.well-known/openid-configuration`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono text-xs text-[var(--brand)] hover:text-[var(--text)]"
+                    >
+                      {issuer}/.well-known/openid-configuration
+                    </a>
+                    <CopyButton
+                      value={`${issuer}/.well-known/openid-configuration`}
+                      label="Copy OIDC discovery URL"
+                      visibility="always"
+                    />
+                  </span>
                 </td>
               </tr>
               <tr>
@@ -137,6 +144,43 @@ export default function IdentitySettingsPage() {
                     — enable per-org in Zitadel Admin Console
                   </span>
                 </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <Panel title="Active session" eyebrow="Claims">
+        <div className="overflow-x-auto">
+          <table className="min-w-full border-collapse text-left text-sm">
+            <tbody>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Email
+                </td>
+                <td className="py-1.5 text-[var(--text)]">{user?.email ?? "—"}</td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  User ID
+                </td>
+                <td className="py-1.5 text-xs text-[var(--text)]">
+                  {user?.user_id ? <CopyableText value={user.user_id} label="Copy user ID" mono /> : "—"}
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Active tenant
+                </td>
+                <td className="py-1.5 text-xs text-[var(--text)]">
+                  <CopyableText value={tenantId} label="Copy tenant ID" mono />
+                </td>
+              </tr>
+              <tr>
+                <td className="py-1.5 pr-6 font-semibold text-[var(--text-strong)] whitespace-nowrap">
+                  Tenant role
+                </td>
+                <td className="py-1.5 text-[var(--text)]">{roleLabel(activeMembership?.role)}</td>
               </tr>
             </tbody>
           </table>

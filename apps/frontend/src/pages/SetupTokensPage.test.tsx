@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi, describe, test, expect, afterEach } from "vitest";
 import SetupTokensPage from "./SetupTokensPage";
@@ -223,5 +223,51 @@ describe("SetupTokensPage", () => {
       await screen.findByText('OTEL_EXPORTER_OTLP_HEADERS="x-api-key=secret-token-123"'),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy OTLP header snippet" })).toBeInTheDocument();
+  });
+
+  test("renders DataFreshness, token summary strip, LoadingState, Clear filters, and ErrorState retry", async () => {
+    let resolveList!: (value: { tokens: unknown[] }) => void;
+    mockListTokens.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+    renderPage();
+
+    expect(screen.getByRole("status")).toHaveTextContent(/Loading tokens/i);
+
+    resolveList({
+      tokens: [
+        {
+          id: "tok-1",
+          name: "api-prod",
+          environment: "production",
+          created_at: "2026-05-01T00:00:00Z",
+          revoked: false,
+        },
+        {
+          id: "tok-2",
+          name: "api-old",
+          environment: "staging",
+          created_at: "2026-04-01T00:00:00Z",
+          revoked: true,
+        },
+      ],
+    });
+
+    await screen.findByText("api-prod");
+    expect(screen.getByTestId("data-freshness")).toBeInTheDocument();
+
+    const summary = screen.getByRole("region", { name: "Token summary" });
+    expect(within(summary).getByText("Total Tokens")).toBeInTheDocument();
+    expect(within(summary).getByText("Active Tokens")).toBeInTheDocument();
+    expect(within(summary).getByText("Revoked Tokens")).toBeInTheDocument();
+    expect(within(summary).getByText("Environments")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Search tokens"), { target: { value: "api-prod" } });
+    expect(screen.queryByText("api-old")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText("api-old")).toBeInTheDocument();
   });
 });

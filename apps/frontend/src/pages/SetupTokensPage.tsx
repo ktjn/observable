@@ -3,8 +3,11 @@ import { useMemo, useRef, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
+import { DataFreshness } from "../components/ui/data-freshness";
 import { ErrorState } from "../components/ui/error-state";
 import { Input } from "../components/ui/input";
+import { LoadingState } from "../components/ui/loading-state";
+import { MetricCard } from "../components/ui/metric-card";
 import { Panel } from "../components/ui/panel";
 import { Select, SelectOption } from "../components/ui/select";
 import { CopyButton } from "../components/ui/copy-button";
@@ -17,7 +20,7 @@ export default function SetupTokensPage() {
   const qc = useQueryClient();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, dataUpdatedAt, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["tokens", tenantId],
     queryFn: () => runtime.tokens.list(tenantId),
   });
@@ -137,16 +140,33 @@ export default function SetupTokensPage() {
     setTimeout(() => nameRef.current?.focus(), 50);
   }
 
+  const allTokens = data?.tokens ?? [];
+  const activeCount = allTokens.filter((t) => !t.revoked).length;
+  const revokedCount = allTokens.filter((t) => t.revoked).length;
+  const hasFilters = Boolean(searchQuery.trim() || statusFilter);
+
   return (
     <section className="page-stack" aria-labelledby="setup-tokens-heading">
-      <div className="page-header">
+      <div className="page-header flex-wrap gap-3">
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Setup</div>
-          <h1 id="setup-tokens-heading">Ingestion tokens</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 id="setup-tokens-heading">Ingestion tokens</h1>
+            <DataFreshness dataUpdatedAt={dataUpdatedAt} />
+          </div>
         </div>
       </div>
 
       <AdminSurfaceNav />
+
+      {!isLoading && !isError && (
+        <section aria-label="Token summary" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <MetricCard label="Total Tokens" value={allTokens.length} tone="info" />
+          <MetricCard label="Active Tokens" value={activeCount} tone="good" />
+          <MetricCard label="Revoked Tokens" value={revokedCount} tone="neutral" />
+          <MetricCard label="Environments" value={knownEnvs.length} tone="info" />
+        </section>
+      )}
 
       <Panel
         eyebrow="Credentials"
@@ -171,6 +191,17 @@ export default function SetupTokensPage() {
               <SelectOption value="active">Active only</SelectOption>
               <SelectOption value="revoked">Revoked only</SelectOption>
             </Select>
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setSearchQuery("");
+                  setStatusFilter("");
+                }}
+              >
+                Clear filters
+              </Button>
+            )}
           </div>
         }
       >
@@ -219,10 +250,9 @@ export default function SetupTokensPage() {
               <label className="text-xs font-medium" htmlFor="token-name">
                 Name
               </label>
-              <input
+              <Input
                 id="token-name"
                 ref={nameRef}
-                className="select-input"
                 placeholder="e.g. shop-api staging"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -233,9 +263,8 @@ export default function SetupTokensPage() {
               <label className="text-xs font-medium" htmlFor="token-env">
                 Environment
               </label>
-              <input
+              <Input
                 id="token-env"
-                className="select-input"
                 list="env-list"
                 placeholder="e.g. production"
                 value={environment}
@@ -273,7 +302,9 @@ export default function SetupTokensPage() {
         )}
 
         {isLoading ? (
-          <p className="text-sm text-[var(--text-muted)]">Loading tokens…</p>
+          <div role="status">
+            <LoadingState>Loading tokens…</LoadingState>
+          </div>
         ) : isError ? (
           <ErrorState
             title="Failed to load tokens"

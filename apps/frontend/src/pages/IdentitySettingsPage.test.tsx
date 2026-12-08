@@ -78,4 +78,22 @@ describe("IdentitySettingsPage", () => {
     expect(screen.getByRole("navigation", { name: "Admin console sections" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Identity provider" })).toBeInTheDocument();
   });
+
+  test("allows role 'admin', renders Active session panel, and provides OIDC discovery copy button", async () => {
+    mockTenantId = "tenant-a";
+    mockMe.mockResolvedValue({
+      user_id: "u-99",
+      email: "admin-user@example.com",
+      tenants: [{ tenant_id: "tenant-a", role: "admin" }],
+    });
+
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Identity Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy OIDC discovery URL" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Active session" })).toBeInTheDocument();
+    expect(screen.getByText("admin-user@example.com")).toBeInTheDocument();
+    expect(screen.getByText("u-99")).toBeInTheDocument();
+    expect(screen.getByText("tenant-a")).toBeInTheDocument();
+    expect(screen.getByText("Admin")).toBeInTheDocument();
+  });
 });

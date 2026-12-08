@@ -224,3 +224,51 @@ test("supports member search, role filtering, and renders Joined dates", async (
   expect(within(table).getByText("alice@example.com")).toBeInTheDocument();
   expect(within(table).queryByText("bob@example.com")).not.toBeInTheDocument();
 });
+
+test("renders member summary strip, DataFreshness, Clear filters, Export CSV, and treats role 'admin' as admin", async () => {
+  stubFetch({
+    "/v1/auth/me": () =>
+      new Response(
+        JSON.stringify({
+          user_id: ALICE_ID,
+          email: "alice@example.com",
+          tenants: [{ tenant_id: TENANT_ID, role: "admin" }],
+        }),
+        { status: 200 },
+      ),
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:members");
+  const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+  window.history.pushState({}, "", "/admin/members");
+  render(<App />);
+  await screen.findByText("Members (2)");
+
+  expect(screen.getByTestId("data-freshness")).toBeInTheDocument();
+  // Role "admin" sees add member controls
+  expect(screen.getByLabelText("Email")).toBeInTheDocument();
+
+  const summary = screen.getByRole("region", { name: "Member summary" });
+  expect(within(summary).getByText("Total Members")).toBeInTheDocument();
+  expect(within(summary).getByText("Admins")).toBeInTheDocument();
+  expect(within(summary).getByText("Standard Members")).toBeInTheDocument();
+  expect(within(summary).getByText("Viewers")).toBeInTheDocument();
+
+  const table = screen.getByRole("table");
+  fireEvent.change(screen.getByLabelText("Search members"), { target: { value: "bob" } });
+  expect(within(table).queryByText("alice@example.com")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(within(table).getByText("alice@example.com")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+  expect(createObjectUrlSpy).toHaveBeenCalledWith(expect.any(Blob));
+
+  createObjectUrlSpy.mockRestore();
+  revokeObjectUrlSpy.mockRestore();
+  clickSpy.mockRestore();
+});

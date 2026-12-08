@@ -4,10 +4,12 @@ import type { MemberRecord, TenantRole } from "../../api/admin-members";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
+import { DataFreshness } from "../../components/ui/data-freshness";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Input } from "../../components/ui/input";
 import { LoadingState } from "../../components/ui/loading-state";
+import { MetricCard } from "../../components/ui/metric-card";
 import { Panel } from "../../components/ui/panel";
 import { Select, SelectOption } from "../../components/ui/select";
 import { TablePanel } from "../../components/ui/table-panel";
@@ -15,10 +17,19 @@ import { CopyableText } from "../../components/ui/copy-button";
 import { useAuth } from "../../hooks/useAuth";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useRuntime } from "../../hooks/useRuntime";
-import { roleLabel, roleTone } from "./admin-utils";
+import { isTenantAdminRole, roleLabel, roleTone } from "./admin-utils";
 import { AdminSurfaceNav } from "./AdminSurfaceNav";
 
 const ROLES: TenantRole[] = ["tenant_admin", "member", "viewer"];
+
+function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
 
 function formatJoinedDate(iso?: string): string {
   if (!iso) return "—";
@@ -42,7 +53,7 @@ export function MemberManagementPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"" | TenantRole>("");
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, dataUpdatedAt, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["admin-members", tenantId],
     queryFn: () => runtime.members.list(tenantId),
     enabled: !!tenantId,
@@ -50,7 +61,7 @@ export function MemberManagementPage() {
   });
 
   const myMembership = me?.tenants?.find((t) => t.tenant_id === tenantId);
-  const isAdmin = myMembership?.role === "tenant_admin";
+  const isAdmin = isTenantAdminRole(myMembership?.role);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["admin-members", tenantId] });
 
@@ -131,6 +142,10 @@ export function MemberManagementPage() {
   }
 
   const members = data?.members ?? [];
+  const adminCount = members.filter((m) => isTenantAdminRole(m.role)).length;
+  const standardCount = members.filter((m) => m.role === "member").length;
+  const viewerCount = members.filter((m) => m.role === "viewer").length;
+  const hasFilters = Boolean(searchQuery.trim() || roleFilter);
 
   const filteredMembers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -144,21 +159,53 @@ export function MemberManagementPage() {
     });
   }, [members, roleFilter, searchQuery]);
 
+  function handleExportCsv() {
+    const headers = ["user_id", "name", "email", "role", "joined_at"];
+    const rows = filteredMembers.map((m) =>
+      [m.user_id, m.name ?? "", m.email, m.role, m.joined_at ?? ""].map(escapeCsvCell).join(","),
+    );
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `members-${tenantId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   if (isLoading) return <LoadingState>Loading members…</LoadingState>;
 
   return (
     <section className="page-stack">
-      <div className="page-header">
+      <div className="page-header flex-wrap gap-3">
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Administration</div>
-          <h1>Members</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1>Members</h1>
+            <DataFreshness dataUpdatedAt={dataUpdatedAt} />
+          </div>
           <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">
             Manage who has access to this tenant. Only tenant admins can make changes.
           </p>
         </div>
+        {members.length > 0 && (
+          <Button variant="secondary" disabled={filteredMembers.length === 0} onClick={handleExportCsv}>
+            Export CSV
+          </Button>
+        )}
       </div>
 
       <AdminSurfaceNav />
+
+      {members.length > 0 && (
+        <section aria-label="Member summary" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <MetricCard label="Total Members" value={members.length} tone="info" />
+          <MetricCard label="Admins" value={adminCount} tone="good" />
+          <MetricCard label="Standard Members" value={standardCount} tone="info" />
+          <MetricCard label="Viewers" value={viewerCount} tone="neutral" />
+        </section>
+      )}
 
       {statusMsg && (
         <p className="text-sm text-[var(--text)]" role="status">
@@ -242,6 +289,17 @@ export function MemberManagementPage() {
                     </SelectOption>
                   ))}
                 </Select>
+                {hasFilters && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setSearchQuery("");
+                      setRoleFilter("");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                )}
               </div>
             ) : undefined
           }

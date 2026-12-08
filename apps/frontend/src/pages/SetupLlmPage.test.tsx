@@ -417,4 +417,31 @@ describe("SetupLlmPage", () => {
     renderPage();
     expect(await screen.findByText("Configured")).toBeInTheDocument();
   });
+
+  test("shows Verify in Query Workbench link when configured, and Reset reverts dirty draft fields", async () => {
+    mockGetConfig.mockResolvedValue({
+      ...BASE_CONFIG,
+      llm_key_configured: true,
+      llm_url: "https://api.openai.com/v1",
+      llm_model: "gpt-4o-mini",
+    });
+
+    renderPage();
+    expect(await screen.findByText("Configured")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Verify in Query Workbench/i })).toHaveAttribute(
+      "href",
+      "/workbench",
+    );
+
+    const urlInput = screen.getByTestId("llm-url-input") as HTMLInputElement;
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+
+    fireEvent.change(urlInput, { target: { value: "http://custom:8000/v1" } });
+    expect(urlInput.value).toBe("http://custom:8000/v1");
+
+    const resetBtn = screen.getByRole("button", { name: "Reset" });
+    fireEvent.click(resetBtn);
+    expect(urlInput.value).toBe("https://api.openai.com/v1");
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+  });
 });

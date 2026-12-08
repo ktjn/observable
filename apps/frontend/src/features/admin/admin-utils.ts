@@ -49,10 +49,16 @@ export function buildUsageReportCsv(report: TenantUsageReportResponse): string {
   return ["metric,value", ...rows.map(([k, v]) => `"${k}","${String(v).replace(/"/g, '""')}"`)].join("\n");
 }
 
+export function isTenantAdminRole(role?: string): boolean {
+  return role === "tenant_admin" || role === "admin";
+}
+
 export function roleLabel(role?: string): string {
   switch (role) {
     case "tenant_admin":
       return "Tenant admin";
+    case "admin":
+      return "Admin";
     case "project_admin":
       return "Project admin";
     case "member":
@@ -67,6 +73,7 @@ export function roleLabel(role?: string): string {
 export function roleTone(role?: string): BadgeTone {
   switch (role) {
     case "tenant_admin":
+    case "admin":
       return "good";
     case "project_admin":
       return "info";
