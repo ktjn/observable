@@ -1,11 +1,13 @@
 import { dispatch } from "../runtime/requestTransport";
 
-export const OTLP_GRPC_ENDPOINT = "http://localhost:4317";
-export const OTLP_HTTP_JSON_TRACES = "http://localhost:4318/v1/traces";
-export const OTLP_HTTP_JSON_METRICS = "http://localhost:4318/v1/metrics";
-export const OTLP_HTTP_JSON_LOGS = "http://localhost:4318/v1/logs";
-export const LOCAL_DEV_API_KEY = "dev-api-key-0000";
-export const REDACTED_LOCAL_API_KEY = "dev-api-key-...-0000";
+export const OTLP_GRPC_ENDPOINT = import.meta.env.VITE_OTLP_GRPC_ENDPOINT || "http://localhost:4317";
+const OTLP_HTTP_BASE = (import.meta.env.VITE_OTLP_HTTP_ENDPOINT || "http://localhost:4318").replace(
+  /\/+$/,
+  "",
+);
+export const OTLP_HTTP_JSON_TRACES = `${OTLP_HTTP_BASE}/v1/traces`;
+export const OTLP_HTTP_JSON_METRICS = `${OTLP_HTTP_BASE}/v1/metrics`;
+export const OTLP_HTTP_JSON_LOGS = `${OTLP_HTTP_BASE}/v1/logs`;
 
 export interface FirstSignalStatus {
   state: "detected" | "waiting" | "error";
@@ -19,7 +21,6 @@ export async function getFirstSignalStatus(_tenantId: string): Promise<FirstSign
     return await dispatch<FirstSignalStatus>({
       method: "GET",
       path: "/v1/setup/status",
-      headers: { "x-api-key": LOCAL_DEV_API_KEY },
     });
   } catch {
     return { state: "error", traces: 0, logs: 0, metrics: 0 };
@@ -44,7 +45,6 @@ export async function getConfig(_tenantId: string): Promise<PlatformConfig> {
   return dispatch<PlatformConfig>({
     method: "GET",
     path: "/v1/config",
-    headers: { "x-api-key": LOCAL_DEV_API_KEY },
   });
 }
 
@@ -69,7 +69,6 @@ export async function saveLlmConfig(_tenantId: string, params: SaveLlmConfigPara
     method: "PUT",
     path: "/v1/config/llm",
     body,
-    headers: { "x-api-key": LOCAL_DEV_API_KEY },
   });
 }
 
@@ -102,7 +101,6 @@ export async function fetchAvailableModels(
       method: "POST",
       path: "/v1/config/llm/models",
       body,
-      headers: { "x-api-key": LOCAL_DEV_API_KEY },
     });
   } catch (err) {
     return {

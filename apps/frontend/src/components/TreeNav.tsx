@@ -8,6 +8,7 @@ export type NavTreeItem = {
   to?: string;
   exact?: boolean;
   icon?: LucideIcon;
+  defaultExpanded?: boolean;
   children?: NavTreeItem[];
 };
 
@@ -57,7 +58,7 @@ function hasActiveChild(pathname: string, search: string, item: NavTreeItem): bo
 function getInitiallyExpanded(items: NavTreeItem[], pathname: string, search: string): Set<string> {
   const expanded = new Set<string>();
   for (const item of items) {
-    if (item.children && hasActiveChild(pathname, search, item)) {
+    if (item.children && (item.defaultExpanded || hasActiveChild(pathname, search, item))) {
       expanded.add(item.id);
     }
   }

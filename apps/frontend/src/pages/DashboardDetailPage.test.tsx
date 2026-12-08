@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import type * as dashboardsApi from "../api/dashboards";
@@ -488,4 +488,36 @@ test("supports Close on template library, Markdown template, Edit drawer outside
       expect.objectContaining({ service_name: "payments" }),
     ),
   );
+});
+
+test("resets EditPanelForm state when switching edited panels and preserves form on failed save", async () => {
+  getMock.mockResolvedValue({
+    ...dashboard,
+    panels: [
+      dashboard.panels[0],
+      {
+        ...dashboard.panels[1],
+        title: "Second Panel",
+        content: "Second content",
+      },
+    ],
+  });
+  updateMock.mockRejectedValueOnce(new Error("Save failed: 500"));
+
+  renderPage();
+  await screen.findByRole("heading", { name: "Checkout Health" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit panel Error logs" }));
+  const drawer = screen.getByRole("complementary", { name: "Edit panel drawer" });
+  expect((within(drawer).getByLabelText("Title") as HTMLInputElement).value).toBe("Error logs");
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit panel Second Panel" }));
+  const switchedTitleInput = within(
+    screen.getByRole("complementary", { name: "Edit panel drawer" }),
+  ).getByLabelText("Title") as HTMLInputElement;
+  expect(switchedTitleInput.value).toBe("Second Panel");
+
+  fireEvent.submit(switchedTitleInput.closest("form") as HTMLFormElement);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Save failed/i);
+  expect(screen.getByRole("complementary", { name: "Edit panel drawer" })).toBeInTheDocument();
 });

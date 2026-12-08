@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import type { ServiceSummary, TopologyEdge } from "../api/services";
 import { useRuntime } from "../hooks/useRuntime";
 import { Button } from "../components/ui/button";
@@ -82,11 +82,15 @@ function SortIndicator({
 }
 
 export default function ServicesPage() {
+  const { focus } = useSearch({ strict: false }) as { focus?: "experience" };
+  const isExperienceFocus = focus === "experience";
   const [view, setView] = useState<ViewMode>("list");
   const [environment, setEnvironment] = useState<string>("all");
   const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState<keyof ServiceSummary>("service_name");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
+  const [sortBy, setSortBy] = useState<keyof ServiceSummary>(
+    isExperienceFocus ? "error_rate" : "service_name",
+  );
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(isExperienceFocus ? "desc" : "asc");
   const { tenantId, environment: globalEnvironment } = useTenantContext();
   const dateRange = useGlobalDateRange();
   const runtime = useRuntime();
@@ -242,8 +246,10 @@ export default function ServicesPage() {
     <section className="page-stack">
       <div className="page-header">
         <div>
-          <div className="text-xs font-bold uppercase text-[var(--muted)]">Catalog</div>
-          <h1>Services</h1>
+          <div className="text-xs font-bold uppercase text-[var(--muted)]">
+            {isExperienceFocus ? "Customer Experience" : "Services"}
+          </div>
+          <h1>{isExperienceFocus ? "Customer Experience & Service Impact" : "Services"}</h1>
         </div>
         <div className="flex items-center gap-3">
           <Link to="/catalog" className="secondary-link">
@@ -296,6 +302,23 @@ export default function ServicesPage() {
           }}
         />
       </div>
+
+      {isExperienceFocus && (
+        <section
+          aria-label="Customer experience focus"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--muted)]"
+        >
+          <span>Prioritizing services by error rate and latency impact on customer journeys.</span>
+          <div className="flex items-center gap-3">
+            <Link to="/catalog" search={{ view: "overview" }} className="text-[var(--brand)] hover:underline">
+              Service health overview →
+            </Link>
+            <Link to="/services" className="text-[var(--brand)] hover:underline">
+              Show all services
+            </Link>
+          </div>
+        </section>
+      )}
 
       {view === "list" && (
         <>

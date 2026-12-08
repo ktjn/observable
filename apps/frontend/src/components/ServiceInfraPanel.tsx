@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { InfrastructureEntitySummary } from "../api/infrastructure";
 import { Badge, HealthDot } from "./ui/badge";
@@ -45,18 +46,18 @@ export function ServiceInfraPanel({ serviceName }: Props) {
 }
 
 function EntityCard({ entity }: { entity: InfrastructureEntitySummary }) {
-  const href = `/infrastructure/${entity.entity_type}/${encodeURIComponent(entity.entity_id)}`;
   return (
     <div className="flex items-center gap-3 border-b border-[var(--border)] py-2 last:border-0">
       <Badge tone="info" className="min-w-[72px] justify-center">
         {entity.entity_type}
       </Badge>
-      <a
-        href={href}
+      <Link
+        to="/infrastructure/$entityType/$entityId"
+        params={{ entityType: entity.entity_type, entityId: entity.entity_id }}
         className="flex-1 min-w-0 font-[650] text-[var(--text)] no-underline hover:text-[var(--brand-strong)]"
       >
         {entity.display_name}
-      </a>
+      </Link>
       <HealthDot state={entity.health_state} />
       {entity.cpu_usage !== null && (
         <span className="text-[var(--muted)] text-xs">CPU {Math.round(entity.cpu_usage * 100)}%</span>

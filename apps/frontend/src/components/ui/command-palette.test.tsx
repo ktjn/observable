@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { CommandPalette } from "./command-palette";
 import type { RuntimeApi } from "../../runtime/types";
+import { recordRecentEntry } from "../../utils/navigationContext";
 
 const mockNavigate = vi.fn();
 
@@ -10,6 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 beforeEach(() => {
+  window.localStorage.clear();
   mockNavigate.mockClear();
 });
 
@@ -101,13 +103,13 @@ test("includes admin, setup, and compare trace navigation entries", () => {
   const input = screen.getByRole("combobox");
 
   fireEvent.change(input, { target: { value: "members" } });
-  expect(screen.getByText("Admin Members")).toBeInTheDocument();
+  expect(screen.getByText("Admin: Members")).toBeInTheDocument();
 
   fireEvent.change(input, { target: { value: "tokens" } });
-  expect(screen.getByText("API Tokens")).toBeInTheDocument();
+  expect(screen.getByText("Admin: Tokens")).toBeInTheDocument();
 
   fireEvent.change(input, { target: { value: "identity" } });
-  expect(screen.getByText("Identity Settings")).toBeInTheDocument();
+  expect(screen.getByText("Admin: Identity")).toBeInTheDocument();
 
   fireEvent.change(input, { target: { value: "compare traces" } });
   expect(screen.getByText("Compare Traces")).toBeInTheDocument();
@@ -152,4 +154,44 @@ test("searches dashboards, alert rules, and infrastructure entities via runtime"
   fireEvent.change(input, { target: { value: "Checkout Latency Dashboard" } });
   fireEvent.click(screen.getByText("Dashboard: Checkout Latency Dashboard"));
   expect(mockNavigate).toHaveBeenCalledWith({ to: "/dashboards/dash-1" });
+});
+
+test("shows recent entries on empty query and clears cached results on tenant switch", async () => {
+  recordRecentEntry({
+    pathAndSearch: "/services/checkout",
+    label: "Service: checkout",
+    kind: "service",
+  });
+
+  let resolveSecondTenant!: (value: { items: Array<{ dashboard_id: string; name: string }> }) => void;
+  const listDashboards = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [{ dashboard_id: "d-1", name: "Tenant One Board" }] })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecondTenant = resolve;
+        }),
+    );
+
+  const mockRuntime = {
+    dashboards: { list: listDashboards },
+  } as unknown as RuntimeApi;
+
+  const { rerender } = render(
+    <CommandPalette open={true} onClose={vi.fn()} tenantId="t-1" runtime={mockRuntime} />,
+  );
+
+  expect(screen.getByText("Service: checkout")).toBeInTheDocument();
+  expect(screen.getByText("Recent")).toBeInTheDocument();
+
+  const input = screen.getByRole("combobox");
+  fireEvent.change(input, { target: { value: "Tenant One" } });
+  await waitFor(() => expect(screen.getByText("Dashboard: Tenant One Board")).toBeInTheDocument());
+
+  rerender(<CommandPalette open={true} onClose={vi.fn()} tenantId="t-2" runtime={mockRuntime} />);
+  fireEvent.change(input, { target: { value: "Tenant One" } });
+  expect(screen.queryByText("Dashboard: Tenant One Board")).not.toBeInTheDocument();
+
+  resolveSecondTenant({ items: [] });
 });

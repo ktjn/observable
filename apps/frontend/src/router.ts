@@ -115,6 +115,9 @@ const servicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/services",
   component: ServicesPage,
+  validateSearch: (search: Record<string, unknown>) => ({
+    focus: search.focus === "experience" ? ("experience" as const) : undefined,
+  }),
 });
 const setupRoute = createRoute({
   getParentRoute: () => rootRoute,

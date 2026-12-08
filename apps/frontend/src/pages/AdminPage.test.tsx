@@ -120,7 +120,7 @@ test("renders the tenant usage report for the admin overview", async () => {
 
   const nav = screen.getByRole("navigation", { name: "Admin console sections" });
   expect(within(nav).getByRole("link", { name: "Identity" })).toHaveAttribute("href", "/admin/identity");
-  expect(within(nav).getByRole("link", { name: "Setup" })).toHaveAttribute("href", "/setup");
+  expect(within(nav).getByRole("link", { name: "Ingest" })).toHaveAttribute("href", "/setup");
   expect(within(nav).getByRole("link", { name: "Tokens" })).toHaveAttribute("href", "/setup/tokens");
   expect(within(nav).getByRole("link", { name: "LLM" })).toHaveAttribute("href", "/setup/llm");
   expect(screen.queryByRole("heading", { name: "Identity provider" })).not.toBeInTheDocument();

@@ -20,6 +20,7 @@ import { NotebookBlock } from "./NotebookBlock";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { Button } from "../../components/ui/button";
+import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 
 const BASE_IR_BY_SIGNAL: Record<Exclude<WorkbenchSignal, "markdown">, NlqIrLike> = {
   metrics: {
@@ -62,8 +63,14 @@ export default function QueryWorkbench() {
   );
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(notebook.title);
-  const [promoteStatus, setPromoteStatus] = useState<string | null>(null);
+  const [promoteResult, setPromoteResult] = useState<{
+    message: string;
+    dashboardId?: string;
+    isError?: boolean;
+  } | null>(null);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const requestSeqRef = useRef<Map<string, number>>(new Map());
+  const blockCounterRef = useRef(0);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -102,8 +109,22 @@ export default function QueryWorkbench() {
     setRunStateById((current) => ({ ...current, [id]: nextRuntime }));
   }
 
+  function nextBlockId(signal: WorkbenchSignal): string {
+    const existingIds = new Set(notebook.blocks.map((b) => b.id));
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      const candidate = `${signal}-${crypto.randomUUID().slice(0, 8)}`;
+      if (!existingIds.has(candidate)) return candidate;
+    }
+    let candidate: string;
+    do {
+      blockCounterRef.current += 1;
+      candidate = `${signal}-${blockCounterRef.current}`;
+    } while (existingIds.has(candidate));
+    return candidate;
+  }
+
   function addBlock(signal: WorkbenchSignal) {
-    const newBlock = createWorkbenchBlock(signal, `${signal}-${notebook.blocks.length + 1}`);
+    const newBlock = createWorkbenchBlock(signal, nextBlockId(signal));
     updateNotebook((current) => ({
       ...current,
       activeBlockId: newBlock.id,
@@ -215,24 +236,30 @@ export default function QueryWorkbench() {
 
   async function promoteBlock(block: NotebookStateV1["blocks"][number]) {
     if (block.signal === "markdown" || typeof runtime.dashboards?.create !== "function") return;
-    setPromoteStatus(null);
+    setPromoteResult(null);
     try {
-      await runtime.dashboards.create(tenantId, {
+      const created = await runtime.dashboards.create(tenantId, {
         name: `${notebook.title} — ${block.signal}`,
         panels: [
           {
             title: `${block.signal} panel`,
             panel_kind: "query",
             query_kind: block.signal,
-            query_text: block.mode === "nlq" ? block.draft : undefined,
+            query_text: block.draft.trim() || undefined,
             filters: {},
             preset: null,
           },
         ],
       });
-      setPromoteStatus("Promoted block to dashboard.");
+      setPromoteResult({
+        message: "Promoted block to dashboard.",
+        dashboardId: created?.dashboard_id,
+      });
     } catch (err) {
-      setPromoteStatus(err instanceof Error ? err.message : "Failed to promote block.");
+      setPromoteResult({
+        message: err instanceof Error ? err.message : "Failed to promote block.",
+        isError: true,
+      });
     }
   }
 
@@ -292,12 +319,21 @@ export default function QueryWorkbench() {
         </div>
       </div>
 
-      {promoteStatus && (
+      {promoteResult && (
         <div
-          role="status"
-          className="rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs"
+          role={promoteResult.isError ? "alert" : "status"}
+          className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-xs"
         >
-          {promoteStatus}
+          <span>{promoteResult.message}</span>
+          {promoteResult.dashboardId && (
+            <Link
+              to="/dashboards/$dashboardId"
+              params={{ dashboardId: promoteResult.dashboardId }}
+              className="font-medium text-[var(--brand)] hover:underline"
+            >
+              Open dashboard →
+            </Link>
+          )}
         </div>
       )}
 
@@ -319,7 +355,31 @@ export default function QueryWorkbench() {
               updateNotebook((current) => ({ ...current, activeBlockId: block.id }));
             }}
             onModeChange={(mode) => {
-              updateBlock(block.id, (current) => ({ ...current, mode }));
+              const blockState = runStateById[block.id];
+              updateBlock(block.id, (current) => {
+                let nextDraft = current.draft;
+                if (mode === "raw" && current.mode === "nlq" && blockState?.status === "result") {
+                  let isAlreadyJson = false;
+                  try {
+                    JSON.parse(current.draft);
+                    isAlreadyJson = true;
+                  } catch {
+                    isAlreadyJson = false;
+                  }
+                  if (!isAlreadyJson) {
+                    const ir =
+                      blockState.response.type === "ir"
+                        ? blockState.response.ir
+                        : blockState.response.type === "frame"
+                          ? blockState.response.frame.nlq_ir
+                          : undefined;
+                    if (ir) {
+                      nextDraft = JSON.stringify(ir, null, 2);
+                    }
+                  }
+                }
+                return { ...current, mode, draft: nextDraft };
+              });
             }}
             onDraftChange={(value) => {
               updateBlock(block.id, (current) => ({ ...current, draft: value }));
@@ -352,15 +412,31 @@ export default function QueryWorkbench() {
         <Button
           variant="secondary"
           className="min-h-8 px-2 text-xs"
-          onClick={() => {
-            setNotebook(createStarterWorkbenchState());
-            setRunStateById(createIdleWorkbenchQueryStateMap(["metrics", "logs", "traces"]));
-          }}
+          onClick={() => setConfirmResetOpen(true)}
         >
           Reset notebook
         </Button>
         <span className="self-center">Current block: {notebook.activeBlockId}</span>
       </div>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Reset Notebook"
+        description="Reset the notebook to the starter template? Unsaved edits in all blocks will be cleared."
+        confirmLabel="Confirm Reset"
+        cancelLabel="Cancel"
+        variant="destructive"
+        onConfirm={() => {
+          for (const b of notebook.blocks) {
+            requestSeqRef.current.set(b.id, (requestSeqRef.current.get(b.id) ?? 0) + 1);
+          }
+          setNotebook(createStarterWorkbenchState());
+          setRunStateById(createIdleWorkbenchQueryStateMap(["metrics", "logs", "traces"]));
+          setPromoteResult(null);
+          setConfirmResetOpen(false);
+        }}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   );
 }

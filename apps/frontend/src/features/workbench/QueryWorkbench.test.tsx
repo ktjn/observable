@@ -13,12 +13,25 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     Link: ({
       children,
       to,
+      params,
       ...props
-    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string; children?: React.ReactNode }) => (
-      <a href={to ?? "#"} {...props}>
-        {children}
-      </a>
-    ),
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      children?: React.ReactNode;
+    }) => {
+      let href = to ?? "#";
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          href = href.replace(`$${k}`, encodeURIComponent(v));
+        }
+      }
+      return (
+        <a href={href} {...props}>
+          {children}
+        </a>
+      );
+    },
   };
 });
 
@@ -394,5 +407,46 @@ describe("QueryWorkbench", () => {
 
     fireEvent.click(within(metricsBlock).getByRole("button", { name: "Promote to dashboard" }));
     await waitFor(() => expect(mockCreateDashboard).toHaveBeenCalled());
+  });
+
+  test("generates unique block IDs after deleting and adding blocks, confirms reset, and links promoted dashboard", async () => {
+    mockSubmit.mockResolvedValue(FRAME_RESPONSE);
+    mockCreateDashboard.mockResolvedValue({ dashboard_id: "dash-wb-99" });
+    renderWorkbench();
+
+    // Remove logs block, then add a new logs block and a second metrics block — IDs must remain unique
+    fireEvent.click(
+      within(screen.getByTestId("workbench-block-logs")).getByRole("button", { name: "Remove" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "+ Logs" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Metrics" }));
+
+    const list = screen.getByTestId("workbench-block-list");
+    const ids = Array.from(list.children).map((el) => el.getAttribute("data-testid"));
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // Promote a Raw IR block and check link
+    const metricsBlock = screen.getByTestId("workbench-block-metrics");
+    fireEvent.click(within(metricsBlock).getByRole("button", { name: "Raw" }));
+    fireEvent.change(within(metricsBlock).getByLabelText("Raw IR editor"), {
+      target: { value: '{"operation":"catalog"}' },
+    });
+    fireEvent.click(within(metricsBlock).getByTestId("workbench-run-metrics"));
+    await waitFor(() =>
+      expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument(),
+    );
+    fireEvent.click(within(metricsBlock).getByRole("button", { name: "Promote to dashboard" }));
+    await waitFor(() => expect(mockCreateDashboard).toHaveBeenCalled());
+    expect(mockCreateDashboard.mock.calls[0]?.[1]?.panels?.[0]?.query_text).toBe('{"operation":"catalog"}');
+    expect(await screen.findByRole("link", { name: /Open dashboard/i })).toHaveAttribute(
+      "href",
+      "/dashboards/dash-wb-99",
+    );
+
+    // Reset notebook requires confirmation
+    fireEvent.click(screen.getByRole("button", { name: "Reset notebook" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Reset" }));
+    expect(screen.getByTestId("workbench-block-list").children).toHaveLength(3);
   });
 });

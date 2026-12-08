@@ -103,6 +103,7 @@ export default function DashboardDetailPage() {
   const [editingName, setEditingName] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [stagedLayout, setStagedLayout] = useState<LayoutItem[] | null>(null);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
 
   const { data, isLoading, error, dataUpdatedAt } = useQuery({
@@ -113,7 +114,11 @@ export default function DashboardDetailPage() {
   const updateMutation = useMutation({
     mutationFn: (next: UpdateDashboardRequest) => runtime.dashboards.update(tenantId, dashboardId, next),
     onSuccess: (updated) => {
+      setMutationError(null);
       queryClient.setQueryData(["dashboard", tenantId, dashboardId], updated);
+    },
+    onError: (err) => {
+      setMutationError(err instanceof Error ? err.message : "Failed to save dashboard changes.");
     },
   });
 
@@ -137,8 +142,12 @@ export default function DashboardDetailPage() {
       });
     },
     onSuccess: (created) => {
+      setMutationError(null);
       queryClient.invalidateQueries({ queryKey: ["dashboards", tenantId] });
       router.navigate({ to: `/dashboards/${created.dashboard_id}` });
+    },
+    onError: (err) => {
+      setMutationError(err instanceof Error ? err.message : "Failed to duplicate dashboard.");
     },
   });
 
@@ -174,10 +183,17 @@ export default function DashboardDetailPage() {
 
   function deletePanel(panelId: string) {
     if (!data) return;
-    updateMutation.mutate({
-      name: data.name,
-      panels: data.panels.filter((p) => p.panel_id !== panelId).map(panelToUpdate),
-    });
+    updateMutation.mutate(
+      {
+        name: data.name,
+        panels: data.panels.filter((p) => p.panel_id !== panelId).map(panelToUpdate),
+      },
+      {
+        onSuccess: () => {
+          setDeletePanelTarget(null);
+        },
+      },
+    );
   }
 
   function addPanel(newPanel: {
@@ -202,11 +218,17 @@ export default function DashboardDetailPage() {
       layout: { x: 0, y, w: 12, h: 4 },
       time_range: { mode: "global" },
     };
-    updateMutation.mutate({
-      name: data.name,
-      panels: [...data.panels.map(panelToUpdate), panel],
-    });
-    setAddPanelMode(null);
+    updateMutation.mutate(
+      {
+        name: data.name,
+        panels: [...data.panels.map(panelToUpdate), panel],
+      },
+      {
+        onSuccess: () => {
+          setAddPanelMode(null);
+        },
+      },
+    );
   }
 
   function addTemplatePanel(template: PanelTemplate) {
@@ -224,11 +246,17 @@ export default function DashboardDetailPage() {
       layout: { x: 0, y, w: 12, h: 4 },
       time_range: { mode: "global" },
     };
-    updateMutation.mutate({
-      name: data.name,
-      panels: [...data.panels.map(panelToUpdate), panel],
-    });
-    setAddPanelMode(null);
+    updateMutation.mutate(
+      {
+        name: data.name,
+        panels: [...data.panels.map(panelToUpdate), panel],
+      },
+      {
+        onSuccess: () => {
+          setAddPanelMode(null);
+        },
+      },
+    );
   }
 
   function editPanel(
@@ -243,23 +271,29 @@ export default function DashboardDetailPage() {
     },
   ) {
     if (!data) return;
-    updateMutation.mutate({
-      name: data.name,
-      panels: data.panels.map((p) =>
-        p.panel_id !== panelId
-          ? panelToUpdate(p)
-          : {
-              ...panelToUpdate(p),
-              title: changes.title,
-              panel_kind: changes.panel_kind,
-              query_kind: changes.query_kind,
-              service: changes.service,
-              query_text: changes.query_text,
-              content: changes.content,
-            },
-      ),
-    });
-    setEditingPanelId(null);
+    updateMutation.mutate(
+      {
+        name: data.name,
+        panels: data.panels.map((p) =>
+          p.panel_id !== panelId
+            ? panelToUpdate(p)
+            : {
+                ...panelToUpdate(p),
+                title: changes.title,
+                panel_kind: changes.panel_kind,
+                query_kind: changes.query_kind,
+                service: changes.service,
+                query_text: changes.query_text,
+                content: changes.content,
+              },
+        ),
+      },
+      {
+        onSuccess: () => {
+          setEditingPanelId(null);
+        },
+      },
+    );
   }
 
   function renameDashboard(name: string) {
@@ -267,8 +301,14 @@ export default function DashboardDetailPage() {
       setEditingName(false);
       return;
     }
-    updateMutation.mutate({ name: name.trim(), panels: data.panels.map(panelToUpdate) });
-    setEditingName(false);
+    updateMutation.mutate(
+      { name: name.trim(), panels: data.panels.map(panelToUpdate) },
+      {
+        onSuccess: () => {
+          setEditingName(false);
+        },
+      },
+    );
   }
 
   if (isLoading) return <LoadingState>Loading dashboard…</LoadingState>;
@@ -355,6 +395,18 @@ export default function DashboardDetailPage() {
         </div>
       </div>
 
+      {mutationError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded border border-[var(--bad)] bg-[var(--danger-bg)] px-3 py-2 text-xs text-[var(--danger-text)]"
+        >
+          <span>{mutationError}</span>
+          <button type="button" className="text-xs underline" onClick={() => setMutationError(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <Panel>
         <div
           data-testid="dashboard-governance-meta"
@@ -414,6 +466,7 @@ export default function DashboardDetailPage() {
           return targetPanel ? (
             <aside aria-label="Edit panel drawer">
               <EditPanelForm
+                key={targetPanel.panel_id}
                 panel={targetPanel}
                 onSave={(changes) => editPanel(targetPanel.panel_id, changes)}
                 onCancel={() => setEditingPanelId(null)}
@@ -475,7 +528,6 @@ export default function DashboardDetailPage() {
         isPending={updateMutation.isPending}
         onConfirm={() => {
           if (deletePanelTarget) deletePanel(deletePanelTarget.panel_id);
-          setDeletePanelTarget(null);
         }}
         onCancel={() => setDeletePanelTarget(null)}
       />
@@ -770,7 +822,8 @@ function DashboardPanelView({
           <button
             type="button"
             aria-label={`Edit panel ${panel.title}`}
-            className="flex h-7 items-center px-2 text-xs text-[var(--muted)] hover:text-[var(--text)] focus:outline-none"
+            disabled={editMode}
+            className="flex h-7 items-center px-2 text-xs text-[var(--muted)] hover:text-[var(--text)] focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={onEdit}
           >
             Edit
@@ -778,7 +831,8 @@ function DashboardPanelView({
           <button
             type="button"
             aria-label={`Delete panel ${panel.title}`}
-            className="flex h-7 w-7 items-center justify-center text-[var(--muted)] hover:text-[var(--bad)] focus:outline-none"
+            disabled={editMode}
+            className="flex h-7 w-7 items-center justify-center text-[var(--muted)] hover:text-[var(--bad)] focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={onDelete}
           >
             ×
@@ -786,7 +840,7 @@ function DashboardPanelView({
         </>
       }
     >
-      <div className="h-full min-h-[100px]">
+      <div className="h-full min-h-[100px] overflow-auto">
         {panel.panel_kind === "text" ? (
           <TextPanel panel={panel} />
         ) : (

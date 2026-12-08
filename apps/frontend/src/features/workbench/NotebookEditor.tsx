@@ -65,6 +65,9 @@ export function NotebookEditor({ value, mode, onChange, onRunShortcut, disabled 
       data-testid="workbench-editor"
       aria-labelledby={labelId}
       onKeyDown={(event) => {
+        if (event.defaultPrevented) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.(".monaco-editor")) return;
         if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !disabled) {
           event.preventDefault();
           onRunShortcut?.();

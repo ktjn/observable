@@ -6,6 +6,31 @@ import { useAuth } from "../hooks/useAuth";
 import { useAccessContext } from "../hooks/useAccessContext";
 import { initiateLogin } from "../api/auth";
 import { closeAllViewSubscriptions } from "../runtime/viewSubscriptionManager";
+import {
+  useTheme,
+  type ThemePreference,
+  type ContrastPreference,
+  type PalettePreference,
+} from "../lib/theme";
+import { useTimeDisplay, TIME_FORMAT_OPTIONS, type TimeFormat } from "../lib/timeDisplay";
+
+const THEME_OPTIONS: { label: string; value: ThemePreference }[] = [
+  { label: "Light", value: "light" },
+  { label: "Dark", value: "dark" },
+  { label: "Sys", value: "system" },
+];
+
+const CONTRAST_OPTIONS: { label: string; value: ContrastPreference }[] = [
+  { label: "Default", value: "default" },
+  { label: "More", value: "more" },
+];
+
+const PALETTE_OPTIONS: { label: string; value: PalettePreference }[] = [
+  { label: "Designed", value: "designed" },
+  { label: "Slate Indigo", value: "slate-indigo" },
+  { label: "Obsidian Blue", value: "obsidian-blue" },
+  { label: "Deep Charcoal", value: "charcoal-primer" },
+];
 
 function formatElevationRemaining(expiresAt: string | undefined): string | null {
   if (!expiresAt) return null;
@@ -24,17 +49,45 @@ export function UserMenu() {
   const runtime = useRuntime();
   const { data: user, isLoading } = useAuth();
   const { tenantName, role, isElevated, elevation, impersonating } = useAccessContext();
+  const {
+    preference,
+    setPreference,
+    contrastPreference,
+    setContrastPreference,
+    palettePreference,
+    setPalettePreference,
+  } = useTheme();
+  const { format, setFormat } = useTimeDisplay();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [, setElevationTick] = useState(0);
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
   const logoutMutation = useMutation({
     mutationFn: () => runtime.auth.logout(),
     onSuccess: () => {
+      setLogoutError(null);
       closeAllViewSubscriptions();
       queryClient.clear();
       initiateLogin();
     },
+    onError: (err) => {
+      setLogoutError(err instanceof Error ? err.message : "Failed to sign out. Please try again.");
+    },
   });
+
+  useEffect(() => {
+    if (!isElevated || !elevation?.expires_at) return;
+    const expiresMs = Date.parse(elevation.expires_at);
+    if (!Number.isFinite(expiresMs)) return;
+    const remainingMs = expiresMs - Date.now();
+    if (remainingMs <= 0) return;
+    const intervalMs = remainingMs < 60_000 ? 1000 : 15_000;
+    const timer = window.setInterval(() => {
+      setElevationTick((t) => t + 1);
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [isElevated, elevation?.expires_at]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -96,16 +149,17 @@ export function UserMenu() {
           className="context-pill inline-flex items-center gap-1 text-xs text-[var(--text)]"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
+          aria-label={user.email ? `Account menu for ${user.email}` : "Account menu"}
           onClick={() => setMenuOpen((prev) => !prev)}
         >
-          <span>{user.email}</span>
+          <span>{user.email || "Account"}</span>
           <span aria-hidden="true">▾</span>
         </button>
         {menuOpen && (
           <div
             role="menu"
             aria-label="Account menu"
-            className="absolute right-0 top-full z-30 mt-1 min-w-[220px] rounded border border-[var(--border-strong)] bg-[var(--surface)] p-2 text-xs shadow-md"
+            className="absolute right-0 top-full z-30 mt-1 min-w-[240px] rounded border border-[var(--border-strong)] bg-[var(--surface)] p-2.5 text-xs shadow-md"
           >
             <div className="border-b border-[var(--border)] pb-2 mb-2">
               <div className="font-semibold text-[var(--text-strong)]">{user.email}</div>
@@ -119,12 +173,79 @@ export function UserMenu() {
                 </div>
               )}
             </div>
+            <div className="grid gap-1.5 border-b border-[var(--border)] pb-2 mb-2">
+              <div className="field-label">Preferences</div>
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-[var(--muted)]">Theme</span>
+                <select
+                  aria-label="Theme preference"
+                  className="themed-select w-32"
+                  value={preference}
+                  onChange={(e) => setPreference(e.target.value as ThemePreference)}
+                >
+                  {THEME_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-[var(--muted)]">Contrast</span>
+                <select
+                  aria-label="Contrast preference"
+                  className="themed-select w-32"
+                  value={contrastPreference}
+                  onChange={(e) => setContrastPreference(e.target.value as ContrastPreference)}
+                >
+                  {CONTRAST_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-[var(--muted)]">Palette</span>
+                <select
+                  aria-label="Color palette"
+                  className="themed-select w-32"
+                  value={palettePreference}
+                  onChange={(e) => setPalettePreference(e.target.value as PalettePreference)}
+                >
+                  {PALETTE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center justify-between gap-2">
+                <span className="text-[var(--muted)]">Time</span>
+                <select
+                  aria-label="Time display format"
+                  className="themed-select w-32"
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value as TimeFormat)}
+                >
+                  {TIME_FORMAT_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {logoutError && (
+              <div role="alert" className="mb-2 text-[var(--bad)]">
+                {logoutError}
+              </div>
+            )}
             <button
               type="button"
               role="menuitem"
               className="w-full rounded px-2 py-1.5 text-left text-[var(--text)] hover:bg-[var(--surface-subtle)]"
               onClick={() => {
-                setMenuOpen(false);
                 logoutMutation.mutate();
               }}
               disabled={logoutMutation.isPending}

@@ -45,6 +45,7 @@ export default function SetupLlmPage() {
   const [provider, setProvider] = useState<LlmProvider | null>(null);
   const [webllmModel, setWebllmModel] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError, setSaveError] = useState("");
 
   // Model discovery state
   const [remoteModels, setRemoteModels] = useState<string[]>([]);
@@ -60,6 +61,21 @@ export default function SetupLlmPage() {
   );
   const [gpuSupport, setGpuSupport] = useState<WebGpuSupport | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset draft state when tenantId switches
+  useEffect(() => {
+    setApiKey("");
+    setUrl(null);
+    setModel(null);
+    setProvider(null);
+    setWebllmModel(null);
+    setSaveState("idle");
+    setSaveError("");
+    setRemoteModels([]);
+    setModelsStatus("idle");
+    setModelsError("");
+    setUseCustomModel(false);
+  }, [tenantId]);
+
   // Pre-fill url/model/provider/webllmModel from server config on first load.
   // API key is never echoed back — only the placeholder reflects configured status.
   useEffect(() => {
@@ -71,11 +87,14 @@ export default function SetupLlmPage() {
     }
   }, [config, url, model, provider, webllmModel]);
 
-  const configured = config?.llm_key_configured ?? false;
   const urlValue = url ?? "";
   const modelValue = model ?? "";
   const providerValue: LlmProvider = provider ?? "remote";
   const webllmModelValue = webllmModel ?? "";
+  const configured =
+    providerValue === "webllm"
+      ? Boolean(config?.llm_provider === "webllm" && config?.webllm_model)
+      : Boolean(config?.llm_key_configured);
 
   // Lazily fetch the WebLLM model catalog and WebGPU support status once the
   // WebLLM branch is actually rendered.
@@ -139,9 +158,11 @@ export default function SetupLlmPage() {
       }
       await runtime.setup.saveLlmConfig(tenantId, params);
       setApiKey("");
+      setSaveError("");
       setSaveState("saved");
       void refetchConfig();
-    } catch {
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to save LLM configuration.");
       setSaveState("error");
     }
   }
@@ -356,7 +377,7 @@ export default function SetupLlmPage() {
 
           <div className="flex flex-wrap gap-2 items-center">
             <Button
-              variant="secondary"
+              variant="primary"
               type="submit"
               disabled={saveState === "saving" || config === undefined}
               data-testid="llm-config-save"
@@ -377,6 +398,7 @@ export default function SetupLlmPage() {
               )}
             <ConnectivityBadge
               saveState={saveState}
+              saveError={saveError}
               modelsStatus={modelsStatus}
               modelsError={modelsError}
               remoteModels={remoteModels}
@@ -407,16 +429,23 @@ const CUSTOM_MODEL_SENTINEL = "__custom__";
 
 interface ConnectivityBadgeProps {
   saveState: "idle" | "saving" | "saved" | "error";
+  saveError: string;
   modelsStatus: "idle" | "loading" | "loaded" | "error";
   modelsError: string;
   remoteModels: string[];
 }
 
-function ConnectivityBadge({ saveState, modelsStatus, modelsError, remoteModels }: ConnectivityBadgeProps) {
+function ConnectivityBadge({
+  saveState,
+  saveError,
+  modelsStatus,
+  modelsError,
+  remoteModels,
+}: ConnectivityBadgeProps) {
   if (saveState === "error") {
     return (
       <span className="text-xs text-[var(--danger-text)]" role="alert" data-testid="llm-config-error">
-        Failed to save. Check the console for details.
+        {saveError || "Failed to save LLM configuration."}
       </span>
     );
   }

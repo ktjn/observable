@@ -8,9 +8,11 @@ import { Button } from "../../components/ui/button";
 import { DataFreshness } from "../../components/ui/data-freshness";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
+import { Input } from "../../components/ui/input";
 import { LoadingState } from "../../components/ui/loading-state";
 import { MetricCard } from "../../components/ui/metric-card";
 import { Panel } from "../../components/ui/panel";
+import { Select, SelectOption } from "../../components/ui/select";
 import { CopyButton } from "../../components/ui/copy-button";
 import { useAccessContext } from "../../hooks/useAccessContext";
 import { useTenantContext } from "../../hooks/useTenantContext";
@@ -247,36 +249,36 @@ export function IncidentsPage() {
           })}
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <Input
             type="search"
             aria-label="Search incidents"
             placeholder="Search incidents…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="input-base text-xs py-1 px-2.5 w-48"
+            className="w-48"
           />
-          <select
+          <Select
             aria-label="Filter by severity"
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value as SeverityFilter)}
-            className="input-base text-xs py-1 px-2"
+            className="w-auto"
           >
-            <option value="">All severities</option>
-            <option value="critical">Critical</option>
-            <option value="high">High</option>
-            <option value="warning">Warning</option>
-            <option value="info">Info</option>
-          </select>
-          <select
+            <SelectOption value="">All severities</SelectOption>
+            <SelectOption value="critical">Critical</SelectOption>
+            <SelectOption value="high">High</SelectOption>
+            <SelectOption value="warning">Warning</SelectOption>
+            <SelectOption value="info">Info</SelectOption>
+          </Select>
+          <Select
             aria-label="Sort incidents"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as IncidentSortBy)}
-            className="input-base text-xs py-1 px-2"
+            className="w-auto"
           >
-            <option value="newest">Newest first</option>
-            <option value="severity">Highest severity</option>
-            <option value="status">Status priority</option>
-          </select>
+            <SelectOption value="newest">Newest first</SelectOption>
+            <SelectOption value="severity">Highest severity</SelectOption>
+            <SelectOption value="status">Status priority</SelectOption>
+          </Select>
         </div>
       </div>
 

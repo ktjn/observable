@@ -53,7 +53,8 @@ test("renders the product navigation shell", async () => {
   expect(within(navigation).getByRole("link", { name: "Dashboards" })).toBeInTheDocument();
   expect(within(navigation).getByRole("link", { name: "Alerts & SLOs" })).toBeInTheDocument();
   expect(within(navigation).getByText("Administration")).toBeInTheDocument();
-  expect(within(navigation).getByText("Signals")).toBeInTheDocument();
+  expect(within(navigation).getByText("Investigation")).toBeInTheDocument();
+  expect(within(navigation).getByRole("link", { name: "Traces" })).toBeInTheDocument();
 
   await screen.findByRole("heading", { name: "System Status" });
 });
@@ -309,6 +310,8 @@ test("renders first signal empty state when no telemetry is queryable yet", asyn
 test("persists the selected theme preference", async () => {
   render(<App />);
 
+  const menuTrigger = await screen.findByRole("button", { name: /Account menu/i });
+  fireEvent.click(menuTrigger);
   const themeSelect = await screen.findByRole("combobox", { name: "Theme preference" });
   fireEvent.change(themeSelect, { target: { value: "dark" } });
 
@@ -320,6 +323,8 @@ test("persists the selected theme preference", async () => {
 test("persists the selected color palette", async () => {
   render(<App />);
 
+  const menuTrigger = await screen.findByRole("button", { name: /Account menu/i });
+  fireEvent.click(menuTrigger);
   const paletteSelect = await screen.findByRole("combobox", { name: "Color palette" });
   fireEvent.change(paletteSelect, { target: { value: "slate-indigo" } });
 

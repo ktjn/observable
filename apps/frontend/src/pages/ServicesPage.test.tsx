@@ -14,10 +14,13 @@ vi.mock("../hooks/useRuntime", () => ({
   }),
 }));
 
+let mockSearch: { focus?: string } = {};
+
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
+    useSearch: () => mockSearch,
     Link: ({
       children,
       to,
@@ -70,6 +73,7 @@ beforeEach(() => {
   vi.restoreAllMocks();
   listMock.mockReset();
   mockEnvironment = null;
+  mockSearch = {};
 });
 
 test("renders active alert count and latest deploy columns", async () => {
@@ -112,4 +116,15 @@ test("propagates global environment and time window to runtime.services.list and
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await waitFor(() => expect(screen.getByText("payments")).toBeInTheDocument());
   expect(screen.getByRole("link", { name: /Service catalog/i })).toHaveAttribute("href", "/catalog");
+});
+
+test("renders customer experience focus banner when ?focus=experience is active", async () => {
+  mockSearch = { focus: "experience" };
+  listMock.mockResolvedValue({ items: [sampleSummary] });
+
+  renderPage();
+
+  expect(await screen.findByRole("region", { name: "Customer experience focus" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Customer Experience & Service Impact" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Show all services/i })).toHaveAttribute("href", "/services");
 });
