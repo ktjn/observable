@@ -5,6 +5,30 @@ import { SignalExplorer } from "./SignalExplorer";
 import type { SignalExplorerProps } from "./SignalExplorer";
 import { TenantContextProvider } from "../../hooks/useTenantContext";
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({
+    to,
+    params,
+    children,
+    className,
+  }: {
+    to: string;
+    params?: Record<string, string>;
+    children: React.ReactNode;
+    className?: string;
+  }) => {
+    const href = Object.entries(params ?? {}).reduce(
+      (acc, [k, v]) => acc.replace(`$${k}`, encodeURIComponent(v)),
+      to,
+    );
+    return (
+      <a href={href} className={className}>
+        {children}
+      </a>
+    );
+  },
+}));
+
 vi.mock("../../api/nlq", () => ({
   submitNlqQuery: vi.fn(),
 }));
@@ -181,4 +205,39 @@ test("renders collapsible left sidebar slot and keeps QueryInput visible when lo
   fireEvent.click(toggleBtn);
   expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
   expect(screen.queryByTestId("facet-slot")).not.toBeInTheDocument();
+});
+
+test("supports hasActiveFilters, onClearFilters, queryValue sync, and savedDashboardId link", () => {
+  const onClearFilters = vi.fn();
+  const baseIr = {
+    operation: "table",
+    signals: ["logs"],
+    filters: [],
+    time_range: { from: "now-1h", to: "now" },
+  };
+  render(
+    <SignalExplorer
+      {...makeProps({
+        baseIr,
+        onQuerySubmit: vi.fn(),
+        queryValue: "level:error",
+        hasActiveFilters: true,
+        onClearFilters,
+        showPromote: true,
+        saveStatus: "saved",
+        savedDashboardId: "dash-42",
+      })}
+    />,
+    { wrapper },
+  );
+
+  expect((screen.getByRole("textbox", { name: "Query current view input" }) as HTMLInputElement).value).toBe(
+    "level:error",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(onClearFilters).toHaveBeenCalledOnce();
+
+  const link = screen.getByRole("link", { name: /open dashboard/i });
+  expect(link).toHaveAttribute("href", "/dashboards/dash-42");
 });

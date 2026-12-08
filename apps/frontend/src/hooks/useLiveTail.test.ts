@@ -16,6 +16,7 @@ const tailMock =
       tenantId: string,
       params: {
         service?: string;
+        environment?: string;
         severity?: number;
         since_unix_nano?: string;
         limit?: number;
@@ -229,5 +230,60 @@ describe("useLiveTail", () => {
     });
     const sinceArg = tailMock.mock.calls.at(-1)?.[1].since_unix_nano;
     expect(sinceArg).toBe(String(ts1));
+  });
+
+  it("forwards normalized environment and restarts tail on environment change", async () => {
+    const { rerender } = renderHook(
+      ({ environment }: { environment?: string }) =>
+        useLiveTail({ tenantId: "t1", environment, enabled: true }),
+      { initialProps: { environment: "production" } },
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tailMock).toHaveBeenCalledWith(
+      "t1",
+      expect.objectContaining({
+        environment: "production",
+      }),
+    );
+
+    rerender({ environment: "staging" });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tailMock).toHaveBeenLastCalledWith(
+      "t1",
+      expect.objectContaining({
+        environment: "staging",
+      }),
+    );
+  });
+
+  it("omits environment filter when unset or set to all", async () => {
+    renderHook(() => useLiveTail({ tenantId: "t1", environment: "all", enabled: true }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tailMock).toHaveBeenCalledWith(
+      "t1",
+      expect.objectContaining({
+        environment: undefined,
+      }),
+    );
+  });
+
+  it("computes initial cursor with BigInt nanosecond precision", async () => {
+    vi.setSystemTime(new Date(1_777_822_609_123));
+    renderHook(() => useLiveTail({ tenantId: "t1", enabled: true }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(tailMock).toHaveBeenCalledWith(
+      "t1",
+      expect.objectContaining({
+        since_unix_nano: "1777822609123000000",
+      }),
+    );
   });
 });

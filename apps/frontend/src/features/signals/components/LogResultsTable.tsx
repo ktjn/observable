@@ -11,6 +11,7 @@ export function LogResultsTable({
   onSelectLog,
   timeFormat,
   visibleColumns = DEFAULT_LOG_COLUMNS,
+  wrapLines = false,
   ariaLabel = "Log results",
 }: {
   logs: LogRecord[];
@@ -18,6 +19,7 @@ export function LogResultsTable({
   onSelectLog: (logId: string) => void;
   timeFormat: TimeFormat;
   visibleColumns?: readonly string[];
+  wrapLines?: boolean;
   ariaLabel?: string;
 }) {
   return (
@@ -41,6 +43,7 @@ export function LogResultsTable({
           selected={selectedLogId === log.log_id}
           onSelect={() => onSelectLog(log.log_id)}
           columns={visibleColumns}
+          wrapLines={wrapLines}
           measureRef={ref}
           index={index}
         />
@@ -55,6 +58,7 @@ function LogResultsRow({
   selected,
   onSelect,
   columns,
+  wrapLines,
   measureRef,
   index,
 }: {
@@ -63,6 +67,7 @@ function LogResultsRow({
   selected: boolean;
   onSelect: () => void;
   columns: readonly string[];
+  wrapLines: boolean;
   measureRef: (el: Element | null) => void;
   index: number;
 }) {
@@ -82,7 +87,12 @@ function LogResultsRow({
       data-index={index}
       className={`modern-table-row group cursor-pointer ${accentClass} ${selected ? "bg-[var(--surface-subtle)]" : ""}`}
       onClick={onSelect}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelect()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
       tabIndex={0}
       aria-label={`Open log context for ${message}`}
       aria-selected={selected}
@@ -93,7 +103,7 @@ function LogResultsRow({
         columns.map((key) => {
           const value = getLogFieldValue(log, key, timeFormat);
           return (
-            <td key={key} className="whitespace-normal break-words">
+            <td key={key} className={wrapLines ? "whitespace-normal break-words" : "whitespace-nowrap"}>
               {key === "severity_number" ? (
                 <span
                   className={`text-[9px] font-bold uppercase tracking-wide ${severityTextClass(Number(value))}`}
@@ -102,7 +112,9 @@ function LogResultsRow({
                 </span>
               ) : key === "message" ? (
                 <span className="inline-flex min-w-0 max-w-full items-start gap-1">
-                  <span className="min-w-0 break-words">{value}</span>
+                  <span className={wrapLines ? "min-w-0 break-words" : "min-w-0 max-w-[36rem] truncate"}>
+                    {value}
+                  </span>
                   <CopyButton value={value} label="Copy message" />
                 </span>
               ) : (

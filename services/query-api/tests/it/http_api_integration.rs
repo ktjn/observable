@@ -171,6 +171,7 @@ fn build_app_at_with_internal(
     Router::new()
         .route("/v1/traces/histogram", get(traces::trace_histogram))
         .route("/v1/logs/histogram", get(logs::log_histogram))
+        .route("/v1/logs/tail", get(logs::tail_logs))
         .route("/v1/metrics", get(metrics::list_metrics))
         .route("/v1/metrics/points", get(metrics::get_metric_group_points))
         .route("/v1/nlq", post(llm_adapter::handle_nlq_query))
@@ -223,6 +224,7 @@ fn fake_app(auth_url: Option<String>) -> Router {
     Router::new()
         .route("/v1/traces/histogram", get(traces::trace_histogram))
         .route("/v1/logs/histogram", get(logs::log_histogram))
+        .route("/v1/logs/tail", get(logs::tail_logs))
         .route("/v1/metrics", get(metrics::list_metrics))
         .route("/v1/metrics/points", get(metrics::get_metric_group_points))
         .route(
@@ -1493,4 +1495,36 @@ async fn response_time_history_filters_environment_and_reports_error_rate_and_in
     let items = infra_body["items"].as_array().unwrap();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["display_name"], "pod-a");
+}
+
+#[tokio::test]
+async fn logs_tail_filters_by_environment() {
+    let (ch, _container) = start_clickhouse().await;
+    let tenant_id = Uuid::parse_str(DEV_TENANT_ID).unwrap();
+    let ts_base: u64 = 1_777_822_000_000_000_000;
+
+    let mut prod_log = make_log(tenant_id, "checkout", ts_base + 1_000);
+    prod_log.environment = "prod".into();
+    prod_log.body = r#"{"msg":"prod tail"}"#.into();
+    insert_log(&ch, prod_log).await;
+
+    let mut staging_log = make_log(tenant_id, "checkout", ts_base + 2_000);
+    staging_log.environment = "staging".into();
+    staging_log.body = r#"{"msg":"staging tail"}"#.into();
+    insert_log(&ch, staging_log).await;
+
+    let app = build_app(ch).await;
+    let resp = app
+        .oneshot(dev_request(
+            "GET",
+            &format!("/v1/logs/tail?service=checkout&environment=prod&since_unix_nano={ts_base}"),
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = response_body_json(resp.into_body()).await;
+    let logs = body["logs"].as_array().unwrap();
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0]["environment"], "prod");
 }

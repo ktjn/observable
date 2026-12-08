@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { NlqIr } from "../../api/nlq";
 import { useRuntime } from "../../hooks/useRuntime";
@@ -17,6 +17,7 @@ interface QueryInputProps {
   baseIr: NlqIrLike;
   serviceName?: string;
   placeholder?: string;
+  value?: string;
   /**
    * Called with the raw text (as typed, or NLQ text) after the user submits.
    * The page uses this text in its own execute request, merged with `baseIr` server-side.
@@ -38,7 +39,7 @@ const MODE_CLASS: Record<QueryMode, string> = {
   ai: "text-[var(--muted)]",
 };
 
-export function QueryInput({ baseIr, serviceName, placeholder, onSubmit, onIr }: QueryInputProps) {
+export function QueryInput({ baseIr, serviceName, placeholder, value, onSubmit, onIr }: QueryInputProps) {
   const { fromMs, toMs } = useGlobalDateRange();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
@@ -57,13 +58,20 @@ export function QueryInput({ baseIr, serviceName, placeholder, onSubmit, onIr }:
     }),
     [baseIr, fromMs, toMs],
   );
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(value ?? "");
   const [state, setState] = useState<
     | { status: "idle" }
     | { status: "loading" }
     | { status: "error"; message: string }
     | { status: "interpreted"; ir: NlqIr }
   >({ status: "idle" });
+
+  useEffect(() => {
+    if (value !== undefined) {
+      setQuery(value);
+      if (!value) setState({ status: "idle" });
+    }
+  }, [value]);
 
   const mode = query.trim() ? detectQueryMode(query) : null;
 

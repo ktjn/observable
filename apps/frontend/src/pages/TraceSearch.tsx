@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useGlobalServiceFilter } from "../hooks/useGlobalServiceFilter";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -77,7 +77,28 @@ interface NlqTraceRow {
   environment?: string;
   channel?: string;
   attributes?: Record<string, string>;
+  resource_attributes?: Record<string, unknown> | string;
   start_time_unix_nano: number | string;
+}
+
+function parseRecordMap(raw: unknown): Record<string, string> {
+  if (!raw) return {};
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return Object.fromEntries(
+          Object.entries(parsed as Record<string, unknown>).map(([k, v]) => [k, String(v)]),
+        );
+      }
+    } catch {
+      return {};
+    }
+  }
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, String(v)]));
+  }
+  return {};
 }
 
 /** Maps a flat NLQ trace row to the TraceResponse shape used by TraceResultsTable. */
@@ -86,6 +107,7 @@ function nlqRowToTraceResponse(row: NlqTraceRow): TraceResponse {
     ...(row.attributes ?? {}),
     ...(row.channel ? { channel: row.channel } : {}),
   };
+  const resourceAttributes = parseRecordMap(row.resource_attributes);
   return {
     trace_id: row.trace_id,
     spans: [
@@ -108,7 +130,7 @@ function nlqRowToTraceResponse(row: NlqTraceRow): TraceResponse {
         status_code: row.status_code as Span["status_code"],
         status_message: "",
         attributes,
-        resource_attributes: {},
+        resource_attributes: resourceAttributes,
         environment: row.environment ?? "",
         host_id: "",
         workload: "",
@@ -153,22 +175,38 @@ export function TraceExplorer({
   const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
 
+  const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const urlService = !initialService ? (urlParams?.get("service") ?? "") : "";
+  const urlQuery = !serviceName ? urlParams?.get("q") : null;
   const initialQuery = serviceName
     ? JSON.stringify({
         ...TRACE_BASE_IR,
         filters: [{ field: "service_name", op: "=", value: serviceName }],
       })
-    : null;
+    : urlQuery || null;
 
   const [userQuery, setUserQuery] = useState<string | null>(initialQuery);
-  const [service, setService] = useState(initialService);
+  const [service, setService] = useState(initialService || urlService);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortBy, setSortBy] = useState<TraceSortKey>("time_desc");
   const [compareIds, setCompareIds] = useState<string[]>([]);
 
+  const hasAppliedUrlRangeRef = useRef(false);
+
   useEffect(() => {
-    setService(initialService);
-  }, [initialService]);
+    if (hasAppliedUrlRangeRef.current || typeof window === "undefined") return;
+    hasAppliedUrlRangeRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const fromParam = Number(params.get("from"));
+    const toParam = Number(params.get("to"));
+    if (Number.isFinite(fromParam) && Number.isFinite(toParam) && toParam > fromParam) {
+      setCustomRange(fromParam, toParam);
+    }
+  }, [setCustomRange]);
+
+  useEffect(() => {
+    setService(initialService || urlService);
+  }, [initialService, urlService]);
   const {
     columnOrder,
     visibleColumns,
@@ -185,6 +223,7 @@ export function TraceExplorer({
   const to = String(BigInt(Math.floor(toMs)) * 1_000_000n);
   const [bucketCount, setBucketCount] = useState(60);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [savedDashboardId, setSavedDashboardId] = useState<string | undefined>(undefined);
   const [channelFilter, setChannelFilter] = useState<string>("");
   const queryClient = useQueryClient();
   const restrictedDim =
@@ -207,6 +246,7 @@ export function TraceExplorer({
       if (service) filters.push({ field: "service_name", op: "=", value: service });
       if (environment) filters.push({ field: "environment", op: "=", value: environment });
       if (statusFilter === "error") filters.push({ field: "status_code", op: "=", value: "ERROR" });
+      else if (statusFilter === "ok") filters.push({ field: "status_code", op: "!=", value: "ERROR" });
       const response = await runtime.nlq.execute(tenantId, {
         base_ir: { ...TRACE_BASE_IR, filters, time_range: { from, to } },
         question: userQuery ?? undefined,
@@ -405,19 +445,23 @@ export function TraceExplorer({
     });
   }, [traces, statusCounts]);
 
-  const canRenderHistogram = Boolean(histogramData) || traces.length > 0;
+  const isFilteredView =
+    statusFilter !== "all" || Boolean(userQuery && !serviceName) || Boolean(channelFilter);
+  const canRenderHistogram = isFilteredView
+    ? displayedTraces.length > 0 || Boolean(histogramData)
+    : Boolean(histogramData) || traces.length > 0;
   const histogram = useMemo(
     () =>
-      histogramData?.buckets?.length
+      !isFilteredView && histogramData?.buckets?.length
         ? histogramFromApi(histogramData.buckets)
-        : buildTraceHistogram(traces, fromMs, toMs),
-    [histogramData, fromMs, toMs, traces],
+        : buildTraceHistogram(displayedTraces, fromMs, toMs),
+    [isFilteredView, histogramData, fromMs, toMs, displayedTraces],
   );
 
   const handlePromote = async () => {
     setSaveStatus("saving");
     try {
-      await runtime.dashboards.create(tenantId, {
+      const created = await runtime.dashboards.create(tenantId, {
         name: service ? `Traces for ${service}` : "Promoted trace query",
         panels: [
           {
@@ -425,10 +469,15 @@ export function TraceExplorer({
             query_kind: "traces",
             service: service || undefined,
             preset: null,
-            filters: { facets: ["service_name", "status_code", "span_kind"] },
+            filters: {
+              facets: ["service_name", "status_code", "span_kind"],
+              ...(userQuery ? { query: userQuery } : {}),
+              ...(statusFilter !== "all" ? { status_filter: statusFilter } : {}),
+            },
           },
         ],
       });
+      setSavedDashboardId(created.dashboard_id);
       setSaveStatus("saved");
     } catch {
       setSaveStatus("error");
@@ -438,6 +487,9 @@ export function TraceExplorer({
   const currentViewConfig: TraceViewConfig = {
     query: userQuery,
     status_filter: statusFilter,
+    service: service || null,
+    channel_filter: channelFilter || null,
+    sort_by: sortBy,
     time_range:
       preset != null ? { mode: "preset", preset } : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
     visible_columns: visibleColumns,
@@ -445,8 +497,10 @@ export function TraceExplorer({
 
   const handleLoadView = (config: TraceViewConfig) => {
     setUserQuery(config.query);
-    setService("");
+    if (!lockedService) setService(config.service ?? "");
     setStatusFilter(config.status_filter);
+    setChannelFilter(config.channel_filter ?? "");
+    if (config.sort_by) setSortBy(config.sort_by as TraceSortKey);
     if (config.time_range.mode === "preset") {
       setPreset(config.time_range.preset as Parameters<typeof setPreset>[0]);
     } else {
@@ -454,6 +508,33 @@ export function TraceExplorer({
     }
     applyColumns(config.visible_columns);
   };
+
+  const appendTraceFilterToken = (token: string) => {
+    setUserQuery((prev) => {
+      const base = prev && !prev.startsWith("{") ? prev : "";
+      return base ? `${base} ${token}` : token;
+    });
+  };
+
+  const hasActiveFilters = Boolean(
+    (!lockedService && service) || (userQuery && !serviceName) || statusFilter !== "all" || channelFilter,
+  );
+
+  const handleClearFilters = () => {
+    if (!lockedService) setService("");
+    setUserQuery(serviceName ? initialQuery : null);
+    setStatusFilter("all");
+    setChannelFilter("");
+    setCompareIds([]);
+  };
+
+  const activeFacets = useMemo<Record<string, string[]>>(() => {
+    const out: Record<string, string[]> = {};
+    if (service) out.service = [service];
+    if (statusFilter !== "all") out.status = [statusFilter === "error" ? "ERROR" : "OK"];
+    if (channelFilter) out.channel = [channelFilter];
+    return out;
+  }, [service, statusFilter, channelFilter]);
 
   return (
     <SignalExplorer
@@ -466,11 +547,15 @@ export function TraceExplorer({
       showHeader={showHeader}
       showPromote={showPromote}
       baseIr={TRACE_BASE_IR}
+      queryValue={userQuery && !userQuery.startsWith("{") ? userQuery : ""}
+      hasActiveFilters={hasActiveFilters}
+      onClearFilters={handleClearFilters}
       onQuerySubmit={(text) => {
         setUserQuery(text || null);
-        setService("");
+        if (!lockedService && !text) setService("");
       }}
       saveStatus={saveStatus}
+      savedDashboardId={savedDashboardId}
       onPromote={handlePromote}
       headerExtra={
         <DataFreshness
@@ -499,8 +584,12 @@ export function TraceExplorer({
         canRenderHistogram ? (
           <Histogram
             buckets={histogram}
-            categoryOrder={["Traces"]}
-            categoryColors={{ Traces: "fill-[var(--brand)]" }}
+            categoryOrder={isFilteredView ? ["OK", "Error"] : ["Traces"]}
+            categoryColors={{
+              OK: "fill-[var(--good)]",
+              Error: "fill-[var(--bad)]",
+              Traces: "fill-[var(--brand)]",
+            }}
             format={(ms) => formatBucketLabel(ms, format)}
             onRangeSelect={setCustomRange}
             onResetZoom={clearCustomRange}
@@ -520,10 +609,20 @@ export function TraceExplorer({
         showFacets ? (
           <FacetSidebar
             facets={authorizedFacets}
+            activeFacets={activeFacets}
             onFacetClick={(field, value) => {
-              if (field === "service") setService(value);
-              else if (field === "status") setStatusFilter(value === "ERROR" ? "error" : "ok");
-              else if (field === "channel") setChannelFilter(value);
+              if (field === "service") setService((prev) => (prev === value ? "" : value));
+              else if (field === "status") {
+                const target = value === "ERROR" ? "error" : "ok";
+                setStatusFilter((prev) => (prev === target ? "all" : target));
+              } else if (field === "channel") setChannelFilter((prev) => (prev === value ? "" : value));
+            }}
+            onFacetExclude={(field, value) => {
+              if (field === "service" && service === value) setService("");
+              else if (field === "channel" && channelFilter === value) setChannelFilter("");
+              const irField =
+                field === "service" ? "service_name" : field === "status" ? "status_code" : field;
+              appendTraceFilterToken(`${irField}!=${value}`);
             }}
             ariaLabel="Trace facets"
           />
@@ -631,14 +730,37 @@ export function TraceExplorer({
               ariaLabel="Filter by status"
             />
             <div className="flex flex-wrap items-center gap-2 text-xs">
+              {compareIds.length === 1 && (
+                <span className="inline-flex items-center gap-1.5 rounded border border-[var(--border)] bg-[var(--surface-subtle)] px-2 py-1">
+                  <span>1/2 selected</span>
+                  <button
+                    type="button"
+                    aria-label="Clear compare selection"
+                    onClick={() => setCompareIds([])}
+                    className="text-[var(--muted)] underline hover:text-[var(--text)]"
+                  >
+                    Clear
+                  </button>
+                </span>
+              )}
               {compareIds.length === 2 && (
-                <Link
-                  to="/traces/compare"
-                  search={{ left: compareIds[0], right: compareIds[1] }}
-                  className="rounded border border-[var(--brand)] px-2.5 py-1 font-semibold text-[var(--brand)] no-underline hover:bg-[var(--surface-subtle)]"
-                >
-                  Compare selected (2)
-                </Link>
+                <span className="inline-flex items-center gap-1.5">
+                  <Link
+                    to="/traces/compare"
+                    search={{ left: compareIds[0], right: compareIds[1] }}
+                    className="rounded border border-[var(--brand)] px-2.5 py-1 font-semibold text-[var(--brand)] no-underline hover:bg-[var(--surface-subtle)]"
+                  >
+                    Compare selected (2)
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Clear compare selection"
+                    onClick={() => setCompareIds([])}
+                    className="text-[var(--muted)] underline hover:text-[var(--text)]"
+                  >
+                    Clear
+                  </button>
+                </span>
               )}
               <select
                 aria-label="Sort traces"
@@ -717,6 +839,23 @@ export function TraceExplorer({
             onClose={onClose}
             visibleColumns={visibleColumns}
             onToggleColumn={toggleTraceColumn}
+            onFilterField={(field, value, exclude) => {
+              if (!exclude && field === "service.name") {
+                setService(value);
+              } else if (!exclude && field === "status") {
+                setStatusFilter(value === "ERROR" ? "error" : "ok");
+              } else {
+                const mapped =
+                  field === "service.name"
+                    ? "service_name"
+                    : field === "status"
+                      ? "status_code"
+                      : field === "operation"
+                        ? "operation_name"
+                        : field;
+                appendTraceFilterToken(`${mapped}${exclude ? "!=" : ":"}${value}`);
+              }
+            }}
           />
         ) : null;
       }}
@@ -729,11 +868,13 @@ export function TraceContextSidebar({
   onClose,
   visibleColumns,
   onToggleColumn,
+  onFilterField,
 }: {
   trace: TraceResponse;
   onClose: () => void;
   visibleColumns: readonly string[];
   onToggleColumn: (key: string) => void;
+  onFilterField?: (field: string, value: string, exclude: boolean) => void;
 }) {
   // useTimeDisplay has to run before any early return, or the hook count
   // changes between renders once a trace with spans arrives.
@@ -759,7 +900,7 @@ export function TraceContextSidebar({
         </Button>
       </div>
 
-      <div className="mb-4">
+      <div className="mb-3 flex flex-wrap gap-3 text-xs">
         <Link
           to="/traces/$traceId"
           params={{ traceId: trace.trace_id }}
@@ -767,6 +908,29 @@ export function TraceContextSidebar({
         >
           View Full Trace Explorer
         </Link>
+        <Link
+          to="/logs"
+          search={{ service: root.service_name, q: `trace_id:${trace.trace_id}` }}
+          className="font-semibold text-[var(--brand)] hover:underline"
+        >
+          Correlated logs
+        </Link>
+        <Link
+          to="/metrics"
+          search={{ service: root.service_name }}
+          className="font-semibold text-[var(--brand)] hover:underline"
+        >
+          Service metrics
+        </Link>
+        {root.service_name && (
+          <Link
+            to="/services/$serviceId"
+            params={{ serviceId: root.service_name }}
+            className="font-semibold text-[var(--brand)] hover:underline"
+          >
+            Service detail
+          </Link>
+        )}
       </div>
 
       <dl className="grid grid-cols-[minmax(88px,45%)_1fr] gap-x-3 gap-y-2 text-xs">
@@ -775,6 +939,11 @@ export function TraceContextSidebar({
             key={key}
             label={key}
             copyValue={key === "start_time" || key === "duration" ? undefined : value}
+            onFilter={
+              onFilterField && key !== "start_time" && key !== "duration" && key !== "trace_id"
+                ? (exclude) => onFilterField(key, value, exclude)
+                : undefined
+            }
             onToggleColumn={() => onToggleColumn(key)}
             columnVisible={visibleColumns.includes(key)}
           >
@@ -808,20 +977,20 @@ export function TraceContextSidebar({
   );
 }
 
-function histogramFromApi(buckets: ApiHistogramBucket[]): HistogramBucket<"Traces">[] {
+function histogramFromApi(buckets: ApiHistogramBucket[]): HistogramBucket<"OK" | "Error" | "Traces">[] {
   return buckets.map((b) => ({
     startMs: b.start_ms,
     endMs: b.end_ms,
     total: b.count,
-    categories: { Traces: b.count },
+    categories: { Traces: b.count, OK: 0, Error: 0 },
   }));
 }
 
 export function buildTraceHistogram(
-  _traces: TraceResponse[],
+  traces: TraceResponse[],
   fromMs: number,
   toMs: number,
-): HistogramBucket<"Traces">[] {
+): HistogramBucket<"OK" | "Error" | "Traces">[] {
   const bucketCount = 30;
   const rangeMs = Math.max(1, toMs - fromMs);
   const bucketMs = rangeMs / bucketCount;
@@ -829,9 +998,9 @@ export function buildTraceHistogram(
     startMs: fromMs + i * bucketMs,
     endMs: fromMs + (i + 1) * bucketMs,
     total: 0,
-    categories: { Traces: 0 },
+    categories: { OK: 0, Error: 0, Traces: 0 },
   }));
-  for (const trace of _traces) {
+  for (const trace of traces) {
     const root = trace.spans[0];
     if (!root) continue;
     const startMs = Number(root.start_time_unix_nano) / 1_000_000;
@@ -839,6 +1008,8 @@ export function buildTraceHistogram(
     const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor((startMs - fromMs) / bucketMs)));
     buckets[idx].total += 1;
     buckets[idx].categories.Traces += 1;
+    if (root.status_code === "ERROR") buckets[idx].categories.Error += 1;
+    else buckets[idx].categories.OK += 1;
   }
   return buckets;
 }

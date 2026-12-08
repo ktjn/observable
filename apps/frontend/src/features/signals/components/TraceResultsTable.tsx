@@ -117,7 +117,16 @@ function TraceResultsRow({
       data-index={index}
       className={`modern-table-row ${accentClass} ${mode === "select" ? "cursor-pointer" : ""} ${selected ? "bg-[var(--surface-subtle)]" : ""}`}
       onClick={mode === "select" ? onSelect : undefined}
-      onKeyDown={mode === "select" ? (e) => (e.key === "Enter" || e.key === " ") && onSelect() : undefined}
+      onKeyDown={
+        mode === "select"
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onSelect();
+              }
+            }
+          : undefined
+      }
       tabIndex={mode === "select" ? 0 : undefined}
       role={mode === "select" ? "row" : undefined}
       aria-label={mode === "select" ? `Select trace ${trace.trace_id}` : undefined}

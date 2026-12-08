@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import type { LogRecord } from "../api/logs";
 import { LogContextView } from "./LogContextView";
 import { Badge } from "./ui/badge";
+import { ErrorState } from "./ui/error-state";
 import { LogList } from "./shared/LogList";
 import { useTimeDisplay } from "../lib/timeDisplay";
 import { useTenantContext } from "../hooks/useTenantContext";
@@ -18,15 +20,34 @@ export function LogCorrelatedList({ traceId, spanId }: Props) {
   const { format } = useTimeDisplay();
   const { tenantId } = useTenantContext();
   const runtime = useRuntime();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["logs", tenantId, traceId],
     queryFn: () => runtime.logs.search(tenantId, { trace_id: traceId }),
   });
 
   const logs = filterCorrelatedLogs(data?.logs ?? [], spanId);
 
+  if (isError) {
+    return (
+      <ErrorState
+        title="Failed to load correlated logs"
+        description={error instanceof Error ? error.message : String(error ?? "Log search failed.")}
+        onRetry={() => void refetch()}
+      />
+    );
+  }
+
   return (
-    <div>
+    <div className="space-y-2">
+      <div className="flex justify-end">
+        <Link
+          to="/logs"
+          search={{ q: `trace_id:${traceId}` }}
+          className="text-xs font-medium text-[var(--brand)] hover:underline"
+        >
+          Open in Logs Explorer →
+        </Link>
+      </div>
       <LogList
         logs={logs}
         loading={isLoading}

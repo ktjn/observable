@@ -64,3 +64,51 @@ test("facet items are keyboard-focusable", () => {
   first.focus();
   expect(first).toHaveFocus();
 });
+
+test("formats multi-underscore facet group headings with spaces", () => {
+  render(<FacetSidebar facets={{ http_status_code: [{ value: "500", count: 4 }] }} onFacetClick={vi.fn()} />);
+  expect(screen.getByText(/http status code/i)).toBeInTheDocument();
+});
+
+test("supports collapsible facet groups, active state, exclude action, search, and show-more", () => {
+  const onFacetClick = vi.fn();
+  const onFacetExclude = vi.fn();
+  const manyValues = Array.from({ length: 8 }, (_, idx) => ({
+    value: `val-${idx + 1}`,
+    count: 20 - idx,
+  }));
+
+  render(
+    <FacetSidebar
+      facets={{ ...sampleFacets, operation_name: manyValues }}
+      activeFacets={{ service_name: ["checkout"] }}
+      onFacetClick={onFacetClick}
+      onFacetExclude={onFacetExclude}
+    />,
+  );
+
+  // Active facet item marks aria-pressed
+  expect(screen.getByRole("button", { name: "checkout 42" })).toHaveAttribute("aria-pressed", "true");
+
+  // Exclude action calls onFacetExclude
+  fireEvent.click(screen.getByRole("button", { name: /exclude service_name checkout/i }));
+  expect(onFacetExclude).toHaveBeenCalledWith("service_name", "checkout");
+
+  // Collapse and expand group
+  const groupToggle = screen.getByRole("button", { name: /service name/i });
+  fireEvent.click(groupToggle);
+  expect(screen.queryByRole("button", { name: "checkout 42" })).not.toBeInTheDocument();
+  fireEvent.click(groupToggle);
+  expect(screen.getByRole("button", { name: "checkout 42" })).toBeInTheDocument();
+
+  // Top-6 cap + Show more + per-group filter when >5 values
+  expect(screen.queryByText("val-7")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /show more \(2\)/i }));
+  expect(screen.getByText("val-7")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByRole("textbox", { name: /filter operation name values/i }), {
+    target: { value: "val-8" },
+  });
+  expect(screen.getByText("val-8")).toBeInTheDocument();
+  expect(screen.queryByText("val-1")).not.toBeInTheDocument();
+});

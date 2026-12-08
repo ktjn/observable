@@ -7,6 +7,9 @@ export interface LogViewConfig {
   severity_filter: string;
   time_range: { mode: "preset"; preset: string } | { mode: "absolute"; from_ms: number; to_ms: number };
   visible_columns: string[];
+  service?: string | null;
+  sort_by?: string | null;
+  view_mode?: "list" | "patterns" | null;
 }
 
 export interface TraceViewConfig {
@@ -14,6 +17,9 @@ export interface TraceViewConfig {
   status_filter: "all" | "ok" | "error";
   time_range: { mode: "preset"; preset: string } | { mode: "absolute"; from_ms: number; to_ms: number };
   visible_columns: string[];
+  service?: string | null;
+  channel_filter?: string | null;
+  sort_by?: string | null;
 }
 
 export interface MetricViewConfig {
@@ -21,6 +27,7 @@ export interface MetricViewConfig {
   selected_metric: string | null;
   pinned_metrics?: string[];
   aggregation?: string;
+  filters?: Array<{ field: string; op: string; value: string }>;
   time_range: { mode: "preset"; preset: string } | { mode: "absolute"; from_ms: number; to_ms: number };
 }
 

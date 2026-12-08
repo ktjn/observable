@@ -17,17 +17,30 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     Link: ({
       children,
       to,
+      params,
+      search,
       ...props
     }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
       to?: string;
       params?: Record<string, string>;
       search?: Record<string, unknown>;
       children?: React.ReactNode;
-    }) => (
-      <a href={typeof to === "string" ? to : "#"} {...props}>
-        {children}
-      </a>
-    ),
+    }) => {
+      const resolvedTo = Object.entries(params ?? {}).reduce(
+        (href, [key, value]) => href.replace(`$${key}`, encodeURIComponent(value)),
+        to ?? "",
+      );
+      const entries = Object.entries(search ?? {}).filter(([, v]) => v !== undefined && v !== null) as [
+        string,
+        string,
+      ][];
+      const qs = entries.length > 0 ? `?${new URLSearchParams(entries).toString()}` : "";
+      return (
+        <a href={resolvedTo ? `${resolvedTo}${qs}` : "#"} {...props}>
+          {children}
+        </a>
+      );
+    },
   };
 });
 
@@ -462,4 +475,65 @@ test("forwards time range to metrics.points, preserves preset on Saved View load
   fireEvent.click(await screen.findByText("Six Hour View"));
   expect(setPresetMock).toHaveBeenCalledWith("6h");
   expect(clearCustomRangeMock).not.toHaveBeenCalled();
+});
+
+test("fixes double-encoded service link, links Alerts with q param, adds Retry on ErrorState, restores saved view filters, and resets QueryInput filters", async () => {
+  listMock.mockRejectedValueOnce(new Error("metrics catalog down"));
+  renderWorkspace();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Failed to load metrics/i);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+
+  listMock.mockResolvedValue({
+    metrics: [
+      {
+        ...metrics[0],
+        service_name: "checkout/api",
+      },
+      {
+        ...metrics[1],
+        service_name: "checkout/api",
+      },
+    ],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Details" })).toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole("button", { name: "Details" }));
+  const aside = screen.getByLabelText("Selected metric details");
+  expect(within(aside).getByRole("link", { name: "Service" })).toHaveAttribute(
+    "href",
+    "/services/checkout%2Fapi",
+  );
+  expect(within(aside).getByRole("link", { name: "Alerts" })).toHaveAttribute(
+    "href",
+    "/alerts?q=a.rarely_reported",
+  );
+
+  // Saved view with filters restores type filter
+  savedViewsListMock.mockResolvedValue({
+    items: [
+      {
+        saved_view_id: "mv-filtered",
+        name: "Gauge Only",
+        signal_kind: "metrics",
+        visibility: "private",
+        config: {
+          service: "checkout",
+          selected_metric: null,
+          pinned_metrics: [],
+          aggregation: "auto",
+          filters: [{ field: "metric_type", op: "=", value: "gauge" }],
+          time_range: { mode: "preset", preset: "1h" },
+        },
+        created_at: "2026-12-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ],
+  });
+  fireEvent.click(screen.getByRole("button", { name: /Saved Views/i }));
+  fireEvent.click(await screen.findByText("Gauge Only"));
+  await waitFor(() => {
+    expect(screen.queryByRole("row", { name: "Select a.rarely_reported" })).not.toBeInTheDocument();
+  });
+  expect(screen.getByRole("row", { name: "Select b.request_latency" })).toBeInTheDocument();
 });

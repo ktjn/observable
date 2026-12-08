@@ -13,6 +13,73 @@ import { Panel } from "../components/ui/panel";
 import { CopyButton, CopyableText } from "../components/ui/copy-button";
 import { DlRow } from "../components/ui/dl-row";
 
+function toBigIntNs(value: number | string | undefined): bigint {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^-?\d+$/.test(trimmed)) return BigInt(trimmed);
+    const num = Number(trimmed);
+    return Number.isFinite(num) ? BigInt(Math.round(num)) : 0n;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return BigInt(Math.round(value));
+  }
+  return 0n;
+}
+
+function nsDiffMs(laterNs: bigint, earlierNs: bigint): number {
+  const diff = laterNs - earlierNs;
+  return Number(diff) / 1e6;
+}
+
+function computeSpanSelfTimeMs(span: Span, directChildren: Span[]): number {
+  const parentStart = toBigIntNs(span.start_time_unix_nano);
+  const parentEnd = parentStart + toBigIntNs(span.duration_ns);
+  if (parentEnd <= parentStart) return 0;
+  const clamped = directChildren
+    .map((child) => {
+      const cs = toBigIntNs(child.start_time_unix_nano);
+      const ce = cs + toBigIntNs(child.duration_ns);
+      return {
+        start: cs > parentStart ? cs : parentStart,
+        end: ce < parentEnd ? ce : parentEnd,
+      };
+    })
+    .filter((interval) => interval.end > interval.start)
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+
+  let childCovered = 0n;
+  let curStart: bigint | null = null;
+  let curEnd: bigint | null = null;
+  for (const interval of clamped) {
+    if (curStart === null || curEnd === null) {
+      curStart = interval.start;
+      curEnd = interval.end;
+    } else if (interval.start <= curEnd) {
+      if (interval.end > curEnd) curEnd = interval.end;
+    } else {
+      childCovered += curEnd - curStart;
+      curStart = interval.start;
+      curEnd = interval.end;
+    }
+  }
+  if (curStart !== null && curEnd !== null) {
+    childCovered += curEnd - curStart;
+  }
+  const selfNs = parentEnd - parentStart - childCovered;
+  return selfNs > 0n ? Number(selfNs) / 1e6 : 0;
+}
+
+function downloadJsonFile(filename: string, payload: unknown) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 interface Props {
   traceId: string;
   spans: Span[];
@@ -109,32 +176,47 @@ export function computeCriticalPathIds(spans: Span[]): Set<string> {
       roots.push(s);
     }
   }
-  const memo = new Map<string, { score: number; path: string[] }>();
+  const memo = new Map<string, { score: bigint; path: string[] }>();
   const visiting = new Set<string>();
-  function bestBranch(spanId: string): { score: number; path: string[] } {
+  function spanEndNs(span: Span): bigint {
+    const start = toBigIntNs(span.start_time_unix_nano);
+    const end = toBigIntNs(span.end_time_unix_nano);
+    const fromDur = start + toBigIntNs(span.duration_ns);
+    return end >= start ? end : fromDur;
+  }
+  function bestBranch(spanId: string): { score: bigint; path: string[] } {
     const cached = memo.get(spanId);
     if (cached) return cached;
-    if (visiting.has(spanId)) return { score: 0, path: [] };
+    if (visiting.has(spanId)) return { score: 0n, path: [] };
     const span = byId.get(spanId);
-    if (!span) return { score: 0, path: [] };
+    if (!span) return { score: 0n, path: [] };
     visiting.add(spanId);
-    let bestChild: { score: number; path: string[] } = { score: 0, path: [] };
+    let blockingChild: Span | null = null;
+    let blockingChildEnd = -1n;
     for (const child of childrenMap.get(spanId) ?? []) {
-      const candidate = bestBranch(child.span_id);
-      if (candidate.score > bestChild.score) {
-        bestChild = candidate;
+      const childEnd = spanEndNs(child);
+      if (
+        blockingChild === null ||
+        childEnd > blockingChildEnd ||
+        (childEnd === blockingChildEnd &&
+          toBigIntNs(child.duration_ns) > toBigIntNs(blockingChild.duration_ns))
+      ) {
+        blockingChild = child;
+        blockingChildEnd = childEnd;
       }
     }
+    const childRes = blockingChild ? bestBranch(blockingChild.span_id) : { score: 0n, path: [] };
     visiting.delete(spanId);
-    const selfDur = Number(span.duration_ns) || 0;
+    const selfDur = toBigIntNs(span.duration_ns);
+    const endScore = spanEndNs(span) > childRes.score ? spanEndNs(span) : childRes.score;
     const res = {
-      score: bestChild.path.length > 0 ? Math.max(selfDur, bestChild.score) : selfDur,
-      path: [spanId, ...bestChild.path],
+      score: blockingChild ? endScore : selfDur,
+      path: [spanId, ...childRes.path],
     };
     memo.set(spanId, res);
     return res;
   }
-  let top = { score: -1, path: [] as string[] };
+  let top: { score: bigint; path: string[] } = { score: -1n, path: [] };
   for (const root of roots) {
     const res = bestBranch(root.span_id);
     if (res.score > top.score) top = res;
@@ -213,14 +295,18 @@ function SectionHeader({ children }: { children: ReactNode }) {
 function SpanContextPanel({
   span,
   events,
-  traceStartNs: _traceStartNs,
+  traceStartNs,
+  traceTotalMs,
+  selfTimeMs,
   hasParentSpan,
   onSelectSpan,
   onClose,
 }: {
   span: Span;
   events: SpanEvent[];
-  traceStartNs: number;
+  traceStartNs: bigint;
+  traceTotalMs: number;
+  selfTimeMs: number;
   hasParentSpan: boolean;
   onSelectSpan: (spanId: string) => void;
   onClose: () => void;
@@ -248,6 +334,9 @@ function SpanContextPanel({
     Object.keys(span.resource_attributes ?? {}).length > 0 || spanInfraLinks.length > 0;
 
   const startFormatted = formatTimestamp(span.start_time_unix_nano, format);
+  const offsetMs = Math.max(0, nsDiffMs(toBigIntNs(span.start_time_unix_nano), traceStartNs));
+  const durationMs = Number(toBigIntNs(span.duration_ns)) / 1e6;
+  const tracePct = traceTotalMs > 0 ? Math.min(100, (durationMs / traceTotalMs) * 100) : 0;
 
   return (
     <aside
@@ -287,7 +376,15 @@ function SpanContextPanel({
             )}
           </DlRow>
         )}
-        <DlRow label="service">{span.service_name}</DlRow>
+        <DlRow label="service" copyValue={span.service_name}>
+          <Link
+            to="/services/$serviceId"
+            params={{ serviceId: span.service_name }}
+            className="text-[var(--brand)] hover:underline"
+          >
+            {span.service_name}
+          </Link>
+        </DlRow>
         {span.service_version && <DlRow label="version">{span.service_version}</DlRow>}
         <DlRow label="operation">{span.operation_name}</DlRow>
         <DlRow label="kind">{span.span_kind}</DlRow>
@@ -297,7 +394,11 @@ function SpanContextPanel({
           </Badge>
         </DlRow>
         {span.status_message && <DlRow label="status message">{span.status_message}</DlRow>}
-        <DlRow label="duration">{(span.duration_ns / 1e6).toFixed(2)}ms</DlRow>
+        <DlRow label="duration">
+          {durationMs.toFixed(2)}ms ({tracePct.toFixed(1)}%)
+        </DlRow>
+        <DlRow label="self time">{selfTimeMs.toFixed(2)}ms</DlRow>
+        <DlRow label="offset">+{offsetMs.toFixed(2)}ms</DlRow>
         <DlRow label="start time">{startFormatted}</DlRow>
       </dl>
 
@@ -419,7 +520,9 @@ function SpanContextPanel({
 export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpan }: Props) {
   const [selectedSpanId, setSelectedSpanId] = useState<string | undefined>(initialSpanId);
   const [spanSearch, setSpanSearch] = useState("");
-  const [viewMode, setViewMode] = useState<"waterfall" | "flamegraph">("waterfall");
+  const [viewMode, setViewMode] = useState<"waterfall" | "flamegraph" | "list">("waterfall");
+  const [listSortBy, setListSortBy] = useState<"start" | "duration" | "self">("start");
+  const [showServiceBreakdown, setShowServiceBreakdown] = useState(false);
   const [showCriticalPath, setShowCriticalPath] = useState(false);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
 
@@ -433,24 +536,65 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
   }
 
   const hasSpans = spans.length > 0;
-  const minStart = hasSpans ? Math.min(...spans.map((s) => Number(s.start_time_unix_nano))) : 0;
-  const maxEnd = hasSpans ? Math.max(...spans.map((s) => Number(s.end_time_unix_nano))) : 0;
-  const totalNs = hasSpans ? Math.max(maxEnd - minStart, 1) : 1;
-  const totalMs = hasSpans ? Math.max(maxEnd - minStart, 0) / 1e6 : 0;
+  const minStartNs = useMemo(() => {
+    if (!hasSpans) return 0n;
+    let min = toBigIntNs(spans[0].start_time_unix_nano);
+    for (const s of spans) {
+      const v = toBigIntNs(s.start_time_unix_nano);
+      if (v < min) min = v;
+    }
+    return min;
+  }, [spans, hasSpans]);
+  const maxEndNs = useMemo(() => {
+    if (!hasSpans) return 0n;
+    let max = toBigIntNs(spans[0].end_time_unix_nano);
+    for (const s of spans) {
+      const v = toBigIntNs(s.end_time_unix_nano);
+      if (v > max) max = v;
+    }
+    return max;
+  }, [spans, hasSpans]);
+  const totalNsBig = hasSpans && maxEndNs > minStartNs ? maxEndNs - minStartNs : 1n;
+  const totalMs = hasSpans && maxEndNs > minStartNs ? nsDiffMs(maxEndNs, minStartNs) : 0;
 
   const infraPills = mergedInfraLinks(spans);
   const depthMap = useMemo(() => buildDepthMap(spans), [spans]);
   const orderedSpans = useMemo(() => sortSpansTree(spans), [spans]);
   const spanById = useMemo(() => new Map(spans.map((s) => [s.span_id, s])), [spans]);
-  const childrenCountMap = useMemo(() => {
-    const map = new Map<string, number>();
+  const directChildrenMap = useMemo(() => {
+    const map = new Map<string, Span[]>();
     for (const s of spans) {
       if (s.parent_span_id && spanById.has(s.parent_span_id) && s.parent_span_id !== s.span_id) {
-        map.set(s.parent_span_id, (map.get(s.parent_span_id) ?? 0) + 1);
+        const list = map.get(s.parent_span_id) ?? [];
+        list.push(s);
+        map.set(s.parent_span_id, list);
       }
     }
     return map;
   }, [spans, spanById]);
+  const childrenCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const [parentId, kids] of directChildrenMap.entries()) {
+      map.set(parentId, kids.length);
+    }
+    return map;
+  }, [directChildrenMap]);
+  const selfTimeMsMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of spans) {
+      map.set(s.span_id, computeSpanSelfTimeMs(s, directChildrenMap.get(s.span_id) ?? []));
+    }
+    return map;
+  }, [spans, directChildrenMap]);
+  const eventsBySpanId = useMemo(() => {
+    const map = new Map<string, SpanEvent[]>();
+    for (const ev of events ?? []) {
+      const list = map.get(ev.span_id) ?? [];
+      list.push(ev);
+      map.set(ev.span_id, list);
+    }
+    return map;
+  }, [events]);
 
   const hiddenDescendantCountMap = useMemo(() => {
     const parentOf = new Map(spans.map((s) => [s.span_id, s.parent_span_id]));
@@ -502,10 +646,51 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
   const selectedSpan = spans.find((s) => s.span_id === selectedSpanId);
 
   const uniqueServices = [...new Set(spans.map((s) => s.service_name))];
-  const errorCount = spans.filter((s) => s.status_code === "ERROR").length;
+  const errorSpans = orderedSpans.filter((s) => s.status_code === "ERROR");
+  const errorCount = errorSpans.length;
+  const serviceBreakdown = useMemo(() => {
+    const map = new Map<
+      string,
+      { service: string; spanCount: number; errorCount: number; selfMs: number; totalMs: number }
+    >();
+    for (const s of spans) {
+      const entry = map.get(s.service_name) ?? {
+        service: s.service_name,
+        spanCount: 0,
+        errorCount: 0,
+        selfMs: 0,
+        totalMs: 0,
+      };
+      entry.spanCount += 1;
+      if (s.status_code === "ERROR") entry.errorCount += 1;
+      entry.selfMs += selfTimeMsMap.get(s.span_id) ?? 0;
+      entry.totalMs += Number(toBigIntNs(s.duration_ns)) / 1e6;
+      map.set(s.service_name, entry);
+    }
+    return [...map.values()].sort((a, b) => b.selfMs - a.selfMs);
+  }, [spans, selfTimeMsMap]);
+  const sortedListSpans = useMemo(() => {
+    const filtered = searchLower ? orderedSpans.filter((s) => matchedSpanIds.has(s.span_id)) : orderedSpans;
+    const copy = [...filtered];
+    copy.sort((a, b) => {
+      if (listSortBy === "duration") return Number(toBigIntNs(b.duration_ns) - toBigIntNs(a.duration_ns));
+      if (listSortBy === "self")
+        return (selfTimeMsMap.get(b.span_id) ?? 0) - (selfTimeMsMap.get(a.span_id) ?? 0);
+      const cmp = toBigIntNs(a.start_time_unix_nano) - toBigIntNs(b.start_time_unix_nano);
+      return cmp < 0n ? -1 : cmp > 0n ? 1 : 0;
+    });
+    return copy;
+  }, [orderedSpans, searchLower, matchedSpanIds, listSortBy, selfTimeMsMap]);
   const logPanelTitle = selectedSpanId
     ? `Exact span logs (${selectedSpanId.substring(0, 8)}…) and trace-level logs`
     : "Trace-correlated logs";
+
+  function jumpToFirstError() {
+    const target = errorSpans[0];
+    if (!target) return;
+    setCollapsedIds(new Set());
+    selectSpan(target.span_id);
+  }
 
   function toggleCollapse(spanId: string) {
     setCollapsedIds((prev) => {
@@ -547,6 +732,19 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {errorCount > 0 && (
+            <Button variant="secondary" onClick={jumpToFirstError}>
+              Jump to first error
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            onClick={() =>
+              downloadJsonFile(`trace-${traceId}.json`, { trace_id: traceId, spans, events: events ?? [] })
+            }
+          >
+            Export JSON
+          </Button>
           <Link
             to="/traces/compare"
             search={{ left: traceId }}
@@ -567,7 +765,7 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
         <MetricCard label="Errors" value={errorCount} tone={errorCount > 0 ? "bad" : "good"} />
       </div>
 
-      <section className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Service color legend">
+      <section className="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Service color legend">
         {uniqueServices.map((name) => (
           <span key={name} className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
             <span
@@ -578,7 +776,57 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
             {name}
           </span>
         ))}
+        {uniqueServices.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={showServiceBreakdown}
+            onClick={() => setShowServiceBreakdown((v) => !v)}
+            className="ml-auto text-xs font-medium text-[var(--brand)] hover:underline"
+          >
+            Service Time Breakdown
+          </button>
+        )}
       </section>
+
+      {showServiceBreakdown && (
+        <section
+          data-testid="service-time-breakdown"
+          aria-label="Service time breakdown"
+          className="rounded border border-[var(--border)] bg-[var(--surface)] p-3"
+        >
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[var(--border)] text-left text-[var(--muted)]">
+                <th className="py-1 pr-3">Service</th>
+                <th className="py-1 pr-3">Spans</th>
+                <th className="py-1 pr-3">Errors</th>
+                <th className="py-1 pr-3">Self Time</th>
+                <th className="py-1">Trace %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {serviceBreakdown.map((item) => {
+                const pct = totalMs > 0 ? Math.min(100, (item.selfMs / totalMs) * 100) : 0;
+                return (
+                  <tr key={item.service} className="border-b border-[var(--border)] last:border-0">
+                    <td className="py-1 pr-3 font-medium">
+                      <span
+                        className="mr-1.5 inline-block h-2 w-2 rounded-full"
+                        style={{ background: serviceColor(item.service, uniqueServices) }}
+                      />
+                      {item.service}
+                    </td>
+                    <td className="py-1 pr-3 tabular-nums">{item.spanCount}</td>
+                    <td className="py-1 pr-3 tabular-nums">{item.errorCount}</td>
+                    <td className="py-1 pr-3 tabular-nums">{item.selfMs.toFixed(2)}ms</td>
+                    <td className="py-1 tabular-nums">{pct.toFixed(1)}%</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {infraPills.length > 0 && (
         <section aria-label="Infrastructure" className="flex flex-wrap gap-2">
@@ -631,31 +879,102 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
               Flamegraph
             </Button>
             <Button
+              variant={viewMode === "list" ? "primary" : "secondary"}
+              aria-pressed={viewMode === "list"}
+              onClick={() => setViewMode("list")}
+            >
+              Span list
+            </Button>
+            <Button
               variant={showCriticalPath ? "primary" : "secondary"}
               aria-pressed={showCriticalPath}
               onClick={() => setShowCriticalPath((v) => !v)}
             >
               Critical path
             </Button>
-            <Button variant="ghost" onClick={collapseAllParents} disabled={childrenCountMap.size === 0}>
-              Collapse all
-            </Button>
-            <Button variant="ghost" onClick={expandAllParents} disabled={collapsedIds.size === 0}>
-              Expand all
-            </Button>
+            {viewMode !== "list" && (
+              <>
+                <Button variant="ghost" onClick={collapseAllParents} disabled={childrenCountMap.size === 0}>
+                  Collapse all
+                </Button>
+                <Button variant="ghost" onClick={expandAllParents} disabled={collapsedIds.size === 0}>
+                  Expand all
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
         <div className="flex items-start gap-3 max-[900px]:flex-col">
           <div className="flex-1 min-w-0 overflow-x-auto">
-            <TimeRuler totalMs={totalMs} fullWidth={viewMode === "flamegraph"} />
-            {viewMode === "flamegraph" ? (
+            {viewMode !== "list" && <TimeRuler totalMs={totalMs} fullWidth={viewMode === "flamegraph"} />}
+            {viewMode === "list" ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-end gap-2 text-xs">
+                  <label className="text-[var(--muted)]" htmlFor="span-list-sort">
+                    Sort spans:
+                  </label>
+                  <select
+                    id="span-list-sort"
+                    value={listSortBy}
+                    onChange={(e) => setListSortBy(e.target.value as "start" | "duration" | "self")}
+                    className="context-pill themed-select"
+                  >
+                    <option value="start">Start time</option>
+                    <option value="duration">Duration</option>
+                    <option value="self">Self time</option>
+                  </select>
+                </div>
+                <table aria-label="Span list" className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] text-left text-[var(--muted)]">
+                      <th className="py-1.5 pr-3">Service</th>
+                      <th className="py-1.5 pr-3">Operation</th>
+                      <th className="py-1.5 pr-3">Duration</th>
+                      <th className="py-1.5 pr-3">Self time</th>
+                      <th className="py-1.5 pr-3">%</th>
+                      <th className="py-1.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedListSpans.map((span) => {
+                      const durMs = Number(toBigIntNs(span.duration_ns)) / 1e6;
+                      const selfMs = selfTimeMsMap.get(span.span_id) ?? 0;
+                      const pct = totalMs > 0 ? Math.min(100, (durMs / totalMs) * 100) : 0;
+                      const isSelected = selectedSpanId === span.span_id;
+                      return (
+                        <tr
+                          key={span.span_id}
+                          onClick={() => selectSpan(isSelected ? undefined : span.span_id)}
+                          className={`cursor-pointer border-b border-[var(--border)] last:border-0 hover:bg-[var(--surface-subtle)] ${
+                            isSelected ? "bg-[var(--surface-subtle)]" : ""
+                          }`}
+                        >
+                          <td className="py-1.5 pr-3 font-medium">{span.service_name}</td>
+                          <td className="py-1.5 pr-3 font-mono">{span.operation_name}</td>
+                          <td className="py-1.5 pr-3 tabular-nums">{durMs.toFixed(2)}ms</td>
+                          <td className="py-1.5 pr-3 tabular-nums">{selfMs.toFixed(2)}ms</td>
+                          <td className="py-1.5 pr-3 tabular-nums">{pct.toFixed(1)}%</td>
+                          <td className="py-1.5">
+                            <Badge tone={span.status_code === "ERROR" ? "bad" : "good"}>
+                              {formatStatusLabel(span.status_code)}
+                            </Badge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : viewMode === "flamegraph" ? (
               <div data-testid="trace-flamegraph" className="space-y-1">
                 {flamegraphRows.map(([depth, rowSpans]) => (
                   <div key={depth} className="relative h-6 bg-[var(--surface-inset)]">
                     {rowSpans.map((span) => {
-                      const offset = ((Number(span.start_time_unix_nano) - minStart) / totalNs) * 100;
-                      const width = (span.duration_ns / totalNs) * 100;
+                      const offset =
+                        (Number(toBigIntNs(span.start_time_unix_nano) - minStartNs) / Number(totalNsBig)) *
+                        100;
+                      const width = (Number(toBigIntNs(span.duration_ns)) / Number(totalNsBig)) * 100;
                       const isSelected = selectedSpanId === span.span_id;
                       const isMatched = searchLower ? matchedSpanIds.has(span.span_id) : true;
                       const isCrit = criticalIds.has(span.span_id);
@@ -679,7 +998,7 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
                             minWidth: "2px",
                             background: bg,
                           }}
-                          title={`${span.service_name}: ${span.operation_name} (${(span.duration_ns / 1e6).toFixed(2)}ms)`}
+                          title={`${span.service_name}: ${span.operation_name} (${(Number(toBigIntNs(span.duration_ns)) / 1e6).toFixed(2)}ms)`}
                         >
                           {span.service_name}: {span.operation_name}
                         </button>
@@ -690,8 +1009,10 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
               </div>
             ) : (
               visibleSpans.map((span) => {
-                const offset = ((Number(span.start_time_unix_nano) - minStart) / totalNs) * 100;
-                const width = (span.duration_ns / totalNs) * 100;
+                const offset =
+                  (Number(toBigIntNs(span.start_time_unix_nano) - minStartNs) / Number(totalNsBig)) * 100;
+                const width = (Number(toBigIntNs(span.duration_ns)) / Number(totalNsBig)) * 100;
+                const spanEvents = eventsBySpanId.get(span.span_id) ?? [];
                 const isSelected = selectedSpanId === span.span_id;
                 const depth = depthMap.get(span.span_id) ?? 0;
                 const hasChildren = (childrenCountMap.get(span.span_id) ?? 0) > 0;
@@ -767,11 +1088,30 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
                             width: `${Math.max(width, 0.5)}%`,
                             background: color,
                           }}
-                          title={`${(span.duration_ns / 1e6).toFixed(2)}ms`}
+                          title={`${(Number(toBigIntNs(span.duration_ns)) / 1e6).toFixed(2)}ms`}
                         />
+                        {spanEvents.map((ev) => {
+                          const evOffset = Math.min(
+                            100,
+                            Math.max(
+                              0,
+                              (Number(toBigIntNs(ev.timestamp_unix_nano) - minStartNs) / Number(totalNsBig)) *
+                                100,
+                            ),
+                          );
+                          return (
+                            <span
+                              key={`${ev.span_id}-${ev.name}-${ev.timestamp_unix_nano}`}
+                              aria-hidden="true"
+                              title={`Event: ${ev.name}`}
+                              className="absolute top-0.5 h-3 w-1 rounded-full bg-[var(--text-strong)]"
+                              style={{ left: `${evOffset}%` }}
+                            />
+                          );
+                        })}
                       </div>
                       <span className="w-[60px] text-right text-xs shrink-0">
-                        {(span.duration_ns / 1e6).toFixed(2)}ms
+                        {(Number(toBigIntNs(span.duration_ns)) / 1e6).toFixed(2)}ms
                       </span>
                     </div>
                   </div>
@@ -783,7 +1123,9 @@ export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpa
             <SpanContextPanel
               span={selectedSpan}
               events={(events ?? []).filter((e) => e.span_id === selectedSpan.span_id)}
-              traceStartNs={minStart}
+              traceStartNs={minStartNs}
+              traceTotalMs={totalMs}
+              selfTimeMs={selfTimeMsMap.get(selectedSpan.span_id) ?? 0}
               hasParentSpan={Boolean(
                 selectedSpan.parent_span_id && spanById.has(selectedSpan.parent_span_id),
               )}

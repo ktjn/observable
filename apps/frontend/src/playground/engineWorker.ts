@@ -213,6 +213,7 @@ type EngineRequest =
       type: "logs-tail";
       requestId: string;
       service?: string;
+      environment?: string;
       severity?: number;
       sinceUnixNano?: string;
       limit: number;
@@ -823,6 +824,7 @@ async function executeLogsContext(logId: string, window: number): Promise<NlqLog
  */
 async function executeLogsTail(
   service: string | undefined,
+  environment: string | undefined,
   severity: number | undefined,
   sinceUnixNano: string | undefined,
   limit: number,
@@ -833,6 +835,9 @@ async function executeLogsTail(
     conditions.push(`timestamp_unix_nano > ${BigInt(sinceUnixNano.trim())}`);
   }
   if (service) conditions.push(`service_name = '${escapeSqlString(service)}'`);
+  if (environment && environment !== "all") {
+    conditions.push(`environment = '${escapeSqlString(environment)}'`);
+  }
   if (severity !== undefined) conditions.push(`severity_number >= ${Math.floor(severity)}`);
   const where = conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "";
   const result = await conn.query(
@@ -1167,8 +1172,8 @@ workerSelf.onmessage = async (event) => {
       const logs = await executeLogsContext(logId, windowParam);
       workerSelf.postMessage({ type: "logs-result", requestId, logs });
     } else if (event.data.type === "logs-tail") {
-      const { service, severity, sinceUnixNano, limit } = event.data;
-      const logs = await executeLogsTail(service, severity, sinceUnixNano, limit);
+      const { service, environment, severity, sinceUnixNano, limit } = event.data;
+      const logs = await executeLogsTail(service, environment, severity, sinceUnixNano, limit);
       workerSelf.postMessage({ type: "logs-result", requestId, logs });
     } else if (event.data.type === "trace-histogram") {
       const { fromNs, toNs, bucketCount, service } = event.data;
