@@ -4,6 +4,10 @@
 **Status:** Investigation (no decision; no code, spec or ADR change)
 **Scope:** queue/stream backbone of ADR-009 (`telemetry.raw.v1`, `telemetry.normalized.v1` and the event topics)
 
+Given (Tommy, 2026-12-08): Kafka wire compatibility is **not** a requirement. Nothing outside our own services
+speaks Kafka to the broker, so the only Kafka coupling is our own `rdkafka` code, which a replacement rewrites anyway.
+No finding below depends on Kafka compatibility.
+
 Labels: **[F]** fact verified in this repository or a primary source, **[A]** assumption, **[I]** inference.
 
 ## Recommendation
@@ -105,7 +109,7 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 | Latency | Irrelevant at our load once `persisted` is set; storage-writer batching and ClickHouse dominate **[I]**. |
 | Local CI | Possible faster container start **[A]**; seccomp-unconfined Testcontainers needed. |
 | License | Gain: Apache-2.0 vs Redpanda Community License (no offering as a managed streaming service; 50-core limit) **[F]**. Matters only if Observable is offered as SaaS with the broker, or exceeds 50 cores. |
-| Ecosystem | Loss: Kafka wire tooling (`rpk`, Kafka UIs, Strimzi/Redpanda operators referenced by ADR-010, any future customer Kafka integration). |
+| Ecosystem | Not weighed: Kafka compatibility is not required. Remaining operational difference is tooling maturity (Iggy CLI/Web UI vs `rpk`), and ADR-010's mention of a Strimzi/Redpanda operator would need rewording. |
 | HA path | Loss of a proven one: Redpanda Raft replication is mature; Iggy VSR is months old with no readiness statement and a single-replica Helm chart **[F]**. Today's Helm posture is single-replica anyway **[F]**. |
 | Stability | Loss: pre-1.0 wipe-on-upgrade and protocol lockstep **[F]**. |
 
@@ -128,9 +132,7 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 |---|---|
 | **Stay on Redpanda** (recommended now) | Mature, fits the Kafka-shaped code, fsyncs on `acks=all` unless write caching is enabled (write caching is opt-in, introduced in 24.1 **[F]**). Cost: 512 MiB, BSL-style community licence, C client build. |
 | Iggy now | Rejected for the reasons above. |
-| Iggy Kafka gateway with rdkafka unchanged | Rejected: adds a second process, gateway 0.2.0 lacks fetch sessions and needs the bridge; keeps the librdkafka cost. |
-| Apache Kafka 4.x (KRaft) single node | Apache-2.0 and Kafka-native, but heavier JVM footprint **[A]**; only worth it if the licence becomes the driver. |
-| NATS JetStream | Small, Apache-2.0, mature clustering; different model (subjects, pull consumers), so a full rewrite of the queue layer like Iggy but with lower maturity risk **[I]**. Worth including in any spike. |
+| NATS JetStream | Small, Apache-2.0, mature clustering; different model (subjects, pull consumers), so a full rewrite of the queue layer like Iggy but with lower maturity risk **[I]**. With Kafka compatibility not required, it competes with Iggy on equal terms; include it in any spike. |
 | Pure-Rust Kafka client on Redpanda (e.g. `rskafka`) | Would remove librdkafka without changing the broker, but `rskafka` has no consumer-group support **[A, verify]**; likely not a fit for stream-processor/storage-writer. |
 
 ## If you want to keep the option open
