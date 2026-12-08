@@ -191,6 +191,7 @@ test("creates token, displays key and populated SDK command on step 2, then adva
   fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
 
   await waitFor(() => expect(screen.getByText("secret-token-abc")).toBeInTheDocument());
+  expect(screen.getByText("secret-token-abc").closest('[role="alert"]')).toBeNull();
   expect(screen.getByRole("button", { name: "Copy API key" })).toBeInTheDocument();
   expect(screen.getByText(/OTEL_SERVICE_NAME=/)).toBeInTheDocument();
   expect(screen.getByText(/deployment\.environment=production/)).toBeInTheDocument();
@@ -201,6 +202,20 @@ test("creates token, displays key and populated SDK command on step 2, then adva
 
   await waitFor(() => expect(screen.getByRole("status")).toBeInTheDocument());
   expect(screen.getByRole("status").className).toContain("motion-safe:animate-pulse");
+  expect(screen.getByText("secret-token-abc").closest('[role="alert"]')).toBeNull();
+});
+
+test("announces empty environment validation error with role=alert", async () => {
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+  fireEvent.click(screen.getByText("Node.js"));
+  fireEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+  fireEvent.change(screen.getByLabelText("Environment", { selector: "input" }), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Environment is required.");
 });
 
 test("shows success state when signals detected", async () => {

@@ -4,7 +4,9 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
 import { ErrorState } from "../components/ui/error-state";
+import { Input } from "../components/ui/input";
 import { Panel } from "../components/ui/panel";
+import { Select, SelectOption } from "../components/ui/select";
 import { CopyButton } from "../components/ui/copy-button";
 import { AdminSurfaceNav } from "../features/admin/AdminSurfaceNav";
 import type { TokenRecord, CreateTokenRequest } from "../api/tokens";
@@ -151,24 +153,24 @@ export default function SetupTokensPage() {
         title="Ingestion tokens"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <input
+            <Input
               type="search"
               aria-label="Search tokens"
               placeholder="Search tokens…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="input-base text-xs py-1 px-2.5 w-44"
+              className="w-44"
             />
-            <select
+            <Select
               aria-label="Filter tokens by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as "" | "active" | "revoked")}
-              className="input-base text-xs py-1 px-2"
+              className="w-auto"
             >
-              <option value="">All statuses</option>
-              <option value="active">Active only</option>
-              <option value="revoked">Revoked only</option>
-            </select>
+              <SelectOption value="">All statuses</SelectOption>
+              <SelectOption value="active">Active only</SelectOption>
+              <SelectOption value="revoked">Revoked only</SelectOption>
+            </Select>
           </div>
         }
       >

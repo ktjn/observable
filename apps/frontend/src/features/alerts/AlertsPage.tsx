@@ -286,14 +286,32 @@ export function AlertsPage() {
   };
 
   function handleCloneRule(rule: AlertRuleItem) {
+    const ext = rule as AlertRuleItem & {
+      alert_type?: "threshold" | "deadman" | "change_detection";
+      window_secs?: number;
+      baseline_offset_secs?: number;
+      threshold_percent?: number;
+      runbook_url?: string | null;
+    };
+    const clonedType =
+      ext.alert_type === "change_detection" || (!rule.operator && ext.threshold_percent != null)
+        ? "change_detection"
+        : (rule.operator as string) === "no_data" || ext.alert_type === "deadman"
+          ? "deadman"
+          : "threshold";
     setFormName(`${rule.name} (copy)`);
-    setFormMetric(rule.metric_name);
+    setFormAlertType(clonedType);
+    setFormMetric(clonedType === "change_detection" ? "" : rule.metric_name);
+    setFormCdMetric(clonedType === "change_detection" ? rule.metric_name : "");
     setFormOperator(rule.operator || "gt");
-    setFormThreshold(String(rule.threshold));
-    setFormAlertType((rule.operator as string) === "no_data" ? "deadman" : "threshold");
+    setFormThreshold(String(rule.threshold ?? ""));
+    if (ext.window_secs != null) setFormWindowSecs(String(ext.window_secs));
+    if (ext.baseline_offset_secs != null) setFormBaselineOffsetSecs(String(ext.baseline_offset_secs));
+    if (ext.threshold_percent != null) setFormThresholdPercent(String(ext.threshold_percent));
     setFormServiceName(rule.service_name ?? "");
     setSelectedChannels(rule.notification_channels ?? []);
     setAutoTriggerIncident(rule.auto_trigger_incident);
+    setFormRunbookUrl(ext.runbook_url ?? "");
     setFormError(null);
     setIsCreating(true);
   }
@@ -1195,10 +1213,20 @@ function AlertRuleRow({
   onClone: () => void;
   onToggleSilence: () => void;
 }) {
+  const ext = rule as AlertRuleItem & {
+    alert_type?: string;
+    window_secs?: number;
+    baseline_offset_secs?: number;
+    threshold_percent?: number;
+  };
   const conditionLabel =
-    (rule.operator as string) === "no_data"
-      ? `No data for ${rule.threshold}s from ${rule.metric_name}`
-      : `${rule.operator} ${rule.threshold}`;
+    (rule.operator as string) === "no_data" || ext.alert_type === "deadman"
+      ? `No data for ${ext.window_secs ?? rule.threshold}s from ${rule.metric_name}`
+      : ext.alert_type === "change_detection" || (!rule.operator && rule.threshold === 0)
+        ? ext.threshold_percent != null
+          ? `Change detection: ±${ext.threshold_percent}% (${ext.window_secs ?? 300}s)`
+          : "Change detection"
+        : `${rule.operator} ${rule.threshold}`;
   const status = alertStatus(rule);
   const channelNames = (rule.notification_channels ?? [])
     .map((id) => channels.find((c) => c.channel_id === id)?.name)

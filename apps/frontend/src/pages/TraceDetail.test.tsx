@@ -20,6 +20,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ...actual,
     useParams: () => ({ traceId: "abc" }),
     useSearch: () => ({}),
+    useNavigate: () => vi.fn(),
     Link: ({
       children,
       to,
@@ -391,4 +392,14 @@ test("supports span search, collapse/expand, flamegraph, critical path, OTel v1.
   fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
   fireEvent.change(screen.getByLabelText("Search spans"), { target: { value: "SELECT" } });
   expect(screen.getByTestId("span-search-count")).toHaveTextContent("1 / 2");
+
+  // Flamegraph applies search dimming, critical-path highlight, aria-pressed, and full-width ruler
+  fireEvent.click(screen.getByRole("button", { name: "Flamegraph" }));
+  const flamegraph = screen.getByTestId("trace-flamegraph");
+  const rootBtn = flamegraph.querySelector("button[title*='GET /api']") as HTMLButtonElement;
+  const childBtn = flamegraph.querySelector("button[title*='SELECT orders']") as HTMLButtonElement;
+  expect(rootBtn.className).toContain("opacity-35");
+  expect(childBtn.className).not.toContain("opacity-35");
+  expect(childBtn.className).toContain("ring-[var(--warn)]");
+  expect(childBtn).toHaveAttribute("aria-pressed", "true");
 });

@@ -6,6 +6,35 @@ import { TenantContextProvider } from "../hooks/useTenantContext";
 import type { InfrastructureInventoryResponse } from "../api/infrastructure";
 import type { RuntimeApi } from "../runtime/types";
 
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+  return {
+    ...actual,
+    Link: ({
+      children,
+      to,
+      params,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      children?: React.ReactNode;
+    }) => {
+      let href = to ?? "#";
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          href = href.replace(`$${k}`, encodeURIComponent(v));
+        }
+      }
+      return (
+        <a href={href} {...props}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
+
 vi.mock("../hooks/useRuntime", () => ({
   useRuntime: vi.fn(),
 }));

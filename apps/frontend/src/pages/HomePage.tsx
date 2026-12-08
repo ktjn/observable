@@ -15,7 +15,7 @@ import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
 import { useCatalogQuery } from "../features/catalog/catalogUi";
 import { StateLabel } from "../components/ui/state";
-import { saveReturnContext, readRecentEntries } from "../components/ScopeBar";
+import { saveReturnContext, readRecentEntries, parsePathAndSearch } from "../components/ScopeBar";
 import type { ServiceReview } from "../runtime/catalogContract";
 import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import type { RootSearch } from "../router";
@@ -497,29 +497,40 @@ export default function HomePage() {
                   service?: string;
                   time_range?: { mode?: string; preset?: string; from_ms?: number; to_ms?: number };
                 };
-                const qs = new URLSearchParams();
-                if (cfg.query) qs.set("q", cfg.query);
-                if (cfg.service) qs.set("service", cfg.service);
-                if (cfg.time_range?.mode === "preset" && cfg.time_range.preset)
-                  qs.set("preset", cfg.time_range.preset);
-                const href = `${targetPath}${qs.toString() ? `?${qs.toString()}` : ""}`;
+                const qs: Record<string, string> = {};
+                if (cfg.query) qs.q = cfg.query;
+                if (cfg.service) qs.service = cfg.service;
+                if (cfg.time_range?.mode === "preset" && cfg.time_range.preset) {
+                  qs.preset = cfg.time_range.preset;
+                }
                 return (
                   <li key={sv.saved_view_id} className="flex items-center justify-between px-3 py-2">
-                    <a href={href} className="font-semibold text-[var(--brand)] hover:underline">
+                    <Link
+                      to={targetPath}
+                      search={qs}
+                      className="font-semibold text-[var(--brand)] hover:underline"
+                    >
                       {sv.name}
-                    </a>
+                    </Link>
                     <Badge tone="info">Saved {sv.signal_kind}</Badge>
                   </li>
                 );
               })}
-              {recentEntries.map((entry) => (
-                <li key={entry.pathAndSearch} className="flex items-center justify-between px-3 py-2">
-                  <a href={entry.pathAndSearch} className="font-semibold text-[var(--brand)] hover:underline">
-                    {entry.label}
-                  </a>
-                  <Badge tone="neutral">Recent {entry.kind}</Badge>
-                </li>
-              ))}
+              {recentEntries.map((entry) => {
+                const target = parsePathAndSearch(entry.pathAndSearch);
+                return (
+                  <li key={entry.pathAndSearch} className="flex items-center justify-between px-3 py-2">
+                    <Link
+                      to={target.to}
+                      search={target.search}
+                      className="font-semibold text-[var(--brand)] hover:underline"
+                    >
+                      {entry.label}
+                    </Link>
+                    <Badge tone="neutral">Recent {entry.kind}</Badge>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </TablePanel>

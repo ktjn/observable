@@ -20,37 +20,11 @@
   /*
    * Also not set by the missing preflight: an unstyled <button> keeps the
    * browser's native UA background and text color (`ButtonFace`/`ButtonText`
-   * system colors). This app never actually sets the CSS `color-scheme`
-   * property to match its own dark theme -- only `:root { color-scheme:
-   * light dark }` below, with no sync to the `data-color-scheme` attribute --
-   * so those system colors stay resolved against the *light* used color
-   * scheme (ButtonFace ~#efefef) regardless of which theme is active, while
-   * our own --muted token still correctly switches to its dark value
-   * (~#a1a1aa). Light ButtonFace against dark-mode --muted text is ~2.3:1,
-   * failing WCAG AA's 4.5:1 -- confirmed via axe-core color-contrast scans
-   * across every theme x contrast combination, direct pixel sampling, and
-   * getComputedStyle. Every plain-text <a> sibling using the same utility
-   * classes (border + text, no bg-*) has no such UA default and already
-   * renders correctly. (Syncing `color-scheme` to the active theme would be
-   * the more complete fix -- it also affects scrollbars, native form control
-   * chrome, and autofill styling -- but doesn't replace this reset: a dark
-   * ButtonFace would still read as ~#6b6b6b against --muted text, still
-   * short of 4.5:1.)
-   *
-   * This matches Tailwind preflight's own button reset (background-color:
-   * transparent + color: inherit) exactly, just scoped narrower.
-   *
-   * Excludes [data-slot="button"] -- the shared Button component (components/
-   * ui/button.tsx) wraps @ktjn/designed-react's Button, which always renders
-   * that attribute (confirmed in its compiled output; not part of its public
-   * type surface, so a future version bump could silently drop it -- see the
-   * data-slot assertion in button.test.tsx) and sets its own variant
-   * background via its own CSS Module classes, themselves wrapped in
-   * `@layer ds.components`. An unscoped `button` reset here previously still
-   * won: which of this file's `@layer` statement or the CSS module's own
-   * conflicting `@layer` statement gets parsed first decides layer order,
-   * and Vite's CSS-module injection order isn't pinned -- so this exclusion
-   * is working around real layer-order fragility, not just a convenience.
+   * system colors). Although `color-scheme` is synced to `data-color-scheme`
+   * below, a dark ButtonFace (~#6b6b6b) against --muted text still falls
+   * short of WCAG AA's 4.5:1 ratio, so this reset keeps plain buttons
+   * transparent like Tailwind preflight while excluding [data-slot="button"]
+   * (Designed's Button CSS Module).
    */
   button:not([data-slot="button"]) {
     background: transparent;
@@ -460,10 +434,10 @@ h1 {
 }
 
 .app-shell {
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
 }
 
 .app-shell.sidebar-collapsed {
@@ -521,7 +495,7 @@ h1 {
 .field-label,
 .metric-label {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .field-label {
@@ -679,7 +653,7 @@ a.tree-link:hover {
 
 span.tree-link {
   cursor: default;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -690,7 +664,7 @@ span.tree-link {
 
 button.tree-link {
   cursor: pointer;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -753,7 +727,7 @@ button.tree-link:hover {
   flex-shrink: 0;
   min-height: 36px;
   background: var(--surface);
-  border-bottom: 2px solid var(--text);
+  border-bottom: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -782,9 +756,9 @@ button.tree-link:hover {
   padding: 2px 6px;
   background: var(--surface);
   color: var(--text);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 400;
-  border-radius: var(--radius, 4px);
+  border-radius: var(--radius-sm, 4px);
   cursor: pointer;
 }
 
@@ -961,15 +935,15 @@ button.tree-link:hover {
   }
 
   th {
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 400;
     letter-spacing: 0.5px;
     text-transform: uppercase;
   }
-}
 
-tbody tr:nth-child(even) td {
-  background: var(--surface-inset);
+  tbody tr:nth-child(even) td {
+    background: var(--surface-inset);
+  }
 }
 
 .modern-table-row:hover td {
@@ -1099,7 +1073,7 @@ button.sortable:hover {
 
 .definition-grid dt {
   color: var(--muted);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;

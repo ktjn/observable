@@ -356,21 +356,28 @@ function ReviewDetail({
         title="Objectives"
         empty={`No objectives for ${classLabels[review.environment_class].toLowerCase()}`}
         headings={["Objective", "Target", "Window", "Approval", "Compliance", "Evidence"]}
-        rows={expectation.objectives.map((objective) => ({
-          id: objective.objective_id,
-          cells: [
-            objective.description || labelOf(objective.sli_type),
-            `${(objective.target * 100).toFixed(2)}%`,
-            `${objective.window_days} days`,
-            objective.approved ? "Approved" : "Pending approval",
-            objective.approved && objective.status ? (
-              <ExpectationLabel status={objective.status} />
-            ) : (
-              "No result"
-            ),
-            objective.approved ? reasonOf(objective.evidence_status) : "—",
-          ],
-        }))}
+        rows={expectation.objectives.map((objective) => {
+          const isLatencyObjective =
+            objective.sli_type.toLowerCase().includes("latency") || objective.target > 1;
+          const formattedTarget = isLatencyObjective
+            ? `${objective.target} ms`
+            : `${(objective.target * 100).toFixed(2)}%`;
+          return {
+            id: objective.objective_id,
+            cells: [
+              objective.description || labelOf(objective.sli_type),
+              formattedTarget,
+              `${objective.window_days} days`,
+              objective.approved ? "Approved" : "Pending approval",
+              objective.approved && objective.status ? (
+                <ExpectationLabel status={objective.status} />
+              ) : (
+                "No result"
+              ),
+              objective.approved ? reasonOf(objective.evidence_status) : "—",
+            ],
+          };
+        })}
       />
     </div>
   );

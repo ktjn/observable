@@ -22,11 +22,40 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ pathname: mockPathname, searchStr: mockSearchStr }),
   useParams: () => ({ serviceId: "checkout", dashboardId: "dash-1", ruleId: "rule-1" }),
   useRouter: () => ({ navigate: vi.fn() }),
-  Link: ({ children, to, ...rest }: { children: ReactNode; to?: string; [k: string]: unknown }) => (
-    <a href={typeof to === "string" ? to : "#"} {...rest}>
-      {children}
-    </a>
-  ),
+  Link: ({
+    children,
+    to,
+    params,
+    search,
+    ...rest
+  }: {
+    children: ReactNode;
+    to?: string;
+    params?: Record<string, string>;
+    search?: Record<string, unknown> | ((prev: Record<string, unknown>) => Record<string, unknown>);
+    [k: string]: unknown;
+  }) => {
+    let href = typeof to === "string" ? to : "#";
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        href = href.includes(`$${k}`) ? href.replace(`$${k}`, encodeURIComponent(v)) : `${href}/${v}`;
+      }
+    }
+    if (search) {
+      const resolved = typeof search === "function" ? search({}) : search;
+      const qs = new URLSearchParams(
+        Object.entries(resolved)
+          .filter(([, v]) => v !== undefined)
+          .map(([k, v]) => [k, String(v)]),
+      ).toString();
+      if (qs) href = `${href}?${qs}`;
+    }
+    return (
+      <a href={href} {...rest}>
+        {children}
+      </a>
+    );
+  },
 }));
 
 vi.mock("../../hooks/useTenantContext", () => ({

@@ -221,27 +221,27 @@ export function MemberManagementPage() {
           actions={
             members.length > 0 ? (
               <div className="flex flex-wrap items-center gap-2">
-                <input
+                <Input
                   type="search"
                   aria-label="Search members"
                   placeholder="Search members…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="input-base text-xs py-1 px-2.5 w-48"
+                  className="w-48"
                 />
-                <select
+                <Select
                   aria-label="Filter by role"
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value as "" | TenantRole)}
-                  className="input-base text-xs py-1 px-2"
+                  className="w-auto"
                 >
-                  <option value="">All roles</option>
+                  <SelectOption value="">All roles</SelectOption>
                   {ROLES.map((r) => (
-                    <option key={r} value={r}>
+                    <SelectOption key={r} value={r}>
                       {roleLabel(r)}
-                    </option>
+                    </SelectOption>
                   ))}
-                </select>
+                </Select>
               </div>
             ) : undefined
           }

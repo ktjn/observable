@@ -18,6 +18,7 @@ interface Props {
   spans: Span[];
   events?: SpanEvent[];
   initialSpanId?: string;
+  onSelectSpan?: (spanId: string | undefined) => void;
 }
 
 function mergedInfraLinks(spans: Span[]): InfraLink[] {
@@ -180,11 +181,11 @@ function serviceColor(name: string, uniqueServices: string[]): string {
   return SERVICE_COLORS[index];
 }
 
-function TimeRuler({ totalMs }: { totalMs: number }) {
+function TimeRuler({ totalMs, fullWidth = false }: { totalMs: number; fullWidth?: boolean }) {
   const ticks = [0, 0.25, 0.5, 0.75, 1.0];
   return (
     <div className="flex items-center mb-1 select-none" aria-hidden="true">
-      <span className="w-[260px] shrink-0" />
+      {!fullWidth && <span className="w-[260px] shrink-0" />}
       <div className="flex-1 relative h-4">
         {ticks.map((t) => (
           <span
@@ -196,7 +197,7 @@ function TimeRuler({ totalMs }: { totalMs: number }) {
           </span>
         ))}
       </div>
-      <span className="w-[60px] shrink-0" />
+      {!fullWidth && <span className="w-[60px] shrink-0" />}
     </div>
   );
 }
@@ -415,7 +416,7 @@ function SpanContextPanel({
   );
 }
 
-export function TraceDetail({ traceId, spans, events, initialSpanId }: Props) {
+export function TraceDetail({ traceId, spans, events, initialSpanId, onSelectSpan }: Props) {
   const [selectedSpanId, setSelectedSpanId] = useState<string | undefined>(initialSpanId);
   const [spanSearch, setSpanSearch] = useState("");
   const [viewMode, setViewMode] = useState<"waterfall" | "flamegraph">("waterfall");
@@ -425,6 +426,11 @@ export function TraceDetail({ traceId, spans, events, initialSpanId }: Props) {
   useEffect(() => {
     setSelectedSpanId(initialSpanId);
   }, [initialSpanId]);
+
+  function selectSpan(next: string | undefined) {
+    setSelectedSpanId(next);
+    onSelectSpan?.(next);
+  }
 
   const hasSpans = spans.length > 0;
   const minStart = hasSpans ? Math.min(...spans.map((s) => Number(s.start_time_unix_nano))) : 0;
@@ -642,7 +648,7 @@ export function TraceDetail({ traceId, spans, events, initialSpanId }: Props) {
 
         <div className="flex items-start gap-3 max-[900px]:flex-col">
           <div className="flex-1 min-w-0 overflow-x-auto">
-            <TimeRuler totalMs={totalMs} />
+            <TimeRuler totalMs={totalMs} fullWidth={viewMode === "flamegraph"} />
             {viewMode === "flamegraph" ? (
               <div data-testid="trace-flamegraph" className="space-y-1">
                 {flamegraphRows.map(([depth, rowSpans]) => (
@@ -651,6 +657,7 @@ export function TraceDetail({ traceId, spans, events, initialSpanId }: Props) {
                       const offset = ((Number(span.start_time_unix_nano) - minStart) / totalNs) * 100;
                       const width = (span.duration_ns / totalNs) * 100;
                       const isSelected = selectedSpanId === span.span_id;
+                      const isMatched = searchLower ? matchedSpanIds.has(span.span_id) : true;
                       const isCrit = criticalIds.has(span.span_id);
                       const bg =
                         span.status_code === "ERROR"
@@ -660,14 +667,16 @@ export function TraceDetail({ traceId, spans, events, initialSpanId }: Props) {
                         <button
                           key={span.span_id}
                           type="button"
+                          aria-pressed={isSelected}
                           data-critical={isCrit ? "true" : undefined}
-                          onClick={() => setSelectedSpanId(isSelected ? undefined : span.span_id)}
+                          onClick={() => selectSpan(isSelected ? undefined : span.span_id)}
                           className={`absolute top-0.5 h-5 truncate px-1 text-left text-[10px] text-white ${
                             isSelected ? "ring-2 ring-[var(--text-strong)]" : ""
-                          }`}
+                          } ${isMatched ? "" : "opacity-35"} ${isCrit ? "ring-1 ring-[var(--warn)]" : ""}`}
                           style={{
                             left: `${offset}%`,
-                            width: `${Math.max(width, 2)}%`,
+                            width: `${width}%`,
+                            minWidth: "2px",
                             background: bg,
                           }}
                           title={`${span.service_name}: ${span.operation_name} (${(span.duration_ns / 1e6).toFixed(2)}ms)`}
@@ -719,11 +728,11 @@ export function TraceDetail({ traceId, spans, events, initialSpanId }: Props) {
                     <div
                       role="button"
                       tabIndex={0}
-                      onClick={() => setSelectedSpanId(isSelected ? undefined : span.span_id)}
+                      onClick={() => selectSpan(isSelected ? undefined : span.span_id)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          setSelectedSpanId(isSelected ? undefined : span.span_id);
+                          selectSpan(isSelected ? undefined : span.span_id);
                         }
                       }}
                       className={`flex flex-1 min-w-0 items-center cursor-pointer px-0 py-0.5 ${
@@ -778,8 +787,8 @@ export function TraceDetail({ traceId, spans, events, initialSpanId }: Props) {
               hasParentSpan={Boolean(
                 selectedSpan.parent_span_id && spanById.has(selectedSpan.parent_span_id),
               )}
-              onSelectSpan={(id) => setSelectedSpanId(id)}
-              onClose={() => setSelectedSpanId(undefined)}
+              onSelectSpan={(id) => selectSpan(id)}
+              onClose={() => selectSpan(undefined)}
             />
           )}
         </div>

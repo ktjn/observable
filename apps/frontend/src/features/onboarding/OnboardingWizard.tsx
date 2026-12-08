@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { Panel } from "../../components/ui/panel";
 import { Badge } from "../../components/ui/badge";
 import { CopyButton } from "../../components/ui/copy-button";
@@ -173,9 +174,8 @@ function StepApiKey({ language, tenantId, initialPlaintext, onKeyReady, onBack, 
             <label className="text-xs font-medium" htmlFor="onboarding-env">
               Environment
             </label>
-            <input
+            <Input
               id="onboarding-env"
-              className="select-input"
               value={envName}
               onChange={(e) => setEnvName(e.target.value)}
               placeholder="production"
@@ -194,13 +194,14 @@ function StepApiKey({ language, tenantId, initialPlaintext, onKeyReady, onBack, 
           >
             {createMutation.isPending ? "Creating…" : "Create API key"}
           </Button>
-          {formError && <p className="w-full text-xs text-[var(--bad)]">{formError}</p>}
+          {formError && (
+            <p role="alert" className="w-full text-xs text-[var(--bad)]">
+              {formError}
+            </p>
+          )}
         </div>
       ) : (
-        <div
-          className="mb-4 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3"
-          role="alert"
-        >
+        <div className="mb-4 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3">
           <p className="mb-1 text-xs font-semibold text-[var(--muted)]">
             Your API key — copy it now. It will not be shown again.
           </p>
@@ -275,10 +276,7 @@ function StepWaiting({ tenantId, plaintext, onBack, onDetected }: StepWaitingPro
   return (
     <div className="flex flex-col items-center gap-4 py-8 text-center">
       {plaintext && (
-        <div
-          className="w-full rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-left"
-          role="alert"
-        >
+        <div className="w-full rounded border border-[var(--border)] bg-[var(--surface-raised)] p-3 text-left">
           <p className="mb-1 text-xs font-semibold text-[var(--muted)]">
             Your API key — copy it now. It will not be shown again.
           </p>

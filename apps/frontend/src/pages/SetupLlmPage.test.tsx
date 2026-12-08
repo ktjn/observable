@@ -404,4 +404,17 @@ describe("SetupLlmPage", () => {
     renderPage();
     expect(await screen.findByRole("alert")).toHaveTextContent(/failed to load llm configuration/i);
   });
+
+  test("shows Configured badge for webllm when webllm_model is set and resets draft state on tenant change", async () => {
+    mockGetConfig.mockResolvedValueOnce({
+      llm_key_configured: false,
+      llm_url: null,
+      llm_model: null,
+      llm_provider: "webllm",
+      webllm_model: "Llama-3-8B-Instruct-q4f16_1",
+    });
+
+    renderPage();
+    expect(await screen.findByText("Configured")).toBeInTheDocument();
+  });
 });

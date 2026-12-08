@@ -10,6 +10,15 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     ...actual,
     Outlet: () => <div data-testid="outlet" />,
     useLocation: () => ({ pathname: mockPathname }),
+    Link: ({
+      children,
+      to,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string; children?: React.ReactNode }) => (
+      <a href={to ?? "#"} {...props}>
+        {children}
+      </a>
+    ),
   };
 });
 
@@ -92,19 +101,22 @@ vi.mock("../components/TreeNav", () => ({
     items: Array<{ label: string; to?: string; children?: Array<{ label: string; to?: string }> }>;
   }) => (
     <nav aria-label="mock nav">
-      {items.flatMap((item) =>
-        item.children
+      {items.flatMap((item) => [
+        ...(item.to
+          ? [
+              <a key={`${item.label}-parent`} href={item.to}>
+                {item.label}
+              </a>,
+            ]
+          : []),
+        ...(item.children
           ? item.children.map((child) => (
               <a key={child.label} href={child.to}>
                 {child.label}
               </a>
             ))
-          : [
-              <a key={item.label} href={item.to}>
-                {item.label}
-              </a>,
-            ],
-      )}
+          : []),
+      ])}
     </nav>
   ),
 }));
@@ -207,11 +219,11 @@ describe("AppShell navigation", () => {
     expect(container.querySelector(".sidebar")).toHaveClass("mobile-open");
   });
 
-  test("renders topbar without repeating tenant name and opens command palette from Search button", () => {
+  test("renders topbar with route title without repeating tenant name and opens command palette from Search button", () => {
     render(<AppShell />);
 
     const banner = screen.getByRole("banner");
-    expect(banner.querySelector(".topbar-title")).toHaveTextContent("Platform");
+    expect(banner.querySelector(".topbar-title")).toHaveTextContent("Overview");
     expect(banner.querySelector(".topbar-title")).not.toHaveTextContent("observable");
 
     expect(screen.queryByRole("dialog", { name: "Command palette" })).not.toBeInTheDocument();

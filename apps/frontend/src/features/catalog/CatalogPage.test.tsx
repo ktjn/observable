@@ -253,7 +253,7 @@ describe("Catalog Phase 2 upgrades", () => {
       operational_name: "checkout-svc",
       domain: "Commerce",
       criticality: "critical",
-      lifecycle: "active",
+      lifecycle: "live",
       description: "Handles card authorization",
       support_route: "#checkout",
       aliases: [],
@@ -268,5 +268,88 @@ describe("Catalog Phase 2 upgrades", () => {
 
     const apmLink = await screen.findByRole("link", { name: /Open telemetry & APM/i });
     expect(apmLink).toHaveAttribute("href", "/services/checkout-svc");
+  });
+
+  test("CatalogServicePage formats latency objectives in ms instead of percentage", async () => {
+    vi.mocked(catalogMock.service ?? vi.fn()).mockResolvedValue({
+      id: "svc-1",
+      business_name: "Checkout API",
+      operational_name: "checkout-svc",
+      domain: "Commerce",
+      criticality: "critical",
+      lifecycle: "live",
+      description: "Handles card authorization",
+      support_route: "#checkout",
+      aliases: [],
+      owners: [],
+      outcomes: [],
+      exceptions: [],
+    });
+    vi.mocked(catalogMock.assessment ?? vi.fn()).mockResolvedValue(null);
+    vi.mocked(catalogMock.review ?? vi.fn()).mockResolvedValue({
+      service: {
+        id: "svc-1",
+        business_name: "Checkout API",
+        operational_name: "checkout-svc",
+        domain: "Commerce",
+        criticality: "critical",
+        lifecycle: "active",
+      },
+      environment_class: "production",
+      live: true,
+      health: {
+        state: "normal",
+        evidence_status: "current",
+        evaluated_at: "2026-11-13T18:59:00Z",
+        last_evidence_at: "2026-11-13T18:58:00Z",
+      },
+      expectation: {
+        status: "compliant",
+        reason: "meets",
+        objectives: [
+          {
+            objective_id: "obj-avail",
+            sli_type: "availability",
+            description: "Availability",
+            target: 0.999,
+            window_days: 28,
+            approved: true,
+            status: "compliant",
+            evidence_status: "current",
+            attainment: 0.9995,
+            error_budget_consumed: 0.1,
+            last_evidence_at: "2026-11-13T18:58:00Z",
+          },
+          {
+            objective_id: "obj-lat",
+            sli_type: "latency",
+            description: "P95 latency",
+            target: 250,
+            window_days: 28,
+            approved: true,
+            status: "compliant",
+            evidence_status: "current",
+            attainment: 1,
+            error_budget_consumed: 0,
+            last_evidence_at: "2026-11-13T18:58:00Z",
+          },
+        ],
+      },
+      freshness: {
+        status: "current",
+        age_seconds: 60,
+        bound_seconds: 300,
+        last_evidence_at: "2026-11-13T18:58:00Z",
+      },
+      issues: { status: "current", open: 0 },
+      fit_for_decision: true,
+      unfit_reasons: [],
+    });
+
+    render(wrap(<CatalogServicePage />));
+
+    expect(await screen.findByText("99.90%")).toBeInTheDocument();
+    expect(screen.getByText("250 ms")).toBeInTheDocument();
+    expect(screen.queryByText("25000.00%")).not.toBeInTheDocument();
   });
 });

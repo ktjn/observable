@@ -1,13 +1,19 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { useGlobalDateRange, PRESET_OPTIONS } from "../hooks/useGlobalDateRange";
 import { useTenantContext } from "../hooks/useTenantContext";
+import {
+  parsePathAndSearch,
+  readRecentEntries,
+  recordRecentEntry,
+  type RecentEntry,
+} from "../utils/navigationContext";
+
+export { parsePathAndSearch, readRecentEntries, recordRecentEntry, type RecentEntry };
 
 const RETURN_TO_KEY = "observable.returnTo";
 const TRAIL_KEY = "observable.investigationTrail";
-const RECENT_KEY = "observable.recentEntries";
 const MAX_TRAIL_STEPS = 8;
-const MAX_RECENT_ENTRIES = 8;
 
 export interface InvestigationStep {
   pathAndSearch: string;
@@ -15,13 +21,6 @@ export interface InvestigationStep {
   service?: string | null;
   environment?: string | null;
   preset?: string | null;
-}
-
-export interface RecentEntry {
-  pathAndSearch: string;
-  label: string;
-  kind: "service" | "incident" | "investigation" | "dashboard";
-  updatedAt: number;
 }
 
 export function saveReturnContext(pathAndSearch: string) {
@@ -92,30 +91,6 @@ export function clearInvestigationTrail() {
   } catch {
     // Ignore storage errors in restricted environments.
   }
-}
-
-export function readRecentEntries(): RecentEntry[] {
-  try {
-    const raw = localStorage.getItem(RECENT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function recordRecentEntry(entry: Omit<RecentEntry, "updatedAt">): RecentEntry[] {
-  const next: RecentEntry[] = [
-    { ...entry, updatedAt: Date.now() },
-    ...readRecentEntries().filter((e) => e.pathAndSearch !== entry.pathAndSearch),
-  ].slice(0, MAX_RECENT_ENTRIES);
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
-  } catch {
-    // Ignore storage errors in restricted environments.
-  }
-  return next;
 }
 
 export function describeRouteLabel(pathname: string, activeService: string | null): string {
@@ -254,18 +229,24 @@ export function ScopeBar() {
           data-testid="investigation-trail"
           className="ml-auto flex flex-wrap items-center gap-1.5"
         >
-          {previousStep && (
-            <a
-              href={previousStep.pathAndSearch}
-              data-testid="investigation-back-link"
-              className="rounded border border-[var(--border)] px-2 py-0.5 font-medium text-[var(--brand)] hover:underline"
-            >
-              ← Back to {previousStep.label}
-            </a>
-          )}
+          {previousStep &&
+            (() => {
+              const target = parsePathAndSearch(previousStep.pathAndSearch);
+              return (
+                <Link
+                  to={target.to}
+                  search={target.search}
+                  data-testid="investigation-back-link"
+                  className="rounded border border-[var(--border)] px-2 py-0.5 font-medium text-[var(--brand)] hover:underline"
+                >
+                  ← Back to {previousStep.label}
+                </Link>
+              );
+            })()}
           <ol className="flex flex-wrap items-center gap-1 text-[11px]">
             {trail.map((step, idx) => {
               const isCurrent = idx === trail.length - 1;
+              const target = parsePathAndSearch(step.pathAndSearch);
               return (
                 <li key={step.pathAndSearch} className="flex items-center gap-1">
                   {idx > 0 && <span aria-hidden="true">/</span>}
@@ -274,9 +255,13 @@ export function ScopeBar() {
                       {step.label}
                     </span>
                   ) : (
-                    <a href={step.pathAndSearch} className="text-[var(--brand)] hover:underline">
+                    <Link
+                      to={target.to}
+                      search={target.search}
+                      className="text-[var(--brand)] hover:underline"
+                    >
                       {step.label}
-                    </a>
+                    </Link>
                   )}
                 </li>
               );

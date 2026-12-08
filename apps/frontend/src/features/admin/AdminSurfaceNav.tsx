@@ -1,36 +1,31 @@
 import { Link, useLocation } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import type { MeResponse } from "../../api/auth";
+import { useTenantContext } from "../../hooks/useTenantContext";
+import { ADMIN_SECTIONS } from "../../runtime/navRegistry";
 
-type AdminSection = {
-  to: string;
-  label: string;
-};
-
-const sections: AdminSection[] = [
-  { to: "/admin", label: "Overview" },
-  { to: "/admin/members", label: "Members" },
-  { to: "/admin/identity", label: "Identity" },
-  { to: "/admin/fleet", label: "Fleet" },
-  { to: "/setup", label: "Setup" },
-  { to: "/setup/tokens", label: "Tokens" },
-  { to: "/setup/llm", label: "LLM" },
-];
-
-function isActive(pathname: string, to: string): boolean {
-  return to === "/admin" || to === "/setup"
-    ? pathname === to
-    : pathname === to || pathname.startsWith(`${to}/`);
+function isActive(pathname: string, to: string, exact?: boolean): boolean {
+  return exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`);
 }
 
 export function AdminSurfaceNav() {
   const location = useLocation();
+  const queryClient = useQueryClient();
+  const { tenantId } = useTenantContext();
+  const me = queryClient.getQueryData<MeResponse>(["me"]);
+  const activeRole = me?.tenants?.find((t) => t.tenant_id === tenantId)?.role;
+  const isConfirmedNonAdmin =
+    Boolean(me) && activeRole !== undefined && activeRole !== "admin" && activeRole !== "tenant_admin";
+
+  const visibleSections = ADMIN_SECTIONS.filter((section) => !(section.adminOnly && isConfirmedNonAdmin));
 
   return (
     <nav
       aria-label="Admin console sections"
       className="flex flex-wrap gap-2 border-b border-[var(--border-strong)] pb-1"
     >
-      {sections.map((section) => {
-        const active = isActive(location.pathname, section.to);
+      {visibleSections.map((section) => {
+        const active = isActive(location.pathname, section.to, section.exact);
 
         return (
           <Link

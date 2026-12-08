@@ -1,12 +1,5 @@
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useLocation } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  useTheme,
-  type ThemePreference,
-  type ContrastPreference,
-  type PalettePreference,
-} from "../lib/theme";
-import { useTimeDisplay, TIME_FORMAT_OPTIONS } from "../lib/timeDisplay";
 import { GlobalDateRangePicker } from "./GlobalDateRangePicker";
 import { UserMenu } from "./UserMenu";
 import { Button } from "./ui/button";
@@ -15,33 +8,15 @@ import { LoadingState } from "./ui/loading-state";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
 import { useEffect, useState } from "react";
-import { useLocation } from "@tanstack/react-router";
 import { useAuth } from "../hooks/useAuth";
 import { initiateLogin } from "../api/auth";
 import { useTenantSwitch } from "../hooks/useTenantSwitch";
 import { TreeNav, type NavTreeItem } from "./TreeNav";
 import { isOnboardingComplete } from "../features/onboarding/onboardingState";
 import { CommandPalette } from "./ui/command-palette";
-import { catalogModule } from "../features/catalog/module";
-import { ScopeBar } from "./ScopeBar";
-import {
-  Home as HomeIcon,
-  Database,
-  Workflow,
-  Network,
-  LayoutDashboard,
-  BellRing,
-  Siren,
-  Settings,
-  Server,
-  HeartPulse,
-  Search,
-  Users,
-  FileBarChart2,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-} from "lucide-react";
+import { ScopeBar, describeRouteLabel } from "./ScopeBar";
+import { buildNavTree } from "../runtime/navRegistry";
+import { Search, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "observable.sidebar-collapsed";
 
@@ -53,85 +28,7 @@ function readSidebarCollapsed(): boolean {
   }
 }
 
-function buildNavTree(showGettingStarted: boolean): NavTreeItem[] {
-  const base: NavTreeItem[] = [
-    { id: "home", label: "Home", to: "/", exact: true, icon: HomeIcon },
-    { id: "service-health", label: "Service Health", to: "/catalog?view=overview", icon: HeartPulse },
-    { id: "incidents", label: "Incidents", to: "/incidents", icon: Siren },
-    { id: "investigation", label: "Investigation", to: "/traces", exact: true, icon: Search },
-    {
-      id: "customer-experience",
-      label: "Customer Experience",
-      to: "/services?focus=experience",
-      icon: Users,
-    },
-    { id: "reporting", label: "Reporting", to: "/catalog?view=review", icon: FileBarChart2 },
-    { id: "services", label: "Services", to: "/services", icon: Workflow },
-    catalogModule.navigation,
-    {
-      id: "signals",
-      label: "Signals",
-      icon: Network,
-      children: [
-        { id: "traces", label: "Traces", to: "/traces" },
-        { id: "logs", label: "Logs", to: "/logs" },
-        { id: "metrics", label: "Metrics", to: "/metrics" },
-        { id: "change-events", label: "Change Events", to: "/change-events" },
-      ],
-    },
-    { id: "infrastructure", label: "Infrastructure", to: "/infrastructure", icon: Server },
-    { id: "dashboards", label: "Dashboards", to: "/dashboards", icon: LayoutDashboard },
-    { id: "alerts", label: "Alerts & SLOs", to: "/alerts", icon: BellRing },
-    { id: "workbench", label: "Workbench", to: "/workbench", icon: Database },
-    {
-      id: "admin",
-      label: "Administration",
-      icon: Settings,
-      children: [
-        { id: "admin-overview", label: "Overview", to: "/admin", exact: true },
-        { id: "admin-members", label: "Members", to: "/admin/members" },
-        { id: "admin-fleet", label: "Fleet management", to: "/admin/fleet" },
-        { id: "admin-identity", label: "Identity", to: "/admin/identity" },
-        { id: "setup-ingest", label: "Ingest", to: "/setup", exact: true },
-        { id: "setup-llm", label: "LLM", to: "/setup/llm" },
-        { id: "setup-tokens", label: "Tokens", to: "/setup/tokens" },
-      ],
-    },
-  ];
-  if (showGettingStarted) {
-    return [{ id: "getting-started", label: "Getting Started ✦", to: "/getting-started" }, ...base];
-  }
-  return base;
-}
-
-const themeOptions: { label: string; value: ThemePreference }[] = [
-  { label: "Light", value: "light" },
-  { label: "Dark", value: "dark" },
-  { label: "Sys", value: "system" },
-];
-
-const contrastOptions: { label: string; value: ContrastPreference }[] = [
-  { label: "Default", value: "default" },
-  { label: "More", value: "more" },
-];
-
-const paletteOptions: { label: string; value: PalettePreference }[] = [
-  { label: "Designed", value: "designed" },
-  { label: "Slate Indigo", value: "slate-indigo" },
-  { label: "Obsidian Blue", value: "obsidian-blue" },
-  { label: "Deep Charcoal", value: "charcoal-primer" },
-];
-
 export function AppShell() {
-  const {
-    preference,
-    setPreference,
-    contrastPreference,
-    setContrastPreference,
-    palettePreference,
-    setPalettePreference,
-  } = useTheme();
-  const { format, setFormat } = useTimeDisplay();
   const { tenantId, environment, setTenant, setEnvironment } = useTenantContext();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
@@ -241,13 +138,19 @@ export function AppShell() {
     );
   }
 
-  if (isAuthRoute) {
-    return (
-      <main className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
-        <Outlet />
-      </main>
-    );
-  }
+  const rawSearch =
+    typeof (location as { searchStr?: unknown }).searchStr === "string"
+      ? (location as { searchStr: string }).searchStr
+      : "";
+  const searchParams = new URLSearchParams(rawSearch);
+  const serviceMatch = (location.pathname || "/").match(/^\/(?:services|catalog\/services)\/([^/]+)/);
+  const activeService =
+    searchParams.get("service")?.trim() ||
+    searchParams.get("selected")?.trim() ||
+    (serviceMatch ? decodeURIComponent(serviceMatch[1]) : null);
+  const pageTitle = describeRouteLabel(location.pathname || "/", activeService);
+  const isMac =
+    typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent);
 
   return (
     <div className={`app-shell${sidebarCollapsed ? " sidebar-collapsed" : ""}`}>
@@ -265,48 +168,6 @@ export function AppShell() {
         </div>
 
         <TreeNav items={navTree} onNavigate={() => setMobileNavOpen(false)} />
-
-        <div className="sidebar-footer">
-          <div className="field-label">Theme</div>
-          <select
-            aria-label="Theme preference"
-            className="themed-select"
-            value={preference}
-            onChange={(e) => setPreference(e.target.value as ThemePreference)}
-          >
-            {themeOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <div className="field-label">Contrast</div>
-          <select
-            aria-label="Contrast preference"
-            className="themed-select"
-            value={contrastPreference}
-            onChange={(e) => setContrastPreference(e.target.value as ContrastPreference)}
-          >
-            {contrastOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <div className="field-label">Palette</div>
-          <select
-            aria-label="Color palette"
-            className="themed-select"
-            value={palettePreference}
-            onChange={(e) => setPalettePreference(e.target.value as PalettePreference)}
-          >
-            {paletteOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
       </aside>
 
       <div className="workspace">
@@ -334,7 +195,7 @@ export function AppShell() {
             >
               <Menu size={14} aria-hidden="true" />
             </button>
-            <div className="topbar-title">Platform</div>
+            <div className="topbar-title">{pageTitle}</div>
           </div>
           <fieldset className="m-0 min-w-0 border-0 p-0 topbar-controls" aria-label="Global context">
             <button
@@ -346,22 +207,10 @@ export function AppShell() {
               <Search size={12} aria-hidden="true" />
               <span>Search…</span>
               <kbd className="rounded border border-[var(--border)] px-1 font-mono text-[9px] text-[var(--muted)]">
-                Ctrl+K
+                {isMac ? "⌘K" : "Ctrl+K"}
               </kbd>
             </button>
             <GlobalDateRangePicker />
-            <select
-              aria-label="Time display format"
-              className="context-pill themed-select"
-              value={format}
-              onChange={(e) => setFormat(e.target.value as typeof format)}
-            >
-              {TIME_FORMAT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
             <select
               aria-label="Tenant"
               className="context-pill themed-select"

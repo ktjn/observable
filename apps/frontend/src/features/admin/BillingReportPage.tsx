@@ -7,6 +7,7 @@ import { MetricCard } from "../../components/ui/metric-card";
 import { LoadingState } from "../../components/ui/loading-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Panel } from "../../components/ui/panel";
+import { Select, SelectOption } from "../../components/ui/select";
 import { TablePanel } from "../../components/ui/table-panel";
 import { CopyableText } from "../../components/ui/copy-button";
 import { useAuth } from "../../hooks/useAuth";
@@ -107,18 +108,18 @@ export function BillingReportPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          <Select
             aria-label="Billing period"
             value={billingPeriod}
             onChange={(e) => setBillingPeriod(e.target.value as BillingPeriodOption)}
-            className="input-base text-xs py-1 px-2"
+            className="w-auto"
           >
-            <option value="global">Global range</option>
-            <option value="24h">Last 24h</option>
-            <option value="7d">Last 7d</option>
-            <option value="30d">Last 30d</option>
-            <option value="mtd">Month to date</option>
-          </select>
+            <SelectOption value="global">Global range</SelectOption>
+            <SelectOption value="24h">Last 24h</SelectOption>
+            <SelectOption value="7d">Last 7d</SelectOption>
+            <SelectOption value="30d">Last 30d</SelectOption>
+            <SelectOption value="mtd">Month to date</SelectOption>
+          </Select>
           <Button variant="secondary" disabled={!data} onClick={handleExportCsv}>
             Export CSV
           </Button>

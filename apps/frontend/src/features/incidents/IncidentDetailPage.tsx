@@ -9,6 +9,7 @@ import { Button } from "../../components/ui/button";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
+import { Input } from "../../components/ui/input";
 import { LoadingState } from "../../components/ui/loading-state";
 import { Panel } from "../../components/ui/panel";
 import { CopyableText } from "../../components/ui/copy-button";
@@ -19,7 +20,7 @@ import { formatTimestamp, isoToNs } from "../../utils/formatTimestamp";
 
 import { TopologyMap } from "../../components/topology/TopologyMap";
 import { useRuntime } from "../../hooks/useRuntime";
-import { readReturnContext } from "../../components/ScopeBar";
+import { readReturnContext, parsePathAndSearch } from "../../components/ScopeBar";
 import type { RootSearch } from "../../router";
 
 /** The zone timeline times are displayed in: UTC formats show UTC, local ones the viewer's zone. */
@@ -376,9 +377,18 @@ export function IncidentDetailPage() {
         <div>
           <div className="mb-1">
             {returnTo ? (
-              <a href={returnTo} className="text-xs text-[var(--brand)] hover:underline">
-                ← Back to previous view
-              </a>
+              (() => {
+                const target = parsePathAndSearch(returnTo);
+                return (
+                  <Link
+                    to={target.to}
+                    search={target.search}
+                    className="text-xs text-[var(--brand)] hover:underline"
+                  >
+                    ← Back to previous view
+                  </Link>
+                );
+              })()
             ) : (
               <Link to="/incidents" className="text-xs text-[var(--brand)] hover:underline">
                 ← All incidents
@@ -482,10 +492,10 @@ export function IncidentDetailPage() {
           >
             <label className="flex flex-col gap-1 text-xs">
               <span className="field-label">Escalation target</span>
-              <input
+              <Input
                 type="text"
                 aria-label="Escalation target"
-                className="input-base text-xs py-1 px-2.5 w-48"
+                className="w-48"
                 value={escalateTarget}
                 onChange={(e) => setEscalateTarget(e.target.value)}
                 disabled={escalateMutation.isPending}
@@ -493,10 +503,9 @@ export function IncidentDetailPage() {
             </label>
             <label className="flex flex-col gap-1 text-xs flex-1 min-w-48">
               <span className="field-label">Escalation reason</span>
-              <input
+              <Input
                 type="text"
                 aria-label="Escalation reason"
-                className="input-base text-xs py-1 px-2.5"
                 value={escalateReason}
                 onChange={(e) => setEscalateReason(e.target.value)}
                 disabled={escalateMutation.isPending}
@@ -568,10 +577,10 @@ export function IncidentDetailPage() {
                     if (assigneeText.trim()) assignMutation.mutate(assigneeText.trim());
                   }}
                 >
-                  <input
+                  <Input
                     type="text"
                     aria-label="Assign owner"
-                    className="input-base text-xs py-0.5 px-2 w-32"
+                    className="w-32"
                     placeholder="Assign owner…"
                     value={assigneeText}
                     onChange={(e) => setAssigneeText(e.target.value)}
@@ -637,10 +646,10 @@ export function IncidentDetailPage() {
                     }
                   }}
                 >
-                  <input
+                  <Input
                     type="text"
                     aria-label="Deployment ID"
-                    className="input-base text-xs py-0.5 px-2 w-36"
+                    className="w-36"
                     placeholder="dep-123…"
                     value={deploymentIdText}
                     onChange={(e) => setDeploymentIdText(e.target.value)}
@@ -705,10 +714,10 @@ export function IncidentDetailPage() {
               }
             }}
           >
-            <input
+            <Input
               type="text"
               aria-label="Add a timeline note or comment"
-              className="input-base flex-1 text-sm"
+              className="flex-1"
               placeholder="Add a timeline note or comment..."
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}

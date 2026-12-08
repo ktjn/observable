@@ -3,6 +3,8 @@ import { useRouter } from "@tanstack/react-router";
 import { CommandPalette as DesignedCommandPalette } from "@ktjn/designed-react";
 import type { CommandPaletteItem } from "@ktjn/designed-react";
 import type { RuntimeApi } from "../../runtime/types";
+import { COMMAND_PALETTE_PAGES } from "../../runtime/navRegistry";
+import { readRecentEntries } from "../../utils/navigationContext";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -43,35 +45,13 @@ interface ResourceResult {
   path: string;
 }
 
-type Result = NavResult | TraceResult | ServiceResult | IncidentResult | ResourceResult;
+interface RecentResult {
+  type: "recent";
+  label: string;
+  path: string;
+}
 
-const PAGE_ENTRIES: NavResult[] = [
-  { type: "nav", label: "Home", path: "/" },
-  { type: "nav", label: "Getting Started", path: "/getting-started" },
-  { type: "nav", label: "Service Health", path: "/catalog?view=overview" },
-  { type: "nav", label: "Services", path: "/services" },
-  { type: "nav", label: "Customer Experience", path: "/services?focus=experience" },
-  { type: "nav", label: "Reporting", path: "/catalog?view=review" },
-  { type: "nav", label: "Catalog", path: "/catalog" },
-  { type: "nav", label: "Investigation", path: "/traces" },
-  { type: "nav", label: "Traces", path: "/traces" },
-  { type: "nav", label: "Compare Traces", path: "/traces/compare" },
-  { type: "nav", label: "Logs", path: "/logs" },
-  { type: "nav", label: "Metrics", path: "/metrics" },
-  { type: "nav", label: "Infrastructure", path: "/infrastructure" },
-  { type: "nav", label: "Alerts & SLOs", path: "/alerts" },
-  { type: "nav", label: "Incidents", path: "/incidents" },
-  { type: "nav", label: "Dashboards", path: "/dashboards" },
-  { type: "nav", label: "Change Events", path: "/change-events" },
-  { type: "nav", label: "Query Workbench", path: "/workbench" },
-  { type: "nav", label: "Admin", path: "/admin" },
-  { type: "nav", label: "Admin Members", path: "/admin/members" },
-  { type: "nav", label: "Fleet Management", path: "/admin/fleet" },
-  { type: "nav", label: "Identity Settings", path: "/admin/identity" },
-  { type: "nav", label: "Ingest Setup", path: "/setup" },
-  { type: "nav", label: "LLM Setup", path: "/setup/llm" },
-  { type: "nav", label: "API Tokens", path: "/setup/tokens" },
-];
+type Result = NavResult | RecentResult | TraceResult | ServiceResult | IncidentResult | ResourceResult;
 
 const TRACE_ID_RE = /^[0-9a-f]{16,32}$/i;
 
@@ -84,7 +64,16 @@ function getResults(
   const q = query.trim();
 
   if (q === "") {
-    return PAGE_ENTRIES;
+    const pagePaths = new Set(COMMAND_PALETTE_PAGES.map((p) => p.path));
+    const recents: RecentResult[] = readRecentEntries()
+      .filter((entry) => !pagePaths.has(entry.pathAndSearch))
+      .slice(0, 5)
+      .map((entry) => ({
+        type: "recent" as const,
+        label: entry.label,
+        path: entry.pathAndSearch,
+      }));
+    return [...recents, ...COMMAND_PALETTE_PAGES];
   }
 
   const lower = q.toLowerCase();
@@ -93,7 +82,7 @@ function getResults(
   );
   const matchedServices = services.filter((svc) => svc.label.toLowerCase().includes(lower));
   const matchedResources = resources.filter((res) => res.label.toLowerCase().includes(lower));
-  const matchedPages: Result[] = PAGE_ENTRIES.filter((e) => e.label.toLowerCase().includes(lower));
+  const matchedPages: Result[] = COMMAND_PALETTE_PAGES.filter((e) => e.label.toLowerCase().includes(lower));
 
   const results: Result[] = [
     ...matchedServices.slice(0, 8),
@@ -114,7 +103,12 @@ interface SearchableIncidentResult extends IncidentResult {
 }
 
 function resultLabel(result: Result): string {
-  if (result.type === "nav" || result.type === "service" || result.type === "resource") {
+  if (
+    result.type === "nav" ||
+    result.type === "recent" ||
+    result.type === "service" ||
+    result.type === "resource"
+  ) {
     return result.label;
   }
   if (result.type === "incident") return `Incident: ${result.title} (${result.id})`;
@@ -123,6 +117,7 @@ function resultLabel(result: Result): string {
 
 function resultCategory(result: Result): string {
   if (result.type === "nav") return "Page";
+  if (result.type === "recent") return "Recent";
   if (result.type === "service") return "Service";
   if (result.type === "incident") return "Incident";
   if (result.type === "resource") return result.category;
@@ -131,6 +126,7 @@ function resultCategory(result: Result): string {
 
 function resultKey(result: Result): string {
   if (result.type === "nav") return `nav-${result.label}-${result.path}`;
+  if (result.type === "recent") return `recent-${result.path}`;
   if (result.type === "service") return `svc-${result.id}`;
   if (result.type === "incident") return `inc-${result.id}`;
   if (result.type === "resource") return `res-${result.category}-${result.id}`;
@@ -149,6 +145,13 @@ export function CommandPalette({ open, onClose, tenantId, runtime }: CommandPale
   const [serviceResults, setServiceResults] = useState<ServiceResult[]>([]);
   const [incidentResults, setIncidentResults] = useState<SearchableIncidentResult[]>([]);
   const [resourceResults, setResourceResults] = useState<ResourceResult[]>([]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear cached entities immediately on tenant switch
+  useEffect(() => {
+    setServiceResults([]);
+    setIncidentResults([]);
+    setResourceResults([]);
+  }, [tenantId]);
 
   useEffect(() => {
     if (!open || !runtime || !tenantId) return;
@@ -230,6 +233,13 @@ export function CommandPalette({ open, onClose, tenantId, runtime }: CommandPale
     return () => ac.abort();
   }, [open, runtime, tenantId]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clear cached entities immediately on tenant switch
+  useEffect(() => {
+    setServiceResults([]);
+    setIncidentResults([]);
+    setResourceResults([]);
+  }, [tenantId]);
+
   useEffect(() => {
     if (open) setQuery("");
   }, [open]);
@@ -243,7 +253,12 @@ export function CommandPalette({ open, onClose, tenantId, runtime }: CommandPale
   }));
 
   function activate(result: Result) {
-    if (result.type === "nav" || result.type === "service" || result.type === "resource") {
+    if (
+      result.type === "nav" ||
+      result.type === "recent" ||
+      result.type === "service" ||
+      result.type === "resource"
+    ) {
       router.navigate({ to: result.path });
     } else if (result.type === "incident") {
       router.navigate({ to: `/incidents/${result.id}` });

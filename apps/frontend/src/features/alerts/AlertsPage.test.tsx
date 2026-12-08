@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
 import type { AlertRuleItem, AlertRuleListResponse } from "../../api/alerts";
@@ -445,4 +445,41 @@ test("supports alert rule search, clone, and configurable SLO window and burn th
       }),
     ),
   );
+});
+
+test("renders readable condition and preserves change_detection fields when cloning", async () => {
+  mockRuntime([
+    {
+      rule_id: "rule-cd-1",
+      name: "Latency Shift",
+      metric_name: "p95_ms",
+      operator: "" as AlertRuleListResponse["items"][number]["operator"],
+      threshold: 0,
+      severity: "warning",
+      silenced: false,
+      state: "ok",
+      firing: false,
+      notification_channels: [],
+      auto_trigger_incident: false,
+      suppressed: false,
+      alert_type: "change_detection",
+      window_secs: 600,
+      baseline_offset_secs: 7200,
+      threshold_percent: 30,
+      runbook_url: "https://runbooks.example.com/cd",
+    } as AlertRuleListResponse["items"][number],
+  ]);
+
+  renderPage();
+  await screen.findByText("Latency Shift");
+  const cdRow = screen.getByRole("row", { name: /Latency Shift/ });
+  expect(within(cdRow).queryByText(/^0$/)).not.toBeInTheDocument();
+  expect(within(cdRow).getByText(/Change detection|30%/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clone Latency Shift" }));
+  expect(screen.getByLabelText("Alert type")).toHaveValue("change_detection");
+  expect(screen.getByLabelText("Window (seconds)")).toHaveValue(600);
+  expect(screen.getByLabelText("Baseline offset (seconds)")).toHaveValue(7200);
+  expect(screen.getByLabelText("Threshold (%)")).toHaveValue(30);
+  expect(screen.getByLabelText(/Runbook URL/i)).toHaveValue("https://runbooks.example.com/cd");
 });
