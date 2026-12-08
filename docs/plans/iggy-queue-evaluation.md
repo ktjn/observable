@@ -8,6 +8,10 @@ Given (Tommy, 2026-12-08): Kafka wire compatibility is **not** a requirement. No
 speaks Kafka to the broker, so the only Kafka coupling is our own `rdkafka` code, which a replacement rewrites anyway.
 No finding below depends on Kafka compatibility.
 
+Given (Tommy, 2026-12-08): the broker must not run on a garbage-collected runtime (JVM, Go, .NET, ...). Redpanda
+(C++/Seastar) and Iggy (Rust) both satisfy this **[F]**; it rules out Apache Kafka, NATS JetStream, Pulsar and
+similar. It does not change the recommendation.
+
 Labels: **[F]** fact verified in this repository or a primary source, **[A]** assumption, **[I]** inference.
 
 ## Recommendation
@@ -132,7 +136,8 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 |---|---|
 | **Stay on Redpanda** (recommended now) | Mature, fits the Kafka-shaped code, fsyncs on `acks=all` unless write caching is enabled (write caching is opt-in, introduced in 24.1 **[F]**). Cost: 512 MiB, BSL-style community licence, C client build. |
 | Iggy now | Rejected for the reasons above. |
-| NATS JetStream | Small, Apache-2.0, mature clustering; different model (subjects, pull consumers), so a full rewrite of the queue layer like Iggy but with lower maturity risk **[I]**. With Kafka compatibility not required, it competes with Iggy on equal terms; include it in any spike. |
+| NATS JetStream, Apache Kafka, Pulsar | Excluded: garbage-collected runtimes (Go, JVM). |
+| Fluvio (Rust) | Non-GC alternative not assessed here; maturity, durability defaults and Rust client fit would need the same primary-source check before it could enter a spike **[A]**. |
 | Pure-Rust Kafka client on Redpanda (e.g. `rskafka`) | Would remove librdkafka without changing the broker, but `rskafka` has no consumer-group support **[A, verify]**; likely not a fit for stream-processor/storage-writer. |
 
 ## If you want to keep the option open
