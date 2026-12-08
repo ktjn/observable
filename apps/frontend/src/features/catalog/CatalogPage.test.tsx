@@ -23,10 +23,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       children,
       to,
       params,
+      search,
       ...props
     }: AnchorHTMLAttributes<HTMLAnchorElement> & {
       to?: string;
       params?: Record<string, string>;
+      search?: Record<string, unknown>;
       children?: ReactNode;
     }) => {
       let resolved = to ?? "#";
@@ -34,6 +36,14 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
         for (const [k, v] of Object.entries(params)) {
           resolved = resolved.replace(`$${k}`, encodeURIComponent(v));
         }
+      }
+      if (search && typeof search === "object") {
+        const qs = new URLSearchParams(
+          Object.entries(search)
+            .filter(([, v]) => v !== undefined && v !== null)
+            .map(([k, v]) => [k, String(v)]),
+        ).toString();
+        if (qs) resolved = `${resolved}?${qs}`;
       }
       return (
         <a href={resolved} {...props}>
@@ -351,5 +361,154 @@ describe("Catalog Phase 2 upgrades", () => {
     expect(await screen.findByText("99.90%")).toBeInTheDocument();
     expect(screen.getByText("250 ms")).toBeInTheDocument();
     expect(screen.queryByText("25000.00%")).not.toBeInTheDocument();
+  });
+
+  test("preserves env and accountable across overview and review tabs and renders Inspection Close + filter notice", async () => {
+    mockSearch = {
+      view: "overview",
+      env: "non_production",
+      accountable: true,
+      state: "normal",
+      selected: "svc-1",
+    };
+    vi.mocked(catalogMock.overview ?? vi.fn()).mockResolvedValue({
+      scope: { environment_class: "non_production", context: "business_critical" },
+      period: { as_of: "2026-12-06T12:00:00Z", freshness_seconds: 15 },
+      confidence: {
+        confidence: "full",
+        affected: [],
+        functions: [],
+        checked_at: "2026-12-06T12:00:00Z",
+      },
+      items: [
+        {
+          service: {
+            id: "svc-1",
+            business_name: "Checkout API",
+            operational_name: "checkout-svc",
+            criticality: "critical",
+            lifecycle: "active",
+            accountable: true,
+          },
+          live: true,
+          state: "normal",
+          freshness: {
+            status: "current",
+            last_evidence_at: "2026-12-06T11:59:00Z",
+            age_seconds: 60,
+            bound_seconds: 300,
+          },
+          issues: { status: "current", open: 0 },
+          fit_for_decision: true,
+          unfit_reasons: [],
+        },
+      ],
+      total: 80,
+    });
+
+    render(wrap(<CatalogPage />));
+
+    const reviewTab = await screen.findByRole("link", { name: "Service review" });
+    expect(reviewTab).toHaveAttribute("href", "/catalog?view=review&env=non_production&accountable=true");
+    expect(await screen.findByText(/Filters apply to the current page/i)).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole("button", { name: "Close inspection" });
+    fireEvent.click(closeBtn);
+    expect(mockNavigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        search: expect.objectContaining({ selected: undefined }),
+      }),
+    );
+  });
+
+  test("CatalogServicePage renders all owners per role and additional owners", async () => {
+    vi.mocked(catalogMock.service ?? vi.fn()).mockResolvedValue({
+      id: "svc-1",
+      business_name: "Checkout API",
+      operational_name: "checkout-svc",
+      domain: "Commerce",
+      criticality: "critical",
+      lifecycle: "live",
+      description: "",
+      support_route: "#checkout",
+      aliases: [],
+      owners: [
+        {
+          role: "business_owner",
+          principal_id: "u1",
+          principal_kind: "team",
+          team_name: "Team Alpha",
+          state: "active",
+        },
+        {
+          role: "business_owner",
+          principal_id: "u2",
+          principal_kind: "team",
+          team_name: "Team Beta",
+          state: "active",
+        },
+        {
+          role: "operational_owner",
+          principal_id: "u3",
+          principal_kind: "team",
+          team_name: "Team SRE",
+          state: "active",
+        },
+        {
+          role: "security_reviewer",
+          principal_id: "u4",
+          principal_kind: "team",
+          team_name: "SecOps",
+          state: "active",
+        },
+      ],
+      outcomes: [],
+      exceptions: [],
+    });
+    vi.mocked(catalogMock.assessment ?? vi.fn()).mockResolvedValue(null);
+    vi.mocked(catalogMock.review ?? vi.fn()).mockResolvedValue(null);
+
+    render(wrap(<CatalogServicePage />));
+
+    expect(await screen.findByText(/Team Alpha/)).toBeInTheDocument();
+    expect(screen.getByText(/Team Beta/)).toBeInTheDocument();
+    expect(screen.getByText(/SecOps/)).toBeInTheDocument();
+  });
+
+  test("Gaps view provides quick client-side search filter", async () => {
+    mockSearch = { view: "gaps" };
+    vi.mocked(catalogMock.gaps ?? vi.fn()).mockResolvedValue({
+      items: [
+        {
+          id: "gap-1",
+          service_id: "svc-1",
+          journey_id: null,
+          item: "latency_objective",
+          state: "open",
+          remediation_owner_id: "alice",
+          due_date: null,
+          review_date: null,
+          acceptance_rationale: null,
+        },
+        {
+          id: "gap-2",
+          service_id: null,
+          journey_id: "j-9",
+          item: "runbook_link",
+          state: "open",
+          remediation_owner_id: "bob",
+          due_date: null,
+          review_date: null,
+          acceptance_rationale: null,
+        },
+      ],
+      total: 2,
+    });
+
+    render(wrap(<CatalogPage />));
+    const filter = await screen.findByRole("searchbox", { name: "Filter coverage gaps" });
+    fireEvent.change(filter, { target: { value: "runbook" } });
+    expect(screen.getByText("Runbook link")).toBeInTheDocument();
+    expect(screen.queryByText("Latency objective")).not.toBeInTheDocument();
   });
 });

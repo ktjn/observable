@@ -238,7 +238,11 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
                     return (
                       <tr key={slo.slo_id} className="modern-table-row">
                         <td className="py-2 pr-4 font-medium">
-                          <Link to="/alerts" className="text-[var(--brand)] hover:underline">
+                          <Link
+                            to="/alerts"
+                            search={{ tab: "slos" }}
+                            className="text-[var(--brand)] hover:underline"
+                          >
                             {slo.description || `${slo.service_name} availability`}
                           </Link>
                         </td>
@@ -271,54 +275,34 @@ export function ServiceReliabilityTab({ serviceName }: { serviceName: string }) 
       </div>
 
       <Panel title="Deployments" eyebrow="Release context">
-        {deployments.length === 0 ? (
+        {!latestDeployment ? (
           <EmptyState title="No deployments in this window." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label="Service deployments">
-              <thead>
-                <tr className="border-b text-left">
-                  <th className="pb-2 pr-4">Version</th>
-                  <th className="pb-2 pr-4">Environment</th>
-                  <th className="pb-2 pr-4">Status</th>
-                  <th className="pb-2 pr-4">Started</th>
-                  <th className="pb-2 pr-4">By</th>
-                  <th className="pb-2 pr-4">Commit</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deployments.map((deployment) => (
-                  <tr key={deployment.deployment_id} className="modern-table-row">
-                    <td className="py-2 pr-4 font-mono text-xs">
-                      <CopyableText value={deployment.service_version} label="Copy version" mono />
-                    </td>
-                    <td className="py-2 pr-4 text-[var(--muted)]">{deployment.environment}</td>
-                    <td className="py-2 pr-4">
-                      <Badge tone={deploymentTone(deployment.status)}>{deployment.status}</Badge>
-                    </td>
-                    <td className="py-2 pr-4 text-[var(--muted)]">
-                      {formatTimestamp(isoToNs(deployment.started_at), format)}
-                    </td>
-                    <td className="py-2 pr-4 text-[var(--muted)]">{deployment.deployed_by ?? "—"}</td>
-                    <td className="py-2 pr-4 font-mono text-xs text-[var(--muted)]">
-                      {deployment.commit_sha ? (
-                        <CopyableText value={deployment.commit_sha} label="Copy commit SHA" mono>
-                          {deployment.commit_sha.slice(0, 8)}
-                        </CopyableText>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div className="flex flex-wrap items-center gap-3">
+              <span>Latest:</span>
+              <span className="font-mono text-xs">
+                <CopyableText value={latestDeployment.service_version} label="Copy version" mono />
+              </span>
+              <span className="text-[var(--muted)]">{latestDeployment.environment}</span>
+              <Badge tone={deploymentTone(latestDeployment.status)}>{latestDeployment.status}</Badge>
+              <span className="text-[var(--muted)]">
+                {formatTimestamp(isoToNs(latestDeployment.started_at), format)}
+              </span>
+              {data.deployment_summary.total > 1 && (
+                <span className="text-xs text-[var(--muted)]">
+                  ({data.deployment_summary.total} total in window)
+                </span>
+              )}
+            </div>
+            <Link
+              to="/services/$serviceId/deployments"
+              params={{ serviceId: serviceName }}
+              className="text-xs text-[var(--brand)] hover:underline"
+            >
+              View all deployments →
+            </Link>
           </div>
-        )}
-        {latestDeployment && (
-          <p className="mt-3 text-sm text-[var(--muted)]">
-            Latest deployment: {latestDeployment.service_version} in {latestDeployment.environment}
-          </p>
         )}
       </Panel>
     </div>

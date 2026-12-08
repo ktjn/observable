@@ -113,6 +113,7 @@ export interface ResponseTimeHistoryBucket {
   p50_ms: number;
   p95_ms: number;
   request_rate: number;
+  error_rate?: number;
 }
 
 export interface ResponseTimeHistoryResponse {
@@ -123,6 +124,7 @@ export async function getServiceResponseTimeHistory(
   _tenantId: string,
   serviceName: string,
   params: {
+    environment?: string;
     from?: number;
     to?: number;
     buckets?: number;
@@ -132,6 +134,11 @@ export async function getServiceResponseTimeHistory(
   return dispatch<ResponseTimeHistoryResponse>({
     method: "GET",
     path: `/v1/services/${encodedService}/response-time-history`,
-    query: { from: msToIso(params.from), to: msToIso(params.to), buckets: params.buckets },
+    query: {
+      environment: params.environment,
+      from: msToIso(params.from),
+      to: msToIso(params.to),
+      buckets: params.buckets,
+    },
   });
 }

@@ -148,6 +148,13 @@ export function ServiceOverview() {
     previous.current = { key: scopeKey, items };
   }, [query.data, query.dataUpdatedAt, query.isPlaceholderData, scopeKey]);
 
+  const inspectionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (search.selected) {
+      inspectionRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  }, [search.selected]);
+
   const data = query.data;
   const accountableOnly = Boolean(search.accountable);
   const visible = data
@@ -363,11 +370,30 @@ export function ServiceOverview() {
               </table>
             </TablePanel>
           )}
+          {(search.state || accountableOnly) && data.total > data.items.length && (
+            <p className="text-xs text-[var(--muted)]">
+              Filters apply to the current page ({offset + 1}–
+              {Math.min(offset + data.items.length, data.total)} of {data.total} services).
+            </p>
+          )}
           <CatalogPagination total={data.total} label="Service overview pages" />
           {search.selected && (
-            <Panel title="Inspection">
-              {selected ? <Inspection item={selected} /> : <p>This service is not in the current view.</p>}
-            </Panel>
+            <div ref={inspectionRef}>
+              <Panel
+                title="Inspection"
+                actions={
+                  <Button
+                    variant="secondary"
+                    aria-label="Close inspection"
+                    onClick={() => update({ selected: undefined })}
+                  >
+                    Close
+                  </Button>
+                }
+              >
+                {selected ? <Inspection item={selected} /> : <p>This service is not in the current view.</p>}
+              </Panel>
+            </div>
           )}
         </>
       )}

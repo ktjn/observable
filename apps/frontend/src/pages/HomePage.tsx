@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Badge } from "../components/ui/badge";
 import { DataFreshness } from "../components/ui/data-freshness";
 import { EmptyState } from "../components/ui/empty-state";
+import { ErrorState } from "../components/ui/error-state";
 import { Input } from "../components/ui/input";
 import { MetricCard } from "../components/ui/metric-card";
 import { Select, SelectOption } from "../components/ui/select";
@@ -22,6 +23,28 @@ import type { RootSearch } from "../router";
 
 export type WorkspaceRole = "duty_manager" | "service_owner" | "business_stakeholder";
 
+const WORKSPACE_ROLE_STORAGE_KEY = "observable.home.workspaceRole";
+
+function readInitialWorkspaceRole(): WorkspaceRole {
+  try {
+    const raw = window.localStorage.getItem(WORKSPACE_ROLE_STORAGE_KEY);
+    if (raw === "duty_manager" || raw === "service_owner" || raw === "business_stakeholder") {
+      return raw;
+    }
+  } catch {
+    // ignore storage errors in restricted environments
+  }
+  return "duty_manager";
+}
+
+function persistWorkspaceRole(role: WorkspaceRole): void {
+  try {
+    window.localStorage.setItem(WORKSPACE_ROLE_STORAGE_KEY, role);
+  } catch {
+    // ignore storage errors in restricted environments
+  }
+}
+
 const PERCENT_FORMAT = new Intl.NumberFormat(undefined, {
   style: "percent",
   minimumFractionDigits: 2,
@@ -34,14 +57,28 @@ export default function HomePage() {
   const { fromMs, toMs, preset } = useGlobalDateRange();
   const runtime = useRuntime();
   const queryClient = useQueryClient();
-  const [ownershipFilter, setOwnershipFilter] = useState<"all" | "accountable">("all");
+  const initialRole = readInitialWorkspaceRole();
+  const [workspaceRole, setWorkspaceRole] = useState<WorkspaceRole>(initialRole);
+  const [ownershipFilter, setOwnershipFilter] = useState<"all" | "accountable">(
+    initialRole === "service_owner" ? "accountable" : "all",
+  );
   const [personalFilter, setPersonalFilter] = useState("");
-  const [workspaceRole, setWorkspaceRole] = useState<WorkspaceRole>("duty_manager");
   const seenStatusSnapshotRef = useRef(false);
+
+  function handleRoleChange(nextRole: WorkspaceRole) {
+    setWorkspaceRole(nextRole);
+    persistWorkspaceRole(nextRole);
+    if (nextRole === "service_owner") {
+      setOwnershipFilter("accountable");
+    }
+  }
 
   const {
     data: servicesData,
     isLoading: servicesLoading,
+    isError: servicesError,
+    error: servicesErr,
+    refetch: refetchServices,
     dataUpdatedAt,
   } = useQuery({
     queryKey: ["services-summary", tenantId, environment ?? "all", fromMs, toMs],
@@ -57,14 +94,39 @@ export default function HomePage() {
     placeholderData: keepPreviousData,
   });
 
-  const { data: alertsData } = useQuery({
+  const {
+    data: alertsData,
+    isError: alertsError,
+    error: alertsErr,
+    refetch: refetchAlerts,
+  } = useQuery({
     queryKey: ["alert-rules", tenantId],
     queryFn: () => runtime.alerts.list(tenantId),
   });
 
-  const { data: incidentsData } = useQuery({
+  const {
+    data: incidentsData,
+    isError: incidentsError,
+    error: incidentsErr,
+    refetch: refetchIncidents,
+  } = useQuery({
     queryKey: ["incidents", tenantId, "open"],
     queryFn: () => runtime.incidents.list(tenantId, "open"),
+  });
+
+  const {
+    data: deploymentsData,
+    isError: deploymentsError,
+    error: deploymentsErr,
+    refetch: refetchDeployments,
+  } = useQuery({
+    queryKey: ["recent-deployments", tenantId, environment ?? "all"],
+    queryFn: () =>
+      runtime.deployments.list(tenantId, {
+        environment: environment ?? undefined,
+        limit: 5,
+      }),
+    enabled: Boolean(runtime.deployments?.list),
   });
 
   const viewTimeRange = useMemo(() => deriveViewTimeRange({ preset, fromMs, toMs }), [preset, fromMs, toMs]);
@@ -134,8 +196,25 @@ export default function HomePage() {
 
   const { data: savedViewsData } = useQuery({
     queryKey: ["saved-views-home", tenantId],
-    queryFn: () =>
-      runtime.savedViews ? runtime.savedViews.list(tenantId, "traces") : Promise.resolve({ items: [] }),
+    queryFn: async () => {
+      if (!runtime.savedViews?.list) return { items: [] };
+      const results = await Promise.all([
+        runtime.savedViews.list(tenantId, "traces"),
+        runtime.savedViews.list(tenantId, "logs"),
+        runtime.savedViews.list(tenantId, "metrics"),
+      ]);
+      const seen = new Set<string>();
+      const merged = [];
+      for (const res of results) {
+        for (const item of res.items ?? []) {
+          if (!seen.has(item.saved_view_id)) {
+            seen.add(item.saved_view_id);
+            merged.push(item);
+          }
+        }
+      }
+      return { items: merged };
+    },
   });
   const savedInvestigations = savedViewsData?.items ?? [];
   const recentEntries = readRecentEntries();
@@ -143,6 +222,7 @@ export default function HomePage() {
   const services = servicesData?.items ?? [];
   const alerts = alertsData?.items ?? [];
   const incidents = incidentsData?.items ?? [];
+  const recentDeployments = deploymentsData?.items ?? [];
 
   const stats = useMemo(() => {
     const count = services.length;
@@ -216,6 +296,50 @@ export default function HomePage() {
     return Array.from(map.values()).sort((a, b) => Number(b.degraded) - Number(a.degraded));
   }, [allReviewItems]);
 
+  const businessJourneysSection = (businessJourneys.length > 0 ||
+    workspaceRole === "business_stakeholder") && (
+    <div data-testid="business-journeys-panel">
+      <div className="flex items-center justify-between mb-2">
+        <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">
+          Customer Journeys &amp; Business Impact
+        </h2>
+        <Link
+          to="/catalog"
+          search={{ view: "overview" }}
+          className="text-xs text-[var(--brand)] hover:underline"
+        >
+          Journey outcomes →
+        </Link>
+      </div>
+      <TablePanel>
+        {businessJourneys.length === 0 ? (
+          <EmptyState title="No customer journeys registered yet" titleAs="h3" compact />
+        ) : (
+          <table aria-label="Customer journeys">
+            <thead>
+              <tr>
+                <th>Customer Journey</th>
+                <th>Status</th>
+                <th>Customer &amp; Service Impact</th>
+              </tr>
+            </thead>
+            <tbody>
+              {businessJourneys.map((j) => (
+                <tr key={j.journey}>
+                  <td className="strong-cell break-words">{j.journey}</td>
+                  <td>
+                    <Badge tone={j.degraded ? "bad" : "good"}>{j.degraded ? "Degraded" : "Healthy"}</Badge>
+                  </td>
+                  <td className="text-xs text-[var(--muted)]">{j.impactSummary}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </TablePanel>
+    </div>
+  );
+
   return (
     <section className="page-stack">
       <div className="page-header">
@@ -228,7 +352,7 @@ export default function HomePage() {
             aria-label="Workspace role"
             data-testid="workspace-role-switcher"
             value={workspaceRole}
-            onChange={(e) => setWorkspaceRole(e.target.value as WorkspaceRole)}
+            onChange={(e) => handleRoleChange(e.target.value as WorkspaceRole)}
           >
             <SelectOption value="duty_manager">Duty Manager</SelectOption>
             <SelectOption value="service_owner">Service Owner</SelectOption>
@@ -405,74 +529,41 @@ export default function HomePage() {
         </div>
       )}
 
+      {workspaceRole === "business_stakeholder" && businessJourneysSection}
+
       {/* Key metrics */}
       <div
         className="grid gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
         style={{ gridTemplateColumns: "repeat(4, minmax(140px, 1fr))" }}
       >
-        <MetricCard label="Services" value={String(stats.count)} tone="info" />
-        <MetricCard
-          label="Firing Alerts"
-          value={String(stats.firingAlerts)}
-          tone={stats.firingAlerts > 0 ? "warn" : "good"}
-        />
-        <MetricCard
-          label="Open Incidents"
-          value={String(stats.openIncidents)}
-          tone={stats.openIncidents > 0 ? "bad" : "good"}
-        />
-        <MetricCard
-          label="Avg P95 Latency"
-          value={`${MS_FORMAT.format(stats.avgP95)}ms`}
-          tone={stats.avgP95 >= 500 ? "bad" : stats.avgP95 >= 100 ? "warn" : "good"}
-        />
+        <Link to="/services" className="no-underline">
+          <MetricCard label="Services" value={servicesError ? "—" : String(stats.count)} tone="info" />
+        </Link>
+        <Link to="/alerts" search={{ filter: "firing" }} className="no-underline">
+          <MetricCard
+            label="Firing Alerts"
+            value={alertsError ? "—" : String(stats.firingAlerts)}
+            tone={stats.firingAlerts > 0 ? "warn" : "good"}
+          />
+        </Link>
+        <Link to="/incidents" className="no-underline">
+          <MetricCard
+            label="Open Incidents"
+            value={incidentsError ? "—" : String(stats.openIncidents)}
+            tone={stats.openIncidents > 0 ? "bad" : "good"}
+          />
+        </Link>
+        <Link to="/services" search={{ focus: "experience" }} className="no-underline">
+          <MetricCard
+            label="Mean Service P95"
+            value={servicesError ? "—" : `${MS_FORMAT.format(stats.avgP95)}ms`}
+            tone={stats.avgP95 >= 500 ? "bad" : stats.avgP95 >= 100 ? "warn" : "good"}
+          />
+        </Link>
       </div>
 
       {/* Customer Journeys & Business Impact (OBS-21-04, OBS-21-09) */}
-      {(businessJourneys.length > 0 || workspaceRole === "business_stakeholder") && (
-        <div data-testid="business-journeys-panel">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">
-              Customer Journeys &amp; Business Impact
-            </h2>
-            <Link
-              to="/catalog"
-              search={{ view: "overview" }}
-              className="text-xs text-[var(--brand)] hover:underline"
-            >
-              Journey outcomes →
-            </Link>
-          </div>
-          <TablePanel>
-            {businessJourneys.length === 0 ? (
-              <EmptyState title="No customer journeys registered yet" titleAs="h3" compact />
-            ) : (
-              <table aria-label="Customer journeys">
-                <thead>
-                  <tr>
-                    <th>Customer Journey</th>
-                    <th>Status</th>
-                    <th>Customer &amp; Service Impact</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {businessJourneys.map((j) => (
-                    <tr key={j.journey}>
-                      <td className="strong-cell break-words">{j.journey}</td>
-                      <td>
-                        <Badge tone={j.degraded ? "bad" : "good"}>
-                          {j.degraded ? "Degraded" : "Healthy"}
-                        </Badge>
-                      </td>
-                      <td className="text-xs text-[var(--muted)]">{j.impactSummary}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </TablePanel>
-        </div>
-      )}
+      {workspaceRole !== "business_stakeholder" && businessJourneysSection}
 
       {/* Saved & Recent Investigations (OBS-20-06) */}
       <div data-testid="saved-recent-panel">
@@ -536,7 +627,7 @@ export default function HomePage() {
         </TablePanel>
       </div>
 
-      <div className="grid gap-3" style={{ gridTemplateColumns: "1fr 1fr" }}>
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {/* Highest error rates: a telemetry signal, not a health assessment */}
         <div>
           <div className="flex items-center justify-between mb-2">
@@ -548,6 +639,12 @@ export default function HomePage() {
           <TablePanel>
             {servicesLoading ? (
               <LoadingState>Loading…</LoadingState>
+            ) : servicesError ? (
+              <ErrorState
+                title="Failed to load services"
+                description={servicesErr instanceof Error ? servicesErr.message : "Could not load services."}
+                onRetry={() => void refetchServices?.()}
+              />
             ) : errorServices.length === 0 ? (
               <EmptyState title="No errors in observed telemetry" titleAs="h3" compact />
             ) : (
@@ -592,7 +689,13 @@ export default function HomePage() {
               </Link>
             </div>
             <TablePanel>
-              {firingAlerts.length === 0 ? (
+              {alertsError ? (
+                <ErrorState
+                  title="Failed to load alerts"
+                  description={alertsErr instanceof Error ? alertsErr.message : "Could not load alerts."}
+                  onRetry={() => void refetchAlerts?.()}
+                />
+              ) : firingAlerts.length === 0 ? (
                 <EmptyState title="No active alerts" titleAs="h3" compact />
               ) : (
                 <table aria-label="Firing alerts">
@@ -636,7 +739,15 @@ export default function HomePage() {
               </Link>
             </div>
             <TablePanel>
-              {recentIncidents.length === 0 ? (
+              {incidentsError ? (
+                <ErrorState
+                  title="Failed to load incidents"
+                  description={
+                    incidentsErr instanceof Error ? incidentsErr.message : "Could not load incidents."
+                  }
+                  onRetry={() => void refetchIncidents?.()}
+                />
+              ) : recentIncidents.length === 0 ? (
                 <EmptyState title="No open incidents" titleAs="h3" compact />
               ) : (
                 <table aria-label="Open incidents">
@@ -678,6 +789,65 @@ export default function HomePage() {
           </div>
         </div>
       </div>
+
+      {(recentDeployments.length > 0 || deploymentsError) && (
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="m-0 text-xs font-bold uppercase text-[var(--muted)]">Recent Deployments</h2>
+            <Link to="/change-events" className="text-xs text-[var(--brand)] hover:underline">
+              All changes →
+            </Link>
+          </div>
+          <TablePanel>
+            {deploymentsError ? (
+              <ErrorState
+                title="Failed to load deployments"
+                description={
+                  deploymentsErr instanceof Error ? deploymentsErr.message : "Could not load deployments."
+                }
+                onRetry={() => void refetchDeployments?.()}
+              />
+            ) : (
+              <table aria-label="Recent deployments">
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Version</th>
+                    <th>Environment</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentDeployments.map((dep) => (
+                    <tr key={dep.deployment_id}>
+                      <td className="strong-cell">
+                        <Link to="/services/$serviceId/deployments" params={{ serviceId: dep.service_name }}>
+                          {dep.service_name}
+                        </Link>
+                      </td>
+                      <td className="font-mono text-xs">{dep.service_version}</td>
+                      <td className="text-xs text-[var(--muted)]">{dep.environment}</td>
+                      <td>
+                        <Badge
+                          tone={
+                            dep.status === "success"
+                              ? "good"
+                              : dep.status === "failed" || dep.status === "rolled_back"
+                                ? "bad"
+                                : "warn"
+                          }
+                        >
+                          {dep.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </TablePanel>
+        </div>
+      )}
 
       {/* Quick nav */}
       <div className="flex flex-wrap gap-2 pt-1 border-t border-[var(--border)]">

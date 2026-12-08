@@ -602,6 +602,9 @@ registerWasmRoute("GET", "/v1/infrastructure", async (_params, route) => {
   if (query.entity_type) {
     items = items.filter((e) => e.entity_type === query.entity_type);
   }
+  if (query.parent_id) {
+    items = items.filter((e) => e.parent_id === query.parent_id);
+  }
   return { items };
 });
 

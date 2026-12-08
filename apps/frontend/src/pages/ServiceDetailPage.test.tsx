@@ -20,10 +20,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       children,
       to,
       params,
+      search,
       ...props
     }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
       to?: string;
       params?: Record<string, string>;
+      search?: Record<string, unknown>;
       children?: React.ReactNode;
     }) => {
       let resolved = to ?? "#";
@@ -31,6 +33,14 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
         for (const [k, v] of Object.entries(params)) {
           resolved = resolved.replace(`$${k}`, encodeURIComponent(v));
         }
+      }
+      if (search && typeof search === "object") {
+        const qs = new URLSearchParams(
+          Object.entries(search)
+            .filter(([, v]) => v !== undefined && v !== null)
+            .map(([k, v]) => [k, String(v)]),
+        ).toString();
+        if (qs) resolved = `${resolved}?${qs}`;
       }
       return (
         <a href={resolved} {...props}>
@@ -205,4 +215,34 @@ test("renders upstream/downstream dependencies, catalog link, and passes environ
   );
   expect(screen.getByRole("link", { name: "gateway" })).toHaveAttribute("href", "/services/gateway");
   expect(screen.getByRole("link", { name: "payments" })).toHaveAttribute("href", "/services/payments");
+  expect(screen.getByRole("link", { name: /Dependencies & topology/i })).toHaveAttribute(
+    "href",
+    "/services?view=topology&focusService=checkout",
+  );
+  expect(screen.getByRole("link", { name: /Ask in Workbench/i })).toHaveAttribute(
+    "href",
+    expect.stringContaining("/workbench?state="),
+  );
+  expect(responseTimeHistoryMock).toHaveBeenCalledTimes(1);
+  expect(responseTimeHistoryMock).toHaveBeenCalledWith("test-tenant", "checkout", {
+    environment: "prod",
+    from: 0,
+    to: 3_600_000,
+    buckets: 60,
+  });
+});
+
+test("renders Error Rate graph when buckets include error_rate and empty state when buckets are empty", async () => {
+  summaryMock.mockResolvedValue({ service: sampleSummary });
+  responseTimeHistoryMock.mockResolvedValueOnce({
+    buckets: [{ start_ms: 1000, end_ms: 2000, p50_ms: 40, p95_ms: 180, request_rate: 10, error_rate: 0.04 }],
+  });
+
+  renderPage();
+  expect(await screen.findByRole("region", { name: "Service error rate graph" })).toBeInTheDocument();
+
+  responseTimeHistoryMock.mockResolvedValueOnce({ buckets: [] });
+  summaryMock.mockResolvedValue({ service: { ...sampleSummary, service_name: "empty-svc" } });
+  renderPage();
+  expect(await screen.findByText(/No response-time traffic in this window/i)).toBeInTheDocument();
 });

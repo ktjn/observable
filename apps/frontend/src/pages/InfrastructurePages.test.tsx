@@ -308,5 +308,89 @@ describe("Infrastructure truth & error handling", () => {
       "href",
       "/logs?host=pod-unknown&preset=1h",
     );
+    expect(screen.getByRole("link", { name: "Alerts" })).toHaveAttribute("href", "/alerts");
+    expect(infraGetMock).toHaveBeenCalledWith("test-tenant", "pod", "pod-unknown", {
+      environment: undefined,
+      from: 1_700_000_000_000,
+      to: 1_700_003_600_000,
+    });
+    expect(infraListMock).toHaveBeenCalledWith("test-tenant", {
+      parent_id: "pod-unknown",
+      environment: undefined,
+    });
+  });
+
+  test("inventory passes environment in NLQ IR, shows Unknown KPI, Columns toggle, and Host Map Color by", async () => {
+    mockEnvironment = "production";
+    nlqExecuteMock.mockResolvedValue({
+      type: "frame",
+      frame: {
+        frame_type: "table",
+        x_field: null,
+        y_field: null,
+        series_field: null,
+        unit: null,
+        suggested_visualization: "table",
+        field_roles: [],
+        data: [
+          {
+            ...unknownEntity,
+            entity_id: "pod-a",
+            display_name: "checkout-pod-a",
+            health_state: "healthy",
+            cpu_usage: 0.85,
+            memory_usage: 0.4,
+            error_rate: 0.02,
+          },
+          { ...unknownEntity, entity_id: "pod-u", display_name: "checkout-pod-u", health_state: "unknown" },
+        ],
+        nlq_ir: {},
+        source_sql: "",
+        time_range: { from: "1", to: "2" },
+        signal_types: ["metrics"],
+        sample_rate: null,
+        approximation_statement: "",
+      },
+    });
+
+    render(wrap(<InfrastructureInventoryPage />));
+    await screen.findByText("checkout-pod-a");
+
+    expect(nlqExecuteMock).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({
+        base_ir: expect.objectContaining({
+          filters: [{ field: "environment", op: "eq", value: "production" }],
+        }),
+      }),
+    );
+
+    const summary = screen.getByRole("region", { name: "Infrastructure summary" });
+    expect(within(summary).getByText("Unknown")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    fireEvent.click(screen.getByLabelText("Disk"));
+    expect(screen.queryByRole("button", { name: /^Disk/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hierarchy" }));
+    expect(
+      within(screen.getByTestId("infra-hierarchy-view")).getByRole("link", { name: "prod" }),
+    ).toHaveAttribute("href", "/infrastructure/namespace/ns-prod");
+
+    fireEvent.click(screen.getByRole("button", { name: "Host Map" }));
+    const colorBy = screen.getByRole("combobox", { name: "Color by" });
+    fireEvent.change(colorBy, { target: { value: "memory" } });
+    expect(screen.getByTestId("infra-host-map")).toHaveTextContent("Mem 40%");
+  });
+
+  test("detail renders 0 and No related services instead of Unavailable when related_services is empty", async () => {
+    infraGetMock.mockResolvedValue({
+      entity: { ...unknownEntity, related_services: [] },
+      links: { logs: "/logs", traces: "/traces", metrics: "/metrics" },
+    });
+
+    render(wrap(<InfrastructureDetailPage />));
+    await screen.findByRole("heading", { name: "checkout-pod-unknown" });
+    expect(screen.getByText("No related services")).toBeInTheDocument();
   });
 });

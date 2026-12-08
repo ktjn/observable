@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "@tanstack/react-router";
-import type { ServiceSummary } from "../api/services";
+import type { ResponseTimeHistoryResponse, ServiceSummary } from "../api/services";
 import { getServiceReliabilityReport } from "../api/reliability";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -24,6 +24,7 @@ import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
 import { useReadonlyViewSubscription } from "../hooks/useReadonlyViewSubscription";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
+import { createStarterWorkbenchState, encodeWorkbenchState } from "../features/workbench/workbenchState";
 import { deriveViewTimeRange, type ViewSubscriptionDefinition } from "../runtime/viewSubscriptionProtocol";
 import { LogExplorer } from "./LogSearch";
 import { TraceExplorer } from "./TraceSearch";
@@ -140,14 +141,23 @@ function ServiceDetailView({
   const queryClient = useQueryClient();
   const seenStatusSnapshotRef = useRef(false);
 
-  const { data: historyData, dataUpdatedAt } = useQuery({
-    queryKey: ["service-response-time", tenantId, service.service_name, fromMs, toMs],
+  const {
+    data: historyData,
+    isError: historyError,
+    error: historyErr,
+    refetch: refetchHistory,
+    isFetching: isFetchingHistory,
+    dataUpdatedAt,
+  } = useQuery({
+    queryKey: ["service-response-time", tenantId, service.service_name, environment ?? "all", fromMs, toMs],
     queryFn: () =>
       runtime.services.responseTimeHistory(tenantId, service.service_name, {
+        environment: environment ?? undefined,
         from: fromMs,
         to: toMs,
         buckets: 60,
       }),
+    retry: 1,
     placeholderData: keepPreviousData,
   });
 
@@ -282,6 +292,31 @@ function ServiceDetailView({
   const catalogMatch = (catalogServicesData?.items ?? []).find(
     (item) => item.operational_name === service.service_name,
   );
+  const reviewEnvClass =
+    environment && (environment === "staging" || environment === "dev" || environment === "development")
+      ? "non_production"
+      : "production";
+  const catalogMatchId = catalogMatch?.id ?? null;
+  const { data: catalogReview } = useQuery({
+    queryKey: ["service-catalog-review", tenantId, catalogMatchId, reviewEnvClass],
+    queryFn: ({ signal }) => {
+      if (!catalogMatchId) {
+        throw new Error("Missing catalog service id");
+      }
+      return runtime.catalog.review(tenantId, catalogMatchId, reviewEnvClass, signal);
+    },
+    enabled: Boolean(catalogMatchId && runtime.catalog?.review),
+    retry: false,
+  });
+
+  const workbenchState = useMemo(() => {
+    const starter = createStarterWorkbenchState();
+    const blocks = starter.blocks.map((block) =>
+      block.signal === "traces" ? { ...block, draft: `service_name = ${service.service_name}` } : block,
+    );
+    return encodeWorkbenchState({ ...starter, activeBlockId: "traces", blocks });
+  }, [service.service_name]);
+
   const upstreamEdges = (topologyData?.edges ?? []).filter((e) => e.callee === service.service_name);
   const downstreamEdges = (topologyData?.edges ?? []).filter((e) => e.caller === service.service_name);
   const relatedIncidents = (openIncidentsData?.items ?? []).filter((inc) => {
@@ -307,7 +342,10 @@ function ServiceDetailView({
   const approvedLatencyTargetMs =
     latencyTargetSlo?.target_latency_ms ??
     (latencyTargetSlo?.target != null && latencyTargetSlo.target > 1 ? latencyTargetSlo.target : null);
-  const serviceHealthState = deriveServiceHealthState(service);
+  const catalogHealthState =
+    catalogReview?.live && catalogReview.health?.state ? (catalogReview.health.state as ServiceState) : null;
+  const serviceHealthState = catalogHealthState ?? deriveServiceHealthState(service);
+  const hasErrorSeries = Boolean(historyData?.buckets?.some((b) => typeof b.error_rate === "number"));
 
   return (
     <section className="page-stack">
@@ -319,7 +357,7 @@ function ServiceDetailView({
             <span data-testid="service-health-state">
               <StateLabel
                 state={serviceHealthState}
-                subject="Service health"
+                subject={catalogHealthState ? "Catalog health" : "Telemetry signal"}
                 reason={
                   serviceHealthState === "unavailable"
                     ? "100% error rate"
@@ -346,7 +384,7 @@ function ServiceDetailView({
               Catalog record →
             </Link>
           )}
-          <Link to="/workbench" className="secondary-link">
+          <Link to="/workbench" search={{ state: workbenchState }} className="secondary-link">
             Ask in Workbench →
           </Link>
           <Link to="/services" className="secondary-link">
@@ -356,89 +394,95 @@ function ServiceDetailView({
       </div>
 
       <Panel>
-        <div
-          data-testid="responsiveness-assessment"
-          className="flex flex-wrap items-center justify-between gap-2 text-sm"
-        >
-          <div>
-            <div className="text-xs font-bold uppercase text-[var(--muted)]">Interaction Responsiveness</div>
-            <div className="text-xs text-[var(--muted)]">
-              Observed P95 latency:{" "}
-              <strong className="text-[var(--text)]">{Math.round(service.p95_latency_ms)}ms</strong>
-              {approvedLatencyTargetMs != null
-                ? ` vs approved target ${approvedLatencyTargetMs}ms`
-                : " · No approved latency target"}
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div
+            data-testid="responsiveness-assessment"
+            className="flex flex-wrap items-center justify-between gap-2 text-sm"
+          >
+            <div>
+              <div className="text-xs font-bold uppercase text-[var(--muted)]">
+                Interaction Responsiveness
+              </div>
+              <div className="text-xs text-[var(--muted)]">
+                Observed P95 latency:{" "}
+                <strong className="text-[var(--text)]">{Math.round(service.p95_latency_ms)}ms</strong>
+                {approvedLatencyTargetMs != null
+                  ? ` vs approved target ${approvedLatencyTargetMs}ms`
+                  : " · No approved latency target"}
+              </div>
             </div>
+            {approvedLatencyTargetMs == null ? (
+              <Badge tone="neutral">Unassessed — no approved target</Badge>
+            ) : service.p95_latency_ms > approvedLatencyTargetMs ? (
+              <Badge tone="bad">
+                Slow — breaching target ({Math.round(service.p95_latency_ms)}ms &gt; {approvedLatencyTargetMs}
+                ms)
+              </Badge>
+            ) : (
+              <Badge tone="good">
+                Meeting expectation ({Math.round(service.p95_latency_ms)}ms ≤ {approvedLatencyTargetMs}ms)
+              </Badge>
+            )}
           </div>
-          {approvedLatencyTargetMs == null ? (
-            <Badge tone="neutral">Unassessed — no approved target</Badge>
-          ) : service.p95_latency_ms > approvedLatencyTargetMs ? (
-            <Badge tone="bad">
-              Slow — breaching target ({Math.round(service.p95_latency_ms)}ms &gt; {approvedLatencyTargetMs}
-              ms)
-            </Badge>
-          ) : (
-            <Badge tone="good">
-              Meeting expectation ({Math.round(service.p95_latency_ms)}ms ≤ {approvedLatencyTargetMs}ms)
-            </Badge>
-          )}
-        </div>
-      </Panel>
 
-      <Panel>
-        <div
-          data-testid="related-context-panel"
-          className="flex flex-wrap items-center justify-between gap-3 text-xs"
-        >
-          <div>
-            <div className="font-bold uppercase text-[var(--muted)]">Related Context &amp; Commitments</div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              {relatedIncidents.length > 0 ? (
-                relatedIncidents.map((inc) => (
-                  <Link
-                    key={inc.incident_id}
-                    to="/incidents/$incidentId"
-                    params={{ incidentId: inc.incident_id }}
-                    onClick={() => saveReturnContext(window.location.pathname + window.location.search)}
-                    className="font-semibold text-[var(--bad)] underline"
-                  >
-                    Incident: {inc.title}
+          <div
+            data-testid="related-context-panel"
+            className="flex flex-wrap items-center justify-between gap-3 text-xs lg:border-l lg:border-[var(--border)] lg:pl-3"
+          >
+            <div>
+              <div className="font-bold uppercase text-[var(--muted)]">Related Context &amp; Commitments</div>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                {relatedIncidents.length > 0 ? (
+                  relatedIncidents.map((inc) => (
+                    <Link
+                      key={inc.incident_id}
+                      to="/incidents/$incidentId"
+                      params={{ incidentId: inc.incident_id }}
+                      onClick={() => saveReturnContext(window.location.pathname + window.location.search)}
+                      className="font-semibold text-[var(--bad)] underline"
+                    >
+                      Incident: {inc.title}
+                    </Link>
+                  ))
+                ) : (
+                  <Link to="/incidents" className="text-[var(--brand)] hover:underline">
+                    View open incidents
                   </Link>
-                ))
-              ) : (
-                <Link to="/incidents" className="text-[var(--brand)] hover:underline">
-                  View open incidents
+                )}
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/services/$serviceId/reliability"
+                  params={{ serviceId: service.service_name }}
+                  className="text-[var(--brand)] hover:underline"
+                >
+                  SLOs ({reliabilityData?.slos?.length ?? 0}) —{" "}
+                  {service.slo_breaching ? "Breaching" : "Meeting commitments"}
                 </Link>
-              )}
-              <span aria-hidden="true">·</span>
-              <Link
-                to="/services/$serviceId/reliability"
-                params={{ serviceId: service.service_name }}
-                className="text-[var(--brand)] hover:underline"
-              >
-                SLOs ({reliabilityData?.slos?.length ?? 0}) —{" "}
-                {service.slo_breaching ? "Breaching" : "Meeting commitments"}
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link
-                to="/services/$serviceId/deployments"
-                params={{ serviceId: service.service_name }}
-                className="text-[var(--brand)] hover:underline"
-              >
-                Recent changes
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link to="/services" className="text-[var(--brand)] hover:underline">
-                Dependencies &amp; topology
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link
-                to="/catalog"
-                search={{ view: "overview" }}
-                className="text-[var(--brand)] hover:underline"
-              >
-                Customer journeys
-              </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/services/$serviceId/deployments"
+                  params={{ serviceId: service.service_name }}
+                  className="text-[var(--brand)] hover:underline"
+                >
+                  Recent changes
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/services"
+                  search={{ view: "topology", focusService: service.service_name }}
+                  className="text-[var(--brand)] hover:underline"
+                >
+                  Dependencies &amp; topology
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/catalog"
+                  search={{ view: "overview" }}
+                  className="text-[var(--brand)] hover:underline"
+                >
+                  Customer journeys
+                </Link>
+              </div>
             </div>
           </div>
         </div>
@@ -459,7 +503,10 @@ function ServiceDetailView({
         <MetricCard
           label="Error Rate"
           value={`${(service.error_rate * 100).toFixed(2)}%`}
-          tone={service.error_rate > 0 ? "warn" : "info"}
+          tone={service.error_rate > 0.05 ? "bad" : service.error_rate > 0 ? "warn" : "good"}
+          sparkline={hasErrorSeries ? historyData?.buckets?.map((b) => (b.error_rate ?? 0) * 100) : undefined}
+          delta={hasErrorSeries ? computeDelta(historyData?.buckets, (b) => b.error_rate ?? 0) : undefined}
+          deltaPositiveTone="bad"
         />
         <MetricCard
           label="P95 Latency"
@@ -481,6 +528,11 @@ function ServiceDetailView({
         fromMs={fromMs}
         toMs={toMs}
         approvedLatencyTargetMs={approvedLatencyTargetMs}
+        historyData={historyData}
+        historyError={historyError}
+        historyErr={historyErr}
+        refetchHistory={refetchHistory}
+        isFetchingHistory={isFetchingHistory}
       />
 
       <Panel eyebrow="Topology" title="Upstream & Downstream Dependencies">
@@ -634,7 +686,7 @@ function ServiceTracesTab({ serviceName }: { serviceName: string }) {
       showHeader={false}
       showServiceColumn={false}
       showPromote={false}
-      showFacets={false}
+      showFacets
       tableAriaLabel="Service traces"
     />
   );
@@ -645,34 +697,26 @@ function ResponseTimeGraphSection({
   fromMs,
   toMs,
   approvedLatencyTargetMs,
+  historyData,
+  historyError,
+  historyErr,
+  refetchHistory,
+  isFetchingHistory,
 }: {
   serviceName: string;
   fromMs: number;
   toMs: number;
   approvedLatencyTargetMs: number | null;
+  historyData: ResponseTimeHistoryResponse | undefined;
+  historyError: boolean;
+  historyErr: unknown;
+  refetchHistory: () => Promise<unknown>;
+  isFetchingHistory: boolean;
 }) {
   const { preset, compareRange, setCustomRange, clearCustomRange } = useGlobalDateRange();
   const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
   const isPinned = preset === null;
-
-  const {
-    data: historyData,
-    isError: historyError,
-    error: historyErr,
-    refetch,
-    isFetching,
-  } = useQuery({
-    queryKey: ["service-response-time", tenantId, serviceName, environment ?? "all", fromMs, toMs],
-    queryFn: () =>
-      runtime.services.responseTimeHistory(tenantId, serviceName, {
-        from: fromMs,
-        to: toMs,
-        buckets: 60,
-      }),
-    retry: 1,
-    placeholderData: keepPreviousData,
-  });
 
   const { data: baselineData, isError: baselineError } = useQuery({
     queryKey: [
@@ -688,6 +732,7 @@ function ResponseTimeGraphSection({
         throw new Error("Missing compare range");
       }
       return runtime.services.responseTimeHistory(tenantId, serviceName, {
+        environment: environment ?? undefined,
         from: compareRange.fromMs,
         to: compareRange.toMs,
         buckets: 60,
@@ -731,12 +776,20 @@ function ResponseTimeGraphSection({
         title="Failed to load response time history"
         description="Latency and request-rate series could not be retrieved for this period."
         error={historyErr instanceof Error ? historyErr.message : String(historyErr)}
-        onRetry={() => refetch()}
+        onRetry={() => refetchHistory()}
       />
     );
   }
 
-  if (!historyData?.buckets?.length) return null;
+  if (!historyData?.buckets?.length) {
+    return (
+      <EmptyState
+        compact
+        title="No response-time traffic in this window"
+        description="Latency, throughput, and error rate charts appear once spans arrive in this range."
+      />
+    );
+  }
 
   const p95Series: TimeSeriesSeries = {
     key: "p95",
@@ -772,6 +825,20 @@ function ResponseTimeGraphSection({
     points: historyData.buckets.map((b) => ({
       timestampMs: b.start_ms,
       value: isMissingBucket(b) ? null : b.request_rate,
+    })),
+  };
+
+  const hasErrorSeries = historyData.buckets.some((b) => typeof b.error_rate === "number");
+  const errorSeries: TimeSeriesSeries = {
+    key: "error_rate",
+    label: "Error %",
+    color: "var(--bad)",
+    aggregation: "rate",
+    unit: "%",
+    formatY: (v) => `${v.toFixed(2)}%`,
+    points: historyData.buckets.map((b) => ({
+      timestampMs: b.start_ms,
+      value: isMissingBucket(b) ? null : (b.error_rate ?? 0) * 100,
     })),
   };
 
@@ -842,8 +909,8 @@ function ResponseTimeGraphSection({
           {isPinned && (
             <span role="status" className="inline-flex items-center gap-2">
               <span>Inspection pinned</span>
-              <Button variant="secondary" onClick={() => void refetch()} disabled={isFetching}>
-                {isFetching ? "Refreshing…" : "Refresh now"}
+              <Button variant="secondary" onClick={() => void refetchHistory()} disabled={isFetchingHistory}>
+                {isFetchingHistory ? "Refreshing…" : "Refresh now"}
               </Button>
             </span>
           )}
@@ -910,6 +977,21 @@ function ResponseTimeGraphSection({
         isZoomed={isPinned}
         onResetZoom={clearCustomRange}
       />
+      {hasErrorSeries && (
+        <TimeSeriesGraph
+          series={[errorSeries]}
+          deploymentMarkers={deploymentData?.items ?? []}
+          changeEvents={changeEventData?.items ?? []}
+          rangeStartMs={fromMs}
+          rangeEndMs={toMs}
+          eyebrow="Reliability"
+          title="Error Rate"
+          ariaLabel="Service error rate graph"
+          onRangeSelect={setCustomRange}
+          isZoomed={isPinned}
+          onResetZoom={clearCustomRange}
+        />
+      )}
     </div>
   );
 }

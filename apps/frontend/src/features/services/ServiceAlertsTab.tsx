@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { AlertRuleItem } from "../../api/alerts";
 import type { IncidentItem } from "../../api/incidents";
+import { saveReturnContext } from "../../components/ScopeBar";
 import { Badge } from "../../components/ui/badge";
 import { ErrorState } from "../../components/ui/error-state";
 import { LoadingState } from "../../components/ui/loading-state";
@@ -99,8 +100,13 @@ export function ServiceAlertsTab({ serviceName }: { serviceName?: string }) {
 
   const allRules = rulesData?.items ?? [];
   const scopedRules = serviceName ? allRules.filter((r) => ruleMatchesService(r, serviceName)) : allRules;
+  const sortedRules = [...scopedRules].sort((a, b) => {
+    const firingA = a.firing || a.state === "active" ? 1 : 0;
+    const firingB = b.firing || b.state === "active" ? 1 : 0;
+    return firingB - firingA || a.name.localeCompare(b.name);
+  });
   const matchingRuleIds = new Set(scopedRules.map((r) => r.rule_id));
-  const firingRules = scopedRules.filter((r: AlertRuleItem) => r.firing || r.state === "active");
+  const firingRules = sortedRules.filter((r: AlertRuleItem) => r.firing || r.state === "active");
 
   const allIncidents = incidentsData?.items ?? [];
   const openIncidents = allIncidents.filter((i: IncidentItem) => {
@@ -111,7 +117,14 @@ export function ServiceAlertsTab({ serviceName }: { serviceName?: string }) {
   return (
     <div className="space-y-6 p-4">
       <section aria-label="Firing alert rules">
-        <h3 className="mb-3 text-sm font-semibold">Firing Alert Rules</h3>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Firing Alert Rules</h3>
+          {!rulesLoading && !rulesError && (
+            <span className="text-xs text-[var(--muted)]">
+              {firingRules.length > 0 ? `${firingRules.length} firing` : "No firing rules."}
+            </span>
+          )}
+        </div>
         {rulesLoading ? (
           <LoadingState>Loading alert rules…</LoadingState>
         ) : rulesError ? (
@@ -120,37 +133,55 @@ export function ServiceAlertsTab({ serviceName }: { serviceName?: string }) {
             description={rulesErr instanceof Error ? rulesErr.message : undefined}
             onRetry={() => refetchRules()}
           />
-        ) : firingRules.length === 0 ? (
-          <p className="text-sm text-[var(--muted)]">No firing rules.</p>
+        ) : sortedRules.length === 0 ? (
+          <p className="text-sm text-[var(--muted)]">No alert rules configured.</p>
         ) : (
-          <table className="w-full text-sm" aria-label="Firing alert rules table">
+          <table className="w-full text-sm" aria-label="Service alert rules table">
             <thead>
               <tr className="border-b text-left">
                 <th className="pb-2 pr-4">Name</th>
+                <th className="pb-2 pr-4">State</th>
                 <th className="pb-2 pr-4">Metric</th>
                 <th className="pb-2 pr-4">Severity</th>
                 <th className="pb-2 pr-4">Last Fired</th>
               </tr>
             </thead>
             <tbody>
-              {firingRules.map((rule) => (
-                <tr key={rule.rule_id} className="modern-table-row border-l-2 border-l-[var(--bad)]">
-                  <td className="py-2 pr-4 font-medium">
-                    <Link to="/alerts/$ruleId" params={{ ruleId: rule.rule_id }} className="hover:underline">
-                      {rule.name}
-                    </Link>
-                  </td>
-                  <td className="py-2 pr-4 font-mono text-xs text-[var(--muted)]">{rule.metric_name}</td>
-                  <td className="py-2 pr-4">
-                    <Badge tone={severityTone(rule.severity)}>{rule.severity}</Badge>
-                  </td>
-                  <td className="py-2 pr-4 text-[var(--muted)]">
-                    {rule.last_fired_at
-                      ? formatTimestamp(new Date(rule.last_fired_at).getTime() * 1_000_000, format)
-                      : "—"}
-                  </td>
-                </tr>
-              ))}
+              {sortedRules.map((rule) => {
+                const isFiring = Boolean(rule.firing || rule.state === "active");
+                return (
+                  <tr
+                    key={rule.rule_id}
+                    className={
+                      isFiring ? "modern-table-row border-l-2 border-l-[var(--bad)]" : "modern-table-row"
+                    }
+                  >
+                    <td className="py-2 pr-4 font-medium">
+                      <Link
+                        to="/alerts/$ruleId"
+                        params={{ ruleId: rule.rule_id }}
+                        className="hover:underline"
+                      >
+                        {rule.name}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-4">
+                      <Badge tone={isFiring ? "bad" : rule.silenced ? "warn" : "good"}>
+                        {isFiring ? "Firing" : rule.silenced ? "Silenced" : "OK"}
+                      </Badge>
+                    </td>
+                    <td className="py-2 pr-4 font-mono text-xs text-[var(--muted)]">{rule.metric_name}</td>
+                    <td className="py-2 pr-4">
+                      <Badge tone={severityTone(rule.severity)}>{rule.severity}</Badge>
+                    </td>
+                    <td className="py-2 pr-4 text-[var(--muted)]">
+                      {rule.last_fired_at
+                        ? formatTimestamp(new Date(rule.last_fired_at).getTime() * 1_000_000, format)
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -185,6 +216,7 @@ export function ServiceAlertsTab({ serviceName }: { serviceName?: string }) {
                     <Link
                       to="/incidents/$incidentId"
                       params={{ incidentId: incident.incident_id }}
+                      onClick={() => saveReturnContext(window.location.pathname + window.location.search)}
                       className="font-medium hover:underline"
                     >
                       {incident.title}

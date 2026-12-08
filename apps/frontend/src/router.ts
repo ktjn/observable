@@ -111,13 +111,44 @@ const gettingStartedRoute = createRoute({
   path: "/getting-started",
   component: OnboardingPage,
 });
+const VALID_SERVICE_SORTS = new Set([
+  "service_name",
+  "request_rate",
+  "error_rate",
+  "p95_latency_ms",
+  "active_alert_count",
+  "latest_deployment",
+]);
+
+function validateServicesSearch(search: Record<string, unknown>) {
+  return {
+    focus: search.focus === "experience" ? ("experience" as const) : undefined,
+    view:
+      search.view === "list" || search.view === "topology" ? (search.view as "list" | "topology") : undefined,
+    sort:
+      typeof search.sort === "string" && VALID_SERVICE_SORTS.has(search.sort)
+        ? (search.sort as
+            | "service_name"
+            | "request_rate"
+            | "error_rate"
+            | "p95_latency_ms"
+            | "active_alert_count"
+            | "latest_deployment")
+        : undefined,
+    order: search.order === "asc" || search.order === "desc" ? (search.order as "asc" | "desc") : undefined,
+    q: typeof search.q === "string" && search.q.trim() ? search.q.trim() : undefined,
+    focusService:
+      typeof search.focusService === "string" && search.focusService.trim()
+        ? search.focusService.trim()
+        : undefined,
+  };
+}
+
 const servicesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/services",
   component: ServicesPage,
-  validateSearch: (search: Record<string, unknown>) => ({
-    focus: search.focus === "experience" ? ("experience" as const) : undefined,
-  }),
+  validateSearch: validateServicesSearch,
 });
 const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -174,6 +205,19 @@ const serviceInfrastructureRoute = createRoute({
   path: "/services/$serviceId/infrastructure",
   component: ServiceDetailPage,
 });
+const VALID_INFRA_SORTS = new Set([
+  "display_name",
+  "entity_type",
+  "health_state",
+  "cpu_usage",
+  "memory_usage",
+  "disk_usage",
+  "restart_count",
+  "error_rate",
+  "network_io",
+  "last_seen_unix_nano",
+]);
+
 const infrastructureRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/infrastructure",
@@ -182,6 +226,12 @@ const infrastructureRoute = createRoute({
     search: typeof search.search === "string" && search.search ? search.search : undefined,
     health: typeof search.health === "string" && search.health ? search.health : undefined,
     type: typeof search.type === "string" && search.type ? search.type : undefined,
+    view:
+      search.view === "list" || search.view === "hierarchy" || search.view === "map"
+        ? (search.view as "list" | "hierarchy" | "map")
+        : undefined,
+    sort: typeof search.sort === "string" && VALID_INFRA_SORTS.has(search.sort) ? search.sort : undefined,
+    order: search.order === "asc" || search.order === "desc" ? (search.order as "asc" | "desc") : undefined,
   }),
 });
 const infrastructureDetailRoute = createRoute({
@@ -193,6 +243,7 @@ const serviceOverviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/service-overview",
   component: ServicesPage,
+  validateSearch: validateServicesSearch,
 });
 const dashboardsRoute = createRoute({
   getParentRoute: () => rootRoute,

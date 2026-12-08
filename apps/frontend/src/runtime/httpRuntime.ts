@@ -146,6 +146,7 @@ export const httpRuntime: RuntimeApi = {
         ...(params.service ? { service: params.service } : {}),
         ...(params.environment ? { environment: params.environment } : {}),
         ...(params.entity_type ? { entity_type: params.entity_type } : {}),
+        ...(params.parent_id ? { parent_id: params.parent_id } : {}),
       }),
     get: getInfrastructureDetail,
   },

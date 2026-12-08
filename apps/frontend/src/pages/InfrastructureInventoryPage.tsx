@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import {
   formatNetworkRate,
+  inferParentEntityType,
   type InfrastructureEntitySummary,
   type InfrastructureEntityType,
 } from "../api/infrastructure";
@@ -20,7 +21,9 @@ import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { PillFilter } from "../components/ui/pill-filter";
+import { Select, SelectOption } from "../components/ui/select";
 import { TablePanel } from "../components/ui/table-panel";
+import { UtilizationBar } from "../components/ui/utilization-bar";
 import { QueryInput } from "../features/nlq/QueryInput";
 
 const INFRA_BASE_IR: NlqIrLike = {
@@ -179,6 +182,30 @@ function compareEntities(
 }
 
 type InfraViewMode = "list" | "hierarchy" | "map";
+type MapColorBy = "health" | "cpu" | "memory" | "error_rate";
+type OptionalInfraColumn = "disk" | "restarts" | "network" | "log_rate" | "environment";
+
+const OPTIONAL_COLUMN_LABELS: Record<OptionalInfraColumn, string> = {
+  disk: "Disk",
+  restarts: "Restarts",
+  network: "Network I/O",
+  log_rate: "Log rate",
+  environment: "Environment",
+};
+
+function utilizationBorderClass(value: number | null, warnAt = 0.6, badAt = 0.8): string {
+  if (value === null) return "border-[var(--border)]";
+  if (value >= badAt) return "border-[var(--status-danger-solid)]";
+  if (value >= warnAt) return "border-[var(--status-warning-solid)]";
+  return "border-[var(--status-success-solid)]";
+}
+
+function healthBorderClass(state: InfrastructureEntitySummary["health_state"]): string {
+  if (state === "breach") return "border-[var(--status-danger-solid)]";
+  if (state === "watch") return "border-[var(--status-warning-solid)]";
+  if (state === "healthy") return "border-[var(--status-success-solid)]";
+  return "border-[var(--border)]";
+}
 
 function InfraSortHeader({
   column,
@@ -218,12 +245,25 @@ function summarizeInfrastructure(items: InfrastructureEntitySummary[]) {
 }
 
 export default function InfrastructureInventoryPage() {
-  const [userQuery, setUserQuery] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<InfraViewMode>("list");
-  const [sortBy, setSortBy] = useState<SortKey>("health_state");
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
   const routeSearch = route.useSearch();
   const navigate = useNavigate();
+  const [userQuery, setUserQuery] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<InfraViewMode>(
+    (routeSearch.view as InfraViewMode | undefined) ?? "list",
+  );
+  const [sortBy, setSortBy] = useState<SortKey>((routeSearch.sort as SortKey | undefined) ?? "health_state");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(
+    (routeSearch.order as "asc" | "desc" | undefined) ?? "asc",
+  );
+  const [columnsOpen, setColumnsOpen] = useState(false);
+  const [visibleColumns, setVisibleColumns] = useState<Record<OptionalInfraColumn, boolean>>({
+    disk: true,
+    restarts: true,
+    network: true,
+    log_rate: true,
+    environment: true,
+  });
+  const [mapColorBy, setMapColorBy] = useState<MapColorBy>("health");
   const healthFilter = routeSearch.health ?? "all";
   const entityTypeFilter = (routeSearch.type as InfrastructureTypeFilter) ?? "all";
   const search = routeSearch.search ?? "";
@@ -248,12 +288,32 @@ export default function InfrastructureInventoryPage() {
     });
   }
 
+  function updateViewMode(next: InfraViewMode) {
+    setViewMode(next);
+    void navigate({
+      to: "/infrastructure",
+      search: { ...routeSearch, view: next === "list" ? undefined : next },
+      replace: true,
+    });
+  }
+
   function handleSort(column: SortKey) {
     if (sortBy === column) {
-      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+      const nextOrder = sortOrder === "asc" ? "desc" : "asc";
+      setSortOrder(nextOrder);
+      void navigate({
+        to: "/infrastructure",
+        search: { ...routeSearch, sort: column, order: nextOrder },
+        replace: true,
+      });
     } else {
       setSortBy(column);
       setSortOrder("asc");
+      void navigate({
+        to: "/infrastructure",
+        search: { ...routeSearch, sort: column, order: "asc" },
+        replace: true,
+      });
     }
   }
 
@@ -264,11 +324,20 @@ export default function InfrastructureInventoryPage() {
   const from = String(BigInt(Math.floor(fromMs)) * 1_000_000n);
   const to = String(BigInt(Math.floor(toMs)) * 1_000_000n);
 
-  const { data, isLoading, isError, dataUpdatedAt } = useQuery({
+  const effectiveBaseIr = useMemo<NlqIrLike>(
+    () => ({
+      ...INFRA_BASE_IR,
+      filters: environment ? [{ field: "environment", op: "eq", value: environment }] : [],
+      time_range: { from, to },
+    }),
+    [environment, from, to],
+  );
+
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["infrastructure", "surface", tenantId, environment ?? "all", userQuery, fromMs, toMs],
     queryFn: async () => {
       const response = await runtime.nlq.execute(tenantId, {
-        base_ir: { ...INFRA_BASE_IR, time_range: { from, to } },
+        base_ir: effectiveBaseIr,
         question: userQuery ?? undefined,
         mode: "execute",
       });
@@ -315,14 +384,31 @@ export default function InfrastructureInventoryPage() {
   );
 
   const hierarchyGroups = useMemo(() => {
-    const groups = new Map<string, InfrastructureEntitySummary[]>();
+    const groups = new Map<
+      string,
+      {
+        label: string;
+        parentId: string | null;
+        parentType: InfrastructureEntityType | null;
+        children: InfrastructureEntitySummary[];
+      }
+    >();
     for (const item of filteredItems) {
-      const key = item.parent_display_name ?? item.parent_id ?? "Top-level";
-      const list = groups.get(key) ?? [];
-      list.push(item);
-      groups.set(key, list);
+      const label = item.parent_display_name ?? item.parent_id ?? "Top-level";
+      const key = item.parent_id ?? label;
+      const existing = groups.get(key);
+      if (existing) {
+        existing.children.push(item);
+      } else {
+        groups.set(key, {
+          label,
+          parentId: item.parent_id,
+          parentType: item.parent_id ? inferParentEntityType(item.entity_type) : null,
+          children: [item],
+        });
+      }
     }
-    return Array.from(groups.entries());
+    return Array.from(groups.values());
   }, [filteredItems]);
 
   const summary = useMemo(() => summarizeInfrastructure(filteredItems), [filteredItems]);
@@ -348,7 +434,7 @@ export default function InfrastructureInventoryPage() {
                 key={opt.id}
                 type="button"
                 aria-pressed={viewMode === opt.id}
-                onClick={() => setViewMode(opt.id)}
+                onClick={() => updateViewMode(opt.id)}
                 className={`rounded px-2.5 py-1 text-xs font-bold ${
                   viewMode === opt.id
                     ? "bg-[var(--brand)] text-[var(--bg)]"
@@ -359,12 +445,38 @@ export default function InfrastructureInventoryPage() {
               </button>
             ))}
           </div>
+          {viewMode === "list" && (
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={columnsOpen}
+                onClick={() => setColumnsOpen((prev) => !prev)}
+                className="rounded border border-[var(--border)] px-2.5 py-1 text-xs font-bold text-[var(--text)] hover:border-[var(--brand)]"
+              >
+                Columns
+              </button>
+              {columnsOpen && (
+                <div className="absolute right-0 top-full z-20 mt-1 w-44 rounded border border-[var(--border)] bg-[var(--surface-raised)] p-2 shadow-lg">
+                  {(Object.keys(OPTIONAL_COLUMN_LABELS) as OptionalInfraColumn[]).map((col) => (
+                    <label key={col} className="flex items-center gap-2 py-1 text-xs cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={visibleColumns[col]}
+                        onChange={(e) => setVisibleColumns((prev) => ({ ...prev, [col]: e.target.checked }))}
+                      />
+                      <span>{OPTIONAL_COLUMN_LABELS[col]}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       <div className="toolbar-row">
         <QueryInput
-          baseIr={INFRA_BASE_IR}
+          baseIr={effectiveBaseIr}
           placeholder='Filter infrastructure, e.g. "prod pods for checkout in breach"'
           onSubmit={(text) => {
             setUserQuery(text);
@@ -431,13 +543,14 @@ export default function InfrastructureInventoryPage() {
       </div>
 
       <section
-        className="grid grid-cols-4 gap-3 max-[860px]:grid-cols-2 max-[560px]:grid-cols-1"
+        className="grid grid-cols-5 gap-3 max-[960px]:grid-cols-3 max-[560px]:grid-cols-1"
         aria-label="Infrastructure summary"
       >
         <MetricCard label="Entities" value={String(filteredItems.length)} tone="info" />
         <MetricCard label="Healthy" value={String(summary.healthy)} tone="good" />
         <MetricCard label="Watch" value={String(summary.watch)} tone="warn" />
         <MetricCard label="Breach" value={String(summary.breach)} tone="bad" />
+        <MetricCard label="Unknown" value={String(summary.unknown)} tone="neutral" />
       </section>
 
       <TablePanel>
@@ -447,6 +560,8 @@ export default function InfrastructureInventoryPage() {
           <ErrorState
             title="Failed to load infrastructure"
             description="Infrastructure inventory could not be loaded."
+            error={error instanceof Error ? error.message : String(error)}
+            onRetry={() => void refetch()}
           />
         ) : filteredItems.length === 0 ? (
           <EmptyState
@@ -455,16 +570,27 @@ export default function InfrastructureInventoryPage() {
           />
         ) : viewMode === "hierarchy" ? (
           <div data-testid="infra-hierarchy-view" className="grid gap-3 p-3">
-            {hierarchyGroups.map(([parentLabel, children]) => (
+            {hierarchyGroups.map((group) => (
               <div
-                key={parentLabel}
+                key={group.parentId ?? group.label}
                 className="rounded border border-[var(--border)] bg-[var(--surface-1)] p-3"
               >
                 <div className="mb-2 text-xs font-bold uppercase text-[var(--text-strong)]">
-                  {parentLabel} ({children.length})
+                  {group.parentId && group.parentType ? (
+                    <Link
+                      to="/infrastructure/$entityType/$entityId"
+                      params={{ entityType: group.parentType, entityId: group.parentId }}
+                      className="text-[var(--brand)] hover:underline"
+                    >
+                      {group.label}
+                    </Link>
+                  ) : (
+                    group.label
+                  )}{" "}
+                  ({group.children.length})
                 </div>
                 <div className="grid gap-1.5">
-                  {children.map((child) => (
+                  {group.children.map((child) => (
                     <div
                       key={`${child.entity_type}:${child.entity_id}`}
                       className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-1 text-xs"
@@ -493,40 +619,64 @@ export default function InfrastructureInventoryPage() {
             ))}
           </div>
         ) : viewMode === "map" ? (
-          <div
-            data-testid="infra-host-map"
-            className="grid gap-2 p-3"
-            style={{ gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))" }}
-          >
-            {filteredItems.map((item) => {
-              const borderToken =
-                item.health_state === "breach"
-                  ? "border-[var(--status-danger-solid)]"
-                  : item.health_state === "watch"
-                    ? "border-[var(--status-warning-solid)]"
-                    : item.health_state === "healthy"
-                      ? "border-[var(--status-success-solid)]"
-                      : "border-[var(--border)]";
-              return (
-                <Link
-                  key={`${item.entity_type}:${item.entity_id}`}
-                  to="/infrastructure/$entityType/$entityId"
-                  params={{ entityType: item.entity_type, entityId: item.entity_id }}
-                  className={`block rounded border-2 ${borderToken} bg-[var(--surface-1)] p-2.5 text-xs no-underline hover:bg-[var(--surface)]`}
+          <div className="grid gap-3 p-3">
+            <div className="flex items-center justify-end gap-2">
+              <label className="flex items-center gap-2 text-xs">
+                <span className="font-semibold text-[var(--muted)]">Color by</span>
+                <Select
+                  aria-label="Color by"
+                  value={mapColorBy}
+                  onChange={(e) => setMapColorBy(e.target.value as MapColorBy)}
+                  className="w-36"
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate font-bold text-[var(--text-strong)]">{item.display_name}</span>
-                    {ENTITY_TYPE_ICONS[item.entity_type]}
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--muted)]">
-                    <span>{item.entity_type}</span>
-                    <span className="font-mono">
-                      CPU {item.cpu_usage != null ? `${Math.round(item.cpu_usage * 100)}%` : "--"}
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
+                  <SelectOption value="health">Health</SelectOption>
+                  <SelectOption value="cpu">CPU</SelectOption>
+                  <SelectOption value="memory">Memory</SelectOption>
+                  <SelectOption value="error_rate">Error rate</SelectOption>
+                </Select>
+              </label>
+            </div>
+            <div
+              data-testid="infra-host-map"
+              className="grid gap-2"
+              style={{ gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))" }}
+            >
+              {filteredItems.map((item) => {
+                const borderToken =
+                  mapColorBy === "cpu"
+                    ? utilizationBorderClass(item.cpu_usage)
+                    : mapColorBy === "memory"
+                      ? utilizationBorderClass(item.memory_usage)
+                      : mapColorBy === "error_rate"
+                        ? utilizationBorderClass(item.error_rate, 0.01, 0.05)
+                        : healthBorderClass(item.health_state);
+                const metricLabel =
+                  mapColorBy === "memory"
+                    ? `Mem ${item.memory_usage != null ? `${Math.round(item.memory_usage * 100)}%` : "--"}`
+                    : mapColorBy === "error_rate"
+                      ? `Err ${item.error_rate != null ? `${(item.error_rate * 100).toFixed(1)}%` : "--"}`
+                      : `CPU ${item.cpu_usage != null ? `${Math.round(item.cpu_usage * 100)}%` : "--"}`;
+                return (
+                  <Link
+                    key={`${item.entity_type}:${item.entity_id}`}
+                    to="/infrastructure/$entityType/$entityId"
+                    params={{ entityType: item.entity_type, entityId: item.entity_id }}
+                    className={`block rounded border-2 ${borderToken} bg-[var(--surface-1)] p-2.5 text-xs no-underline hover:bg-[var(--surface)]`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate font-bold text-[var(--text-strong)]">
+                        {item.display_name}
+                      </span>
+                      {ENTITY_TYPE_ICONS[item.entity_type]}
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--muted)]">
+                      <span>{item.entity_type}</span>
+                      <span className="font-mono">{metricLabel}</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
         ) : (
           <table aria-label="Infrastructure inventory">
@@ -567,27 +717,33 @@ export default function InfrastructureInventoryPage() {
                   sortOrder={sortOrder}
                   onSort={handleSort}
                 />
-                <InfraSortHeader
-                  column="disk_usage"
-                  label="Disk"
-                  sortBy={sortBy}
-                  sortOrder={sortOrder}
-                  onSort={handleSort}
-                />
-                <InfraSortHeader
-                  column="restart_count"
-                  label="Restarts"
-                  sortBy={sortBy}
-                  sortOrder={sortOrder}
-                  onSort={handleSort}
-                />
-                <InfraSortHeader
-                  column="network_io"
-                  label="Network I/O"
-                  sortBy={sortBy}
-                  sortOrder={sortOrder}
-                  onSort={handleSort}
-                />
+                {visibleColumns.disk && (
+                  <InfraSortHeader
+                    column="disk_usage"
+                    label="Disk"
+                    sortBy={sortBy}
+                    sortOrder={sortOrder}
+                    onSort={handleSort}
+                  />
+                )}
+                {visibleColumns.restarts && (
+                  <InfraSortHeader
+                    column="restart_count"
+                    label="Restarts"
+                    sortBy={sortBy}
+                    sortOrder={sortOrder}
+                    onSort={handleSort}
+                  />
+                )}
+                {visibleColumns.network && (
+                  <InfraSortHeader
+                    column="network_io"
+                    label="Network I/O"
+                    sortBy={sortBy}
+                    sortOrder={sortOrder}
+                    onSort={handleSort}
+                  />
+                )}
                 <InfraSortHeader
                   column="error_rate"
                   label="Error rate"
@@ -595,9 +751,9 @@ export default function InfrastructureInventoryPage() {
                   sortOrder={sortOrder}
                   onSort={handleSort}
                 />
-                <th>Log rate</th>
+                {visibleColumns.log_rate && <th>Log rate</th>}
                 <th>Related services</th>
-                <th>Environment</th>
+                {visibleColumns.environment && <th>Environment</th>}
                 <InfraSortHeader
                   column="last_seen_unix_nano"
                   label="Last seen"
@@ -613,6 +769,7 @@ export default function InfrastructureInventoryPage() {
                   key={`${item.entity_type}:${item.entity_id}`}
                   item={item}
                   format={format}
+                  visibleColumns={visibleColumns}
                 />
               ))}
             </tbody>
@@ -623,31 +780,14 @@ export default function InfrastructureInventoryPage() {
   );
 }
 
-function UtilizationBar({ value }: { value: number | null }) {
-  if (value === null) return <span className="text-[var(--muted)]">--</span>;
-  const pct = Math.min(100, Math.max(0, value * 100));
-  const role = pct >= 80 ? "danger" : pct >= 60 ? "warning" : "success";
-  return (
-    <div className="flex items-center gap-2">
-      <div className="w-16 h-1 rounded-full overflow-hidden" style={{ backgroundColor: "var(--border)" }}>
-        <div
-          className="h-full rounded-full"
-          style={{ width: `${pct}%`, backgroundColor: `var(--status-${role}-solid)` }}
-        />
-      </div>
-      <span className="text-xs tabular-nums" style={{ color: `var(--status-${role})` }}>
-        {pct.toFixed(0)}%
-      </span>
-    </div>
-  );
-}
-
 function InfrastructureRow({
   item,
   format,
+  visibleColumns,
 }: {
   item: InfrastructureEntitySummary;
   format: import("../lib/timeDisplay").TimeFormat;
+  visibleColumns: Record<OptionalInfraColumn, boolean>;
 }) {
   const rowBorderClass =
     item.health_state === "breach"
@@ -681,19 +821,25 @@ function InfrastructureRow({
       <td>
         <UtilizationBar value={item.memory_usage} />
       </td>
-      <td>
-        <UtilizationBar value={item.disk_usage} />
-      </td>
-      <td className="font-mono tabular-nums">
-        {item.restart_count === null ? <span className="text-[var(--muted)]">--</span> : item.restart_count}
-      </td>
-      <td className="font-mono tabular-nums">
-        {item.network_io === null ? (
-          <span className="text-[var(--muted)]">--</span>
-        ) : (
-          formatNetworkRate(item.network_io)
-        )}
-      </td>
+      {visibleColumns.disk && (
+        <td>
+          <UtilizationBar value={item.disk_usage} />
+        </td>
+      )}
+      {visibleColumns.restarts && (
+        <td className="font-mono tabular-nums">
+          {item.restart_count === null ? <span className="text-[var(--muted)]">--</span> : item.restart_count}
+        </td>
+      )}
+      {visibleColumns.network && (
+        <td className="font-mono tabular-nums">
+          {item.network_io === null ? (
+            <span className="text-[var(--muted)]">--</span>
+          ) : (
+            formatNetworkRate(item.network_io)
+          )}
+        </td>
+      )}
       <td>
         {item.error_rate === null ? (
           <span className="text-[var(--muted)]">--</span>
@@ -701,17 +847,21 @@ function InfrastructureRow({
           `${(item.error_rate * 100).toFixed(2)}%`
         )}
       </td>
-      <td>
-        {item.log_rate_per_minute === null ? (
-          <span className="text-[var(--muted)]">--</span>
-        ) : (
-          `${item.log_rate_per_minute.toFixed(2)}/min`
-        )}
-      </td>
+      {visibleColumns.log_rate && (
+        <td>
+          {item.log_rate_per_minute === null ? (
+            <span className="text-[var(--muted)]">--</span>
+          ) : (
+            `${item.log_rate_per_minute.toFixed(2)}/min`
+          )}
+        </td>
+      )}
       <td>
         <RelatedServiceLinks services={item.related_services} />
       </td>
-      <td>{item.environment ?? <span className="text-[var(--muted)]">--</span>}</td>
+      {visibleColumns.environment && (
+        <td>{item.environment ?? <span className="text-[var(--muted)]">--</span>}</td>
+      )}
       <td>{formatTimestamp(item.last_seen_unix_nano, format)}</td>
     </tr>
   );
