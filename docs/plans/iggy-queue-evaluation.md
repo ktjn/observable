@@ -1,7 +1,7 @@
 # Evaluation: Apache Iggy as a replacement for Redpanda
 
 **Date:** 2026-12-08
-**Status:** Investigation and proposed plan (no code, spec or ADR change yet; adoption needs approval)
+**Status:** Adoption approved by Tommy (2026-12-08); Stage 0 ([ADR-050](../../spec/adr/ADR-050-iggy-queue-backbone.md), Proposed) and Stage 1 spike in progress
 **Scope:** queue/stream backbone of ADR-009 (`telemetry.raw.v1`, `telemetry.normalized.v1` and the event topics)
 
 Requirements given by Tommy (2026-12-08):
@@ -136,6 +136,16 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
    already dedup in ClickHouse, so mostly covered **[I]**.
 5. **Low** – Bus factor/vendor concentration (LaserData) despite ASF governance **[I]**.
 
+## Stage 1 spike status
+
+Harness: `scripts/spike/iggy/run.sh` (bash, curl, docker; results to `.local-ci/iggy-spike-results.md`).
+
+| Check | Result |
+|---|---|
+| Docker's default seccomp profile blocks io_uring | **Verified** 2026-12-08 in the cloud container (Docker 29.9.3, kernel 6.18): a static test binary gets `EPERM` from `io_uring_setup` under the default profile **[F]**. |
+| `iggy-seccomp.json` (moby/profiles `a0fa708` default + `io_uring_setup`/`enter`/`register`) allows io_uring | **Verified** in the same environment, without `memlock` or extra capabilities **[F]**. |
+| Iggy 0.10 server starts under that profile; RPO 0 for `persisted` under SIGKILL; idle memory; startup | **Pending**: the cloud container cannot pull from Docker Hub or reach crates.io (proxy policy), so the harness must run on a developer machine. |
+
 ## Alternatives considered
 
 | Option | R1-R3 | Verdict |
@@ -154,7 +164,7 @@ verification runs through `scripts/local-ci.sh` and local scripts.
 
 | Stage | Content | Exit gate |
 |---|---|---|
-| 0. Decision | ADR-009 amendment (or new ADR superseding it): Iggy as backbone, R1-R3, durability policy, upgrade policy, seccomp policy. Update `spec/system.yaml` wording ("Kafka offsets" → "consumer offsets"), ADR-010/025, AGENTS.md. Run `--impact` and list invalidated evidence. | Approved ADR; spec gate passes. |
+| 0. Decision | ADR-050 (Proposed) superseding ADR-009's technology choice: R1-R3, durability, upgrade, seccomp and auth policies. `spec/system.yaml` wording ("Kafka offsets" → "consumer offsets"), ADR-010/025 and AGENTS.md change in Stage 2 together with the code, so spec and implementation never disagree. | ADR-050 accepted after Stage 1. |
 | 1. Spike (throwaway branch, local only) | Iggy 0.10 in compose next to Redpanda with a custom seccomp profile; port stream-processor and storage-writer consumers behind a feature flag; measure idle RSS, startup, ingest-to-ClickHouse p99 at demo load; run `dependency-failure-test.sh` kill/restart with `persisted` topics and check RPO 0. Verify io_uring on Docker Desktop (WSL2) and kind. | Numbers recorded in this doc; RPO 0 shown; io_uring works on all target runtimes. If io_uring fails, stop and revisit the PostgreSQL fallback. |
 | 2. Queue port + Iggy client | Small internal queue port (keyed publish, group consume with manual commit, broadcast-from-latest, ping) in a shared lib; Iggy implementation; Testcontainers `GenericImage` fixture with seccomp profile; replace `test-support/kafka.rs`. Remove `rdkafka`. | All queue integration tests (10 files) pass on Iggy, incl. offset-gap, redelivery and tenant-preservation tests mapped in `formal/tla/README.md`. |
 | 3. Topologies | compose, `local-stack.sh`, Helm infra chart (StatefulSet, topic provisioning with `persisted`, root credentials via Secret, per-service users), `Dockerfile.demo` + supervisor, kind drills, `dependency-failure-test.sh`, `demo-smoke.sh`. | `local-ci.sh` full lane green; kind drills pass; demo image boots without extra user-supplied security flags. |
