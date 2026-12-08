@@ -69,9 +69,21 @@ export async function getInfrastructureDetail(
   _tenantId: string,
   entityType: InfrastructureEntityType,
   entityId: string,
+  params: {
+    environment?: string;
+    from?: number;
+    to?: number;
+    lookback_minutes?: number;
+  } = {},
 ): Promise<InfrastructureDetailResponse> {
   return dispatch<InfrastructureDetailResponse>({
     method: "GET",
     path: `/v1/infrastructure/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`,
+    query: {
+      ...(params.environment ? { environment: params.environment } : {}),
+      ...(params.from != null ? { from: new Date(params.from).toISOString() } : {}),
+      ...(params.to != null ? { to: new Date(params.to).toISOString() } : {}),
+      ...(params.lookback_minutes != null ? { lookback_minutes: params.lookback_minutes } : {}),
+    },
   });
 }

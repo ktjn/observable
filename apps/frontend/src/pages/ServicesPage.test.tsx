@@ -1,35 +1,87 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
 import type * as servicesApi from "../api/services";
+import { TimeDisplayProvider } from "../lib/timeDisplay";
 import ServicesPage from "./ServicesPage";
 
 const listMock = vi.fn();
+const topologyGetMock = vi.fn();
+const catalogServicesMock = vi.fn();
+const capturedSubscriptionViews: unknown[] = [];
+const navigateMock = vi.fn();
 let mockEnvironment: string | null = null;
 
 vi.mock("../hooks/useRuntime", () => ({
   useRuntime: () => ({
     mode: "http",
-    services: { list: listMock },
+    services: { list: listMock, listNames: vi.fn(async () => ({ items: [] })) },
+    topology: { get: topologyGetMock },
+    catalog: { services: catalogServicesMock },
+    logs: {
+      histogram: vi.fn(async () => ({ buckets: [] })),
+      search: vi.fn(async () => ({ items: [], total: 0 })),
+      tail: vi.fn(async () => ({ items: [], total: 0 })),
+    },
+    nlq: { execute: vi.fn(async () => ({ type: "frame", frame: { data: [] } })) },
   }),
 }));
 
-let mockSearch: { focus?: string } = {};
+vi.mock("../hooks/useReadonlyViewSubscription", () => ({
+  useReadonlyViewSubscription: ({ views }: { views: unknown[] }) => {
+    capturedSubscriptionViews.length = 0;
+    capturedSubscriptionViews.push(...views);
+    return { status: "connected", lastUpdatedAt: null };
+  },
+}));
+
+let mockSearch: {
+  focus?: string;
+  view?: "list" | "topology";
+  sort?: string;
+  order?: "asc" | "desc";
+  q?: string;
+  focusService?: string;
+} = {};
 
 vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-router")>();
   return {
     ...actual,
     useSearch: () => mockSearch,
+    useNavigate: () => navigateMock,
     Link: ({
       children,
       to,
+      params,
+      search,
       ...props
-    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to?: string; children?: React.ReactNode }) => (
-      <a href={to ?? "#"} {...props}>
-        {children}
-      </a>
-    ),
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      search?: Record<string, unknown>;
+      children?: React.ReactNode;
+    }) => {
+      let resolved = to ?? "#";
+      if (params) {
+        for (const [k, v] of Object.entries(params)) {
+          resolved = resolved.replace(`$${k}`, encodeURIComponent(v));
+        }
+      }
+      if (search && typeof search === "object") {
+        const qs = new URLSearchParams(
+          Object.entries(search)
+            .filter(([, v]) => v !== undefined && v !== null)
+            .map(([k, v]) => [k, String(v)]),
+        ).toString();
+        if (qs) resolved = `${resolved}?${qs}`;
+      }
+      return (
+        <a href={resolved} {...props}>
+          {children}
+        </a>
+      );
+    },
   };
 });
 
@@ -64,7 +116,9 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ServicesPage />
+      <TimeDisplayProvider>
+        <ServicesPage />
+      </TimeDisplayProvider>
     </QueryClientProvider>,
   );
 }
@@ -72,6 +126,12 @@ function renderPage() {
 beforeEach(() => {
   vi.restoreAllMocks();
   listMock.mockReset();
+  topologyGetMock.mockReset();
+  topologyGetMock.mockResolvedValue({ edges: [] });
+  catalogServicesMock.mockReset();
+  catalogServicesMock.mockResolvedValue({ items: [], total: 0 });
+  capturedSubscriptionViews.length = 0;
+  navigateMock.mockReset();
   mockEnvironment = null;
   mockSearch = {};
 });
@@ -127,4 +187,84 @@ test("renders customer experience focus banner when ?focus=experience is active"
   expect(await screen.findByRole("region", { name: "Customer experience focus" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "Customer Experience & Service Impact" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Show all services/i })).toHaveAttribute("href", "/services");
+});
+
+test("uses effectiveEnvironment in SSE subscription, shows SLO firing badge, and filters with quick search", async () => {
+  mockEnvironment = "prod";
+  listMock.mockResolvedValue({
+    items: [
+      { ...sampleSummary, slo_breaching: true, active_alert_count: 3, latest_deployment: "v2.3.1" },
+      {
+        ...sampleSummary,
+        service_name: "billing",
+        slo_breaching: false,
+        active_alert_count: 1,
+        latest_deployment: "v1.0.0",
+      },
+    ],
+  });
+  catalogServicesMock.mockResolvedValue({
+    items: [
+      {
+        id: "cat-1",
+        business_name: "Checkout",
+        operational_name: "checkout",
+        domain: "Commerce",
+        criticality: "critical",
+        lifecycle: "live",
+      },
+    ],
+    total: 1,
+  });
+
+  renderPage();
+
+  const row = (await screen.findByText("checkout")).closest("tr");
+  expect(row).toHaveTextContent("SLO firing");
+  expect(row).toHaveTextContent("Commerce");
+  for (const label of ["Healthy", "Watch", "Breach"]) expect(row).not.toHaveTextContent(label);
+
+  expect(capturedSubscriptionViews[0]).toMatchObject({
+    query: { kind: "service-status", environment: "prod" },
+  });
+
+  const hubNav = screen.getByRole("navigation", { name: "Services hub" });
+  expect(hubNav).toHaveTextContent("Health overview");
+  expect(hubNav).toHaveTextContent("Governance review");
+
+  const quickInput = screen.getByRole("searchbox", { name: "Quick filter services" });
+  fireEvent.change(quickInput, { target: { value: "bill" } });
+  expect(screen.getByText("billing")).toBeInTheDocument();
+  expect(screen.queryByText("checkout")).not.toBeInTheDocument();
+
+  const alertsHeader = screen.getByRole("button", { name: /Alerts/ });
+  const deployHeader = screen.getByRole("button", { name: /Latest Deploy/ });
+  fireEvent.click(alertsHeader);
+  expect(deployHeader).toBeInTheDocument();
+});
+
+test("renders topology view from ?view=topology&focusService= with edge popover metrics and Escape close", async () => {
+  mockSearch = { view: "topology", focusService: "checkout" };
+  listMock.mockResolvedValue({ items: [sampleSummary] });
+  topologyGetMock.mockResolvedValue({
+    edges: [
+      { caller: "gateway", callee: "checkout", request_count: 420, error_rate: 0.05, p95_latency_ms: 88 },
+    ],
+  });
+
+  renderPage();
+
+  expect(await screen.findByText("Viewing: checkout")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Service detail/i })).toHaveAttribute("href", "/services/checkout");
+  const edge = await screen.findByRole("button", { name: /gateway to checkout/i });
+  fireEvent.click(edge);
+  const dialog = screen.getByRole("dialog", { name: "gateway to checkout edge details" });
+  expect(within(dialog).getByText(/420 reqs/)).toBeInTheDocument();
+  expect(within(dialog).getByRole("link", { name: "Callee Logs" })).toHaveAttribute(
+    "href",
+    "/logs?service=checkout",
+  );
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "gateway to checkout edge details" })).not.toBeInTheDocument();
 });

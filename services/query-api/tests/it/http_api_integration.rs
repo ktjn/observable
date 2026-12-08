@@ -179,6 +179,14 @@ fn build_app_at_with_internal(
             get(discovery::list_service_summaries),
         )
         .route(
+            "/v1/services/{service_name}/response-time-history",
+            get(discovery::get_service_response_time_history),
+        )
+        .route(
+            "/v1/infrastructure",
+            get(discovery::list_infrastructure_inventory),
+        )
+        .route(
             "/v1/services/{service_name}/reliability-report",
             get(reliability::handle_get_service_reliability_report),
         )
@@ -1410,4 +1418,79 @@ async fn query_audit_is_dispatched_to_admin_service_on_query() {
     assert_eq!(resp.status(), StatusCode::OK);
 
     admin_mock.verify().await;
+}
+
+#[tokio::test]
+async fn response_time_history_filters_environment_and_reports_error_rate_and_infra_parent_id() {
+    let (ch, _container) = start_clickhouse().await;
+    let tenant_id = Uuid::parse_str(DEV_TENANT_ID).unwrap();
+    let now_ns = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64;
+    let span_ts = now_ns - 30_000_000_000;
+
+    let mut prod_ok = make_span(tenant_id, "trace-rt-1", "span-rt-1", span_ts);
+    prod_ok.service_name = "checkout".into();
+    prod_ok.environment = "prod".into();
+    prod_ok.status_code = "OK".into();
+    prod_ok.duration_ns = 20_000_000;
+    prod_ok.resource_attributes =
+        r#"{"k8s.cluster.name":"c1","k8s.namespace.name":"ns-a","k8s.pod.name":"pod-a"}"#.into();
+    insert_span(&ch, prod_ok).await;
+
+    let mut prod_err = make_span(tenant_id, "trace-rt-2", "span-rt-2", span_ts + 1_000_000);
+    prod_err.service_name = "checkout".into();
+    prod_err.environment = "prod".into();
+    prod_err.status_code = "ERROR".into();
+    prod_err.duration_ns = 80_000_000;
+    prod_err.resource_attributes =
+        r#"{"k8s.cluster.name":"c1","k8s.namespace.name":"ns-b","k8s.pod.name":"pod-b"}"#.into();
+    insert_span(&ch, prod_err).await;
+
+    let mut staging_ok = make_span(tenant_id, "trace-rt-3", "span-rt-3", span_ts + 2_000_000);
+    staging_ok.service_name = "checkout".into();
+    staging_ok.environment = "staging".into();
+    staging_ok.status_code = "OK".into();
+    insert_span(&ch, staging_ok).await;
+
+    let app = build_app(ch).await;
+    let from_iso = chrono::DateTime::from_timestamp_nanos((now_ns - 60_000_000_000) as i64)
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let to_iso = chrono::DateTime::from_timestamp_nanos(now_ns as i64)
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+
+    let rt_resp = app
+        .clone()
+        .oneshot(dev_request(
+            "GET",
+            &format!(
+                "/v1/services/checkout/response-time-history?environment=prod&from={from_iso}&to={to_iso}&buckets=6"
+            ),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(rt_resp.status(), StatusCode::OK);
+    let rt_body = response_body_json(rt_resp.into_body()).await;
+    let non_empty: Vec<&Value> = rt_body["buckets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["request_rate"].as_f64().unwrap_or(0.0) > 0.0)
+        .collect();
+    assert_eq!(non_empty.len(), 1);
+    assert!((non_empty[0]["error_rate"].as_f64().unwrap() - 0.5).abs() < 1e-6);
+
+    let infra_resp = app
+        .oneshot(dev_request(
+            "GET",
+            "/v1/infrastructure?entity_type=pod&parent_id=c1%2Fns-a",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(infra_resp.status(), StatusCode::OK);
+    let infra_body = response_body_json(infra_resp.into_body()).await;
+    let items = infra_body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["display_name"], "pod-a");
 }

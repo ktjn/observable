@@ -80,6 +80,7 @@ pub struct ServiceDetailResponse {
 
 #[derive(Deserialize)]
 pub struct ResponseTimeHistoryParams {
+    pub environment: Option<String>,
     pub from: Option<DateTime<Utc>>,
     pub to: Option<DateTime<Utc>>,
     pub buckets: Option<u32>,
@@ -92,6 +93,7 @@ pub struct ResponseTimeBucket {
     pub p50_ms: f64,
     pub p95_ms: f64,
     pub request_rate: f64,
+    pub error_rate: f64,
 }
 
 #[derive(Serialize)]
@@ -198,12 +200,15 @@ pub struct InfrastructureInventoryParams {
     pub environment: Option<String>,
     pub service: Option<String>,
     pub search: Option<String>,
+    pub parent_id: Option<String>,
     pub lookback_minutes: Option<u32>,
 }
 
 #[derive(Deserialize)]
 pub struct InfrastructureDetailParams {
     pub environment: Option<String>,
+    pub from: Option<DateTime<Utc>>,
+    pub to: Option<DateTime<Utc>>,
     pub lookback_minutes: Option<u32>,
 }
 
@@ -436,11 +441,14 @@ pub async fn get_service_response_time_history(
         .unwrap_or(now_ns);
     let bucket_count = params.buckets.unwrap_or(60).clamp(1, 200);
 
-    let plan = state
-        .planner
-        .plan_response_time_histogram(from_ns, to_ns, bucket_count);
+    let plan = state.planner.plan_response_time_histogram_with_env(
+        from_ns,
+        to_ns,
+        bucket_count,
+        params.environment.is_some(),
+    );
 
-    let mut cursor = state
+    let mut query = state
         .ch
         .query(&plan.sql)
         .bind(plan.from_ns)
@@ -448,21 +456,27 @@ pub async fn get_service_response_time_history(
         .bind(ctx.tenant_id)
         .bind(&service_name)
         .bind(from_ns)
-        .bind(to_ns)
-        .fetch::<(i64, f64, f64, u64)>()
-        .map_err(|e| {
-            tracing::error!(error = ?e, "ClickHouse response time histogram error");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+        .bind(to_ns);
+
+    if let Some(ref env) = params.environment {
+        query = query.bind(env);
+    }
+
+    let mut cursor = query.fetch::<(i64, f64, f64, u64, u64)>().map_err(|e| {
+        tracing::error!(error = ?e, "ClickHouse response time histogram error");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
 
     let interval_secs = plan.interval_ns as f64 / 1_000_000_000.0;
-    let mut raw: HashMap<i64, (f64, f64, u64)> = HashMap::new();
-    while let Some((bucket_idx, p50_ns, p95_ns, span_count)) = cursor.next().await.map_err(|e| {
-        tracing::error!(error = ?e, "ClickHouse response time histogram fetch error");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })? {
+    let mut raw: HashMap<i64, (f64, f64, u64, u64)> = HashMap::new();
+    while let Some((bucket_idx, p50_ns, p95_ns, span_count, error_count)) =
+        cursor.next().await.map_err(|e| {
+            tracing::error!(error = ?e, "ClickHouse response time histogram fetch error");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?
+    {
         if bucket_idx >= 0 && bucket_idx < bucket_count as i64 {
-            raw.insert(bucket_idx, (p50_ns, p95_ns, span_count));
+            raw.insert(bucket_idx, (p50_ns, p95_ns, span_count, error_count));
         }
     }
 
@@ -470,14 +484,17 @@ pub async fn get_service_response_time_history(
         .map(|i| {
             let start_ns = plan.from_ns + i as u64 * plan.interval_ns;
             let end_ns = start_ns + plan.interval_ns;
-            let (p50_ns, p95_ns, span_count) = raw.remove(&(i as i64)).unwrap_or((0.0, 0.0, 0));
-            ResponseTimeBucket {
-                start_ms: start_ns / 1_000_000,
-                end_ms: end_ns / 1_000_000,
-                p50_ms: p50_ns / 1_000_000.0,
-                p95_ms: p95_ns / 1_000_000.0,
-                request_rate: span_count as f64 / interval_secs,
-            }
+            let (p50_ns, p95_ns, span_count, error_count) =
+                raw.remove(&(i as i64)).unwrap_or((0.0, 0.0, 0, 0));
+            build_response_time_bucket(
+                start_ns,
+                end_ns,
+                p50_ns,
+                p95_ns,
+                span_count,
+                error_count,
+                interval_secs,
+            )
         })
         .collect();
 
@@ -592,6 +609,10 @@ pub async fn list_infrastructure_inventory(
             .then_with(|| left.entity_id.cmp(&right.entity_id))
     });
 
+    if let Some(ref parent_id) = params.parent_id {
+        items.retain(|item| item.parent_id.as_deref() == Some(parent_id.as_str()));
+    }
+
     Ok(Json(InfrastructureInventoryResponse { items }))
 }
 
@@ -602,7 +623,8 @@ pub async fn get_infrastructure_detail(
     Query(params): Query<InfrastructureDetailParams>,
 ) -> Result<Json<InfrastructureDetailResponse>, StatusCode> {
     let entity_type = InfrastructureEntityType::try_from(entity_type.as_str())?;
-    let lookback_minutes = validated_infrastructure_lookback_minutes(params.lookback_minutes)?;
+    let lookback_minutes =
+        resolve_infrastructure_lookback_minutes(params.lookback_minutes, params.from, params.to)?;
 
     let mut matches = fetch_infrastructure_summaries(
         &state.ch,
@@ -944,6 +966,45 @@ fn validated_infrastructure_lookback_minutes(
     match lookback_minutes.unwrap_or(60) {
         0 => Err(StatusCode::BAD_REQUEST),
         value => Ok(value),
+    }
+}
+
+fn resolve_infrastructure_lookback_minutes(
+    lookback_minutes: Option<u32>,
+    from: Option<DateTime<Utc>>,
+    to: Option<DateTime<Utc>>,
+) -> Result<u32, StatusCode> {
+    if let Some(value) = lookback_minutes {
+        return validated_infrastructure_lookback_minutes(Some(value));
+    }
+    if let Some(from_dt) = from {
+        let end_dt = to.unwrap_or_else(Utc::now);
+        let minutes = (end_dt - from_dt).num_minutes().clamp(1, 43_200) as u32;
+        return Ok(minutes);
+    }
+    Ok(60)
+}
+
+fn build_response_time_bucket(
+    start_ns: u64,
+    end_ns: u64,
+    p50_ns: f64,
+    p95_ns: f64,
+    span_count: u64,
+    error_count: u64,
+    interval_secs: f64,
+) -> ResponseTimeBucket {
+    ResponseTimeBucket {
+        start_ms: start_ns / 1_000_000,
+        end_ms: end_ns / 1_000_000,
+        p50_ms: p50_ns / 1_000_000.0,
+        p95_ms: p95_ns / 1_000_000.0,
+        request_rate: span_count as f64 / interval_secs,
+        error_rate: if span_count > 0 {
+            (error_count as f64) / (span_count as f64)
+        } else {
+            0.0
+        },
     }
 }
 
@@ -1591,5 +1652,49 @@ mod tests {
             placeholder_count, 6,
             "unfiltered infrastructure SQL must have exactly 6 '?' (tenant_id×3 + start×3), got {placeholder_count}"
         );
+    }
+
+    #[test]
+    fn resolve_infrastructure_lookback_minutes_uses_from_to_when_lookback_omitted() {
+        let from = DateTime::parse_from_rfc3339("2026-11-10T10:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let to = DateTime::parse_from_rfc3339("2026-11-10T13:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        assert_eq!(
+            resolve_infrastructure_lookback_minutes(None, Some(from), Some(to)),
+            Ok(180)
+        );
+        assert_eq!(
+            resolve_infrastructure_lookback_minutes(Some(15), Some(from), Some(to)),
+            Ok(15)
+        );
+        assert_eq!(
+            resolve_infrastructure_lookback_minutes(Some(0), Some(from), Some(to)),
+            Err(StatusCode::BAD_REQUEST)
+        );
+        assert_eq!(
+            resolve_infrastructure_lookback_minutes(None, None, None),
+            Ok(60)
+        );
+    }
+
+    #[test]
+    fn response_time_bucket_computes_error_rate_without_nan() {
+        let with_errors = build_response_time_bucket(
+            1_000_000_000,
+            2_000_000_000,
+            10_000_000.0,
+            50_000_000.0,
+            20,
+            5,
+            1.0,
+        );
+        assert_eq!(with_errors.error_rate, 0.25);
+        assert_eq!(with_errors.request_rate, 20.0);
+
+        let empty = build_response_time_bucket(1_000_000_000, 2_000_000_000, 0.0, 0.0, 0, 0, 1.0);
+        assert_eq!(empty.error_rate, 0.0);
     }
 }

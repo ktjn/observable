@@ -224,22 +224,37 @@ impl QueryPlanner {
         to_ns: u64,
         bucket_count: u32,
     ) -> ResponseTimeHistogramPlan {
+        self.plan_response_time_histogram_with_env(from_ns, to_ns, bucket_count, false)
+    }
+
+    pub fn plan_response_time_histogram_with_env(
+        &self,
+        from_ns: u64,
+        to_ns: u64,
+        bucket_count: u32,
+        has_environment: bool,
+    ) -> ResponseTimeHistogramPlan {
         let range_ns = to_ns.saturating_sub(from_ns).max(1);
         let interval_ns = (range_ns / bucket_count as u64).max(1);
 
-        let sql = "SELECT \
+        let mut sql = "SELECT \
            intDiv(start_time_unix_nano - ?, ?) AS bucket_idx, \
            quantile(0.50)(duration_ns) AS p50_ns, \
            quantile(0.95)(duration_ns) AS p95_ns, \
-           count() AS span_count \
+           count() AS span_count, \
+           countIf(status_code = 'ERROR') AS error_count \
          FROM observable.spans \
          WHERE tenant_id = ? \
            AND service_name = ? \
            AND start_time_unix_nano >= ? \
-           AND start_time_unix_nano <= ? \
-         GROUP BY bucket_idx \
-         ORDER BY bucket_idx ASC"
+           AND start_time_unix_nano <= ?"
             .to_string();
+
+        if has_environment {
+            sql.push_str(" AND environment = ?");
+        }
+
+        sql.push_str(" GROUP BY bucket_idx ORDER BY bucket_idx ASC");
 
         ResponseTimeHistogramPlan {
             sql,
@@ -610,6 +625,28 @@ mod tests {
         assert!(
             plan.sql.contains("service_name = ?"),
             "sql must filter by service"
+        );
+        assert!(
+            plan.sql.contains("error_count"),
+            "sql must compute error_count per bucket"
+        );
+        assert!(
+            !plan.sql.contains("environment = ?"),
+            "unscoped plan must not add environment predicate"
+        );
+    }
+
+    #[test]
+    fn plan_response_time_histogram_with_env_appends_environment_filter() {
+        let planner = QueryPlanner;
+        let plan = planner.plan_response_time_histogram_with_env(0, 60_000_000_000, 60, true);
+        assert!(
+            plan.sql.contains("AND environment = ?"),
+            "env-scoped plan must filter by environment"
+        );
+        assert!(
+            plan.sql.contains("error_count"),
+            "env-scoped plan must compute error_count"
         );
     }
 }

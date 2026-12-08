@@ -1,13 +1,15 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ServiceSummary, TopologyEdge } from "../api/services";
 import { useRuntime } from "../hooks/useRuntime";
+import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { CopyableText } from "../components/ui/copy-button";
 import { DataFreshness } from "../components/ui/data-freshness";
 import { EmptyState } from "../components/ui/empty-state";
 import { ErrorState } from "../components/ui/error-state";
+import { Input } from "../components/ui/input";
 import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { ErrorRateCell, LatencyCell } from "../components/ui/metric-cells";
@@ -82,20 +84,48 @@ function SortIndicator({
 }
 
 export default function ServicesPage() {
-  const { focus } = useSearch({ strict: false }) as { focus?: "experience" };
-  const isExperienceFocus = focus === "experience";
-  const [view, setView] = useState<ViewMode>("list");
+  const urlSearch = useSearch({ strict: false }) as {
+    focus?: "experience";
+    view?: ViewMode;
+    sort?: keyof ServiceSummary;
+    order?: "asc" | "desc";
+    q?: string;
+    focusService?: string;
+  };
+  const navigate = useNavigate();
+  const isExperienceFocus = urlSearch.focus === "experience";
+  const [view, setView] = useState<ViewMode>(urlSearch.view ?? "list");
   const [environment, setEnvironment] = useState<string>("all");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(urlSearch.q ?? "");
   const [sortBy, setSortBy] = useState<keyof ServiceSummary>(
-    isExperienceFocus ? "error_rate" : "service_name",
+    urlSearch.sort ?? (isExperienceFocus ? "error_rate" : "service_name"),
   );
-  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(isExperienceFocus ? "desc" : "asc");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">(
+    urlSearch.order ?? (isExperienceFocus ? "desc" : "asc"),
+  );
   const { tenantId, environment: globalEnvironment } = useTenantContext();
   const dateRange = useGlobalDateRange();
   const runtime = useRuntime();
   const pushedStatusRef = useRef<ServiceStatusMap>({});
   const effectiveEnvironment = environment !== "all" ? environment : (globalEnvironment ?? "all");
+
+  function syncUrl(patch: Record<string, unknown>) {
+    void navigate({
+      to: "/services",
+      search: ((prev: Record<string, unknown>) => ({ ...prev, ...patch })) as never,
+      replace: true,
+    });
+  }
+
+  function updateView(nextView: ViewMode) {
+    setView(nextView);
+    syncUrl({ view: nextView === "list" ? undefined : nextView });
+  }
+
+  function updateSearchText(nextSearch: string) {
+    setSearch(nextSearch);
+    syncUrl({ q: nextSearch.trim() ? nextSearch : undefined });
+  }
 
   const summaryQueryKey = useMemo(
     () => ["services-summary", tenantId, effectiveEnvironment, dateRange.fromMs, dateRange.toMs] as const,
@@ -128,10 +158,16 @@ export default function ServicesPage() {
     enabled: Boolean(runtime.catalog?.services),
   });
 
-  const catalogIdByOperationalName = useMemo(() => {
-    const map = new Map<string, string>();
+  const catalogByOperationalName = useMemo(() => {
+    const map = new Map<string, { id: string; domain?: string | null; criticality?: string | null }>();
     for (const svc of catalogServicesData?.items ?? []) {
-      if (svc.operational_name) map.set(svc.operational_name, svc.id);
+      if (svc.operational_name) {
+        map.set(svc.operational_name, {
+          id: svc.id,
+          domain: svc.domain,
+          criticality: svc.criticality,
+        });
+      }
     }
     return map;
   }, [catalogServicesData]);
@@ -150,7 +186,10 @@ export default function ServicesPage() {
     () => [
       {
         viewId: "service-status",
-        query: environment === "all" ? { kind: "service-status" } : { kind: "service-status", environment },
+        query:
+          effectiveEnvironment === "all"
+            ? { kind: "service-status" }
+            : { kind: "service-status", environment: effectiveEnvironment },
         timeRange: viewTimeRange,
         queryKey: summaryQueryKey,
         applyData: (current, data) => {
@@ -181,7 +220,7 @@ export default function ServicesPage() {
         },
       },
     ],
-    [environment, viewTimeRange, summaryQueryKey],
+    [effectiveEnvironment, viewTimeRange, summaryQueryKey],
   );
 
   const subscription = useReadonlyViewSubscription({
@@ -199,7 +238,13 @@ export default function ServicesPage() {
     let list = [...items];
     if (search) {
       const sv = search.trim().toLowerCase();
-      list = list.filter((s) => s.service_name.toLowerCase().includes(sv));
+      list = list.filter((s) => {
+        const catalogMeta = catalogByOperationalName.get(s.service_name);
+        return (
+          s.service_name.toLowerCase().includes(sv) ||
+          (catalogMeta?.domain?.toLowerCase().includes(sv) ?? false)
+        );
+      });
     }
     list.sort((a, b) => {
       const valA = a[sortBy] ?? "";
@@ -209,7 +254,7 @@ export default function ServicesPage() {
       return 0;
     });
     return list;
-  }, [items, search, sortBy, sortOrder]);
+  }, [items, search, sortBy, sortOrder, catalogByOperationalName]);
 
   const stats = useMemo(() => {
     if (filteredAndSorted.length === 0) return { count: 0, avgP95: 0, avgError: 0, alertCount: 0 };
@@ -235,10 +280,13 @@ export default function ServicesPage() {
 
   function handleSort(column: keyof ServiceSummary) {
     if (sortBy === column) {
-      setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+      const nextOrder = sortOrder === "asc" ? "desc" : "asc";
+      setSortOrder(nextOrder);
+      syncUrl({ sort: column, order: nextOrder });
     } else {
       setSortBy(column);
       setSortOrder("asc");
+      syncUrl({ sort: column, order: "asc" });
     }
   }
 
@@ -263,7 +311,7 @@ export default function ServicesPage() {
           <div className="flex items-center gap-1 border border-[var(--border)] rounded p-0.5">
             <button
               type="button"
-              onClick={() => setView("list")}
+              onClick={() => updateView("list")}
               aria-pressed={view === "list"}
               className={[
                 "px-3 py-1 text-xs font-bold rounded transition-colors",
@@ -276,7 +324,7 @@ export default function ServicesPage() {
             </button>
             <button
               type="button"
-              onClick={() => setView("topology")}
+              onClick={() => updateView("topology")}
               aria-pressed={view === "topology"}
               className={[
                 "px-3 py-1 text-xs font-bold rounded transition-colors",
@@ -291,15 +339,66 @@ export default function ServicesPage() {
         </div>
       </div>
 
-      <div className="toolbar-row">
-        <QueryInput
-          baseIr={SERVICES_BASE_IR}
-          placeholder='Filter services, e.g. "prod checkout services"'
-          onIr={(ir) => {
-            const filters = deriveViewFiltersFromIr(ir, "services");
-            setSearch(filters.text ?? "");
-            setEnvironment(filters.environment ?? "all");
-          }}
+      <nav
+        aria-label="Services hub"
+        className="flex flex-wrap items-center gap-4 border-b border-[var(--border)] pb-2 text-xs"
+      >
+        <Link
+          to="/services"
+          aria-current="page"
+          className="font-semibold text-[var(--brand)] underline underline-offset-4"
+        >
+          Telemetry
+        </Link>
+        <Link
+          to="/catalog"
+          search={{ view: "overview" }}
+          className="text-[var(--muted)] hover:text-[var(--text)]"
+        >
+          Health overview
+        </Link>
+        <Link
+          to="/catalog"
+          search={{ view: "review" }}
+          className="text-[var(--muted)] hover:text-[var(--text)]"
+        >
+          Governance review
+        </Link>
+        <Link
+          to="/catalog"
+          search={{ view: "gaps" }}
+          className="text-[var(--muted)] hover:text-[var(--text)]"
+        >
+          Coverage &amp; gaps
+        </Link>
+        <Link
+          to="/catalog"
+          search={{ view: "providers" }}
+          className="text-[var(--muted)] hover:text-[var(--text)]"
+        >
+          Providers
+        </Link>
+      </nav>
+
+      <div className="toolbar-row flex-wrap gap-2">
+        <div className="min-w-[260px] flex-1">
+          <QueryInput
+            baseIr={SERVICES_BASE_IR}
+            placeholder='Filter services, e.g. "prod checkout services"'
+            onIr={(ir) => {
+              const filters = deriveViewFiltersFromIr(ir, "services");
+              updateSearchText(filters.text ?? "");
+              setEnvironment(filters.environment ?? "all");
+            }}
+          />
+        </div>
+        <Input
+          type="search"
+          aria-label="Quick filter services"
+          placeholder="Quick filter by name or domain…"
+          value={search}
+          onChange={(e) => updateSearchText(e.target.value)}
+          className="h-8 w-56 text-xs"
         />
       </div>
 
@@ -421,8 +520,42 @@ export default function ServicesPage() {
                         <SortIndicator column="p95_latency_ms" sortBy={sortBy} sortOrder={sortOrder} />
                       </button>
                     </th>
-                    <th>Alerts</th>
-                    <th>Latest Deploy</th>
+                    <th
+                      aria-sort={
+                        sortBy === "active_alert_count"
+                          ? sortOrder === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="sortable"
+                        onClick={() => handleSort("active_alert_count")}
+                      >
+                        Alerts
+                        <SortIndicator column="active_alert_count" sortBy={sortBy} sortOrder={sortOrder} />
+                      </button>
+                    </th>
+                    <th
+                      aria-sort={
+                        sortBy === "latest_deployment"
+                          ? sortOrder === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="sortable"
+                        onClick={() => handleSort("latest_deployment")}
+                      >
+                        Latest Deploy
+                        <SortIndicator column="latest_deployment" sortBy={sortBy} sortOrder={sortOrder} />
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -430,7 +563,7 @@ export default function ServicesPage() {
                     <ServiceRow
                       key={row.service_name}
                       row={row}
-                      catalogId={catalogIdByOperationalName.get(row.service_name)}
+                      catalogMeta={catalogByOperationalName.get(row.service_name)}
                     />
                   ))}
                 </tbody>
@@ -447,6 +580,7 @@ export default function ServicesPage() {
           fromMs={dateRange.fromMs}
           toMs={dateRange.toMs}
           search={search}
+          initialFocusedService={urlSearch.focusService}
           serviceMetrics={serviceMetricsMap}
         />
       )}
@@ -456,22 +590,31 @@ export default function ServicesPage() {
 
 // ── Service list row ──────────────────────────────────────────────────────────
 
-function ServiceRow({ row, catalogId }: { row: ServiceSummary; catalogId?: string }) {
+function ServiceRow({
+  row,
+  catalogMeta,
+}: {
+  row: ServiceSummary;
+  catalogMeta?: { id: string; domain?: string | null; criticality?: string | null };
+}) {
   return (
     <tr>
       <td className="strong-cell">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link to="/services/$serviceId" params={{ serviceId: row.service_name }}>
             {row.service_name}
           </Link>
-          {catalogId && (
+          {catalogMeta && (
             <Link
               to="/catalog/services/$serviceId"
-              params={{ serviceId: catalogId }}
+              params={{ serviceId: catalogMeta.id }}
               className="text-[10px] font-normal text-[var(--muted)] underline"
             >
               Catalog
             </Link>
+          )}
+          {catalogMeta?.domain && (
+            <span className="text-[10px] font-normal text-[var(--muted)]">{catalogMeta.domain}</span>
           )}
         </div>
       </td>
@@ -483,11 +626,14 @@ function ServiceRow({ row, catalogId }: { row: ServiceSummary; catalogId?: strin
         <LatencyCell valueMs={row.p95_latency_ms} />
       </td>
       <td>
-        {row.active_alert_count > 0 ? (
-          <span style={{ color: "var(--warn)", fontWeight: 700 }}>{row.active_alert_count}</span>
-        ) : (
-          row.active_alert_count
-        )}
+        <div className="flex items-center gap-1.5">
+          {row.active_alert_count > 0 ? (
+            <span style={{ color: "var(--warn)", fontWeight: 700 }}>{row.active_alert_count}</span>
+          ) : (
+            row.active_alert_count
+          )}
+          {row.slo_breaching && <Badge tone="bad">SLO firing</Badge>}
+        </div>
       </td>
       <td>
         {row.latest_deployment ? (
@@ -508,6 +654,7 @@ function TopologyView({
   fromMs,
   toMs,
   search,
+  initialFocusedService,
   serviceMetrics,
 }: {
   tenantId: string;
@@ -515,15 +662,27 @@ function TopologyView({
   fromMs: number;
   toMs: number;
   search: string;
+  initialFocusedService?: string;
   serviceMetrics: Record<string, TopologyNodeMetrics>;
 }) {
   const runtime = useRuntime();
-  const [focusedService, setFocusedService] = useState<string | null>(null);
+  const [focusedService, setFocusedService] = useState<string | null>(initialFocusedService ?? null);
   const [edgePopover, setEdgePopover] = useState<{
     edge: TopologyEdge;
     x: number;
     y: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (!edgePopover) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setEdgePopover(null);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [edgePopover]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["topology", tenantId, environment, fromMs, toMs],
@@ -541,9 +700,19 @@ function TopologyView({
   });
 
   const sv = search.trim().toLowerCase();
-  const allServiceNames = (servicesData?.items ?? []).filter(
-    (s) => s !== "" && (!sv || s.toLowerCase().includes(sv)),
-  );
+  const scopedNames = useMemo(() => {
+    const set = new Set<string>(Object.keys(serviceMetrics));
+    for (const edge of data?.edges ?? []) {
+      if (edge.caller) set.add(edge.caller);
+      if (edge.callee) set.add(edge.callee);
+    }
+    if (set.size === 0) {
+      for (const name of servicesData?.items ?? []) {
+        if (name) set.add(name);
+      }
+    }
+    return Array.from(set).filter((s) => s !== "" && (!sv || s.toLowerCase().includes(sv)));
+  }, [serviceMetrics, data, servicesData, sv]);
 
   return (
     <>
@@ -559,88 +728,128 @@ function TopologyView({
         </div>
       )}
 
-      <TablePanel className="overflow-hidden relative bg-[var(--surface-inset)] h-[calc(100vh-12rem)]">
-        {isLoading ? (
-          <LoadingState>Loading topology…</LoadingState>
-        ) : error ? (
-          <ErrorState title="Failed to load topology" description={String(error)} />
-        ) : (
-          <div className="relative h-full w-full flex flex-col">
-            {edgePopover && (
-              <div
-                style={{
-                  position: "absolute",
-                  left: edgePopover.x,
-                  top: edgePopover.y,
-                  zIndex: 10,
-                  background: "var(--surface)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "4px",
-                  padding: "0.5rem",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "0.25rem",
-                }}
-              >
-                <Link
-                  to="/traces"
-                  search={{
-                    caller: edgePopover.edge.caller,
-                    callee: edgePopover.edge.callee,
+      <div
+        className={
+          focusedService ? "grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_420px]" : "grid gap-3"
+        }
+      >
+        <TablePanel className="overflow-hidden relative bg-[var(--surface-inset)] h-[calc(100vh-14rem)] min-h-[360px]">
+          {isLoading ? (
+            <LoadingState>Loading topology…</LoadingState>
+          ) : error ? (
+            <ErrorState title="Failed to load topology" description={String(error)} />
+          ) : (
+            <div className="relative h-full w-full flex flex-col">
+              {edgePopover && (
+                <div
+                  role="dialog"
+                  aria-label={`${edgePopover.edge.caller} to ${edgePopover.edge.callee} edge details`}
+                  style={{
+                    position: "absolute",
+                    left: Math.max(8, Math.min(edgePopover.x, 420)),
+                    top: Math.max(8, Math.min(edgePopover.y, 320)),
+                    zIndex: 10,
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    borderRadius: "4px",
+                    padding: "0.625rem",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.35rem",
+                    minWidth: "200px",
                   }}
                 >
-                  View Traces
-                </Link>
-                <Link to="/logs" search={{ service: edgePopover.edge.caller }}>
-                  View Logs
-                </Link>
-              </div>
-            )}
-            {allServiceNames.length === 0 ? (
-              <EmptyState
-                title="No services found"
-                description="No services found in the selected time range."
-              />
-            ) : (
-              <div className="flex flex-col flex-1 gap-2 min-h-0">
-                {(!data || data.edges.length === 0) && (
-                  <p className="text-xs text-[var(--muted)] shrink-0">
-                    No observed call relationships yet — services shown as standalone nodes.
-                  </p>
-                )}
-                <div className="flex-1 min-h-0">
-                  <TopologyMap
-                    edges={data?.edges ?? []}
-                    allServices={allServiceNames}
-                    focusedService={focusedService}
-                    serviceMetrics={serviceMetrics}
-                    onNodeClick={(svc) => {
-                      setEdgePopover(null);
-                      setFocusedService((prev) => (prev === svc ? null : svc));
-                    }}
-                    onEdgeClick={(edge, x, y) => setEdgePopover({ edge, x, y })}
-                    onBackgroundClick={() => setEdgePopover(null)}
-                  />
+                  <div className="flex items-center justify-between gap-2 text-xs font-semibold">
+                    <span>
+                      {edgePopover.edge.caller} → {edgePopover.edge.callee}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Close edge details"
+                      onClick={() => setEdgePopover(null)}
+                      className="text-[var(--muted)] hover:text-[var(--text)] px-1"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="text-[11px] text-[var(--muted)] tabular-nums">
+                    {edgePopover.edge.request_count} reqs · {(edgePopover.edge.error_rate * 100).toFixed(1)}%
+                    err · {Math.round(edgePopover.edge.p95_latency_ms)}ms p95
+                  </div>
+                  <div className="flex flex-wrap gap-2 text-xs pt-1 border-t border-[var(--border)]">
+                    <Link
+                      to="/traces"
+                      search={{
+                        caller: edgePopover.edge.caller,
+                        callee: edgePopover.edge.callee,
+                      }}
+                      className="text-[var(--brand)] hover:underline"
+                    >
+                      View Traces
+                    </Link>
+                    <Link
+                      to="/logs"
+                      search={{ service: edgePopover.edge.caller }}
+                      className="text-[var(--brand)] hover:underline"
+                    >
+                      View Logs
+                    </Link>
+                    <Link
+                      to="/logs"
+                      search={{ service: edgePopover.edge.callee }}
+                      className="text-[var(--brand)] hover:underline"
+                    >
+                      Callee Logs
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
-        )}
-      </TablePanel>
+              )}
+              {scopedNames.length === 0 ? (
+                <EmptyState
+                  title="No services found"
+                  description="No services found in the selected time range."
+                />
+              ) : (
+                <div className="flex flex-col flex-1 gap-2 min-h-0">
+                  {(!data || data.edges.length === 0) && (
+                    <p className="text-xs text-[var(--muted)] shrink-0">
+                      No observed call relationships yet — services shown as standalone nodes.
+                    </p>
+                  )}
+                  <div className="flex-1 min-h-0">
+                    <TopologyMap
+                      edges={data?.edges ?? []}
+                      allServices={scopedNames}
+                      focusedService={focusedService}
+                      serviceMetrics={serviceMetrics}
+                      onNodeClick={(svc) => {
+                        setEdgePopover(null);
+                        setFocusedService((prev) => (prev === svc ? null : svc));
+                      }}
+                      onEdgeClick={(edge, x, y) => setEdgePopover({ edge, x, y })}
+                      onBackgroundClick={() => setEdgePopover(null)}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </TablePanel>
 
-      {focusedService && (
-        <section aria-label="Focused service logs">
-          <LogExplorer
-            key={focusedService}
-            initialService={focusedService}
-            lockedService
-            showHeader={false}
-            showServiceColumn={false}
-            showPromote={false}
-            tableAriaLabel="Focused service logs"
-          />
-        </section>
-      )}
+        {focusedService && (
+          <section aria-label="Focused service logs" className="min-w-0">
+            <LogExplorer
+              key={focusedService}
+              initialService={focusedService}
+              lockedService
+              showHeader={false}
+              showServiceColumn={false}
+              showPromote={false}
+              tableAriaLabel="Focused service logs"
+            />
+          </section>
+        )}
+      </div>
     </>
   );
 }

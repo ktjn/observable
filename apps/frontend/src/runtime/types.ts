@@ -51,6 +51,7 @@ export interface InfrastructureListParams {
   service?: string;
   environment?: string;
   entity_type?: string;
+  parent_id?: string;
 }
 
 export interface SearchTracesParams {
@@ -147,7 +148,7 @@ export interface RuntimeApi {
     responseTimeHistory(
       tenantId: string,
       serviceName: string,
-      params: { from?: number; to?: number; buckets?: number },
+      params: { environment?: string; from?: number; to?: number; buckets?: number },
     ): Promise<ResponseTimeHistoryResponse>;
   };
   topology: {
@@ -237,6 +238,7 @@ export interface RuntimeApi {
       tenantId: string,
       entityType: InfrastructureEntityType,
       entityId: string,
+      params?: { environment?: string; from?: number; to?: number; lookback_minutes?: number },
     ): Promise<InfrastructureDetailResponse>;
   };
   setup: {

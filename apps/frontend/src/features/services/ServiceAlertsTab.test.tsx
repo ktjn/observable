@@ -115,13 +115,15 @@ describe("ServiceAlertsTab", () => {
     expect(screen.getByText("Open Incidents")).toBeInTheDocument();
   });
 
-  it("shows only firing rules, not OK rules", async () => {
-    mockRuntime([firingRule, okRule], []);
+  it("shows firing rules first alongside non-firing service rules with state badges", async () => {
+    mockRuntime([okRule, firingRule], []);
 
     render(<ServiceAlertsTab />, { wrapper });
 
     await waitFor(() => screen.getByText("High CPU"));
-    expect(screen.queryByText("Low Memory")).not.toBeInTheDocument();
+    expect(screen.getByText("Low Memory")).toBeInTheDocument();
+    expect(screen.getByText("Firing")).toBeInTheDocument();
+    expect(screen.getByText("OK")).toBeInTheDocument();
   });
 
   it("shows open incidents with link to detail", async () => {

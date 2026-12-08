@@ -54,11 +54,16 @@ describe("services API from/to params", () => {
     expect(url.searchParams.has("lookback_minutes")).toBe(false);
   });
 
-  it("getServiceResponseTimeHistory sends from and to as ISO strings", async () => {
-    await getServiceResponseTimeHistory(MOCK_TENANT_ID, "checkout", { from: 1_000_000, to: 3_600_000 });
+  it("getServiceResponseTimeHistory sends from, to, and environment when provided", async () => {
+    await getServiceResponseTimeHistory(MOCK_TENANT_ID, "checkout", {
+      from: 1_000_000,
+      to: 3_600_000,
+      environment: "prod",
+    });
     const url = new URL(vi.mocked(fetch).mock.calls[0][0] as string, "http://localhost");
     expect(url.searchParams.get("from")).toBe(new Date(1_000_000).toISOString());
     expect(url.searchParams.get("to")).toBe(new Date(3_600_000).toISOString());
+    expect(url.searchParams.get("environment")).toBe("prod");
     expect(url.searchParams.has("lookback_minutes")).toBe(false);
   });
 });

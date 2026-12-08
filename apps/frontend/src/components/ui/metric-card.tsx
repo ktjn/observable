@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { cn } from "./cn";
 
-type MetricTone = "good" | "warn" | "bad" | "info";
+type MetricTone = "good" | "warn" | "bad" | "info" | "neutral";
 
 export interface MetricCardProps extends HTMLAttributes<HTMLElement> {
   label: string;
@@ -17,6 +17,7 @@ const toneClasses: Record<MetricTone, string> = {
   warn: "border-t-[var(--warn)]",
   bad: "border-t-[var(--bad)]",
   info: "border-t-[var(--brand)]",
+  neutral: "border-t-[var(--muted)]",
 };
 
 function Sparkline({ values }: { values: number[] }) {

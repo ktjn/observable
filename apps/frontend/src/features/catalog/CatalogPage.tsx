@@ -3,12 +3,12 @@
  * and wraps every cell in its own `<td key={headings[index]}>`, so these nodes
  * are element children, not array members, and React requires no key on them.
  */
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select, SelectOption } from "../../components/ui/select";
-import type { EnvironmentClass } from "../../runtime/catalogContract";
+import { catalogPageSize, type EnvironmentClass } from "../../runtime/catalogContract";
 import {
   CatalogPagination,
   CatalogResult,
@@ -33,7 +33,11 @@ import { classLabels } from "./catalogUi";
 const route = getRouteApi("/catalog");
 
 export default function CatalogPage() {
-  const { view, q } = route.useSearch();
+  const { view, q, env, accountable } = route.useSearch();
+  const sharedContext = {
+    ...(env === "non_production" ? { env } : {}),
+    ...(accountable ? { accountable: true } : {}),
+  };
   return (
     <div className="grid min-w-0 gap-4">
       <header>
@@ -46,21 +50,28 @@ export default function CatalogPage() {
         aria-label="Catalog views"
         className="flex flex-wrap gap-x-5 gap-y-2 border-b border-[var(--border)] pb-2"
       >
-        {catalogViews.map(({ id, label }) => (
-          <Link
-            key={id}
-            to="/catalog"
-            search={{ view: id === "services" ? undefined : id }}
-            aria-current={(view ?? "services") === id ? "page" : undefined}
-            className={
-              (view ?? "services") === id
-                ? "text-[var(--brand)] font-semibold underline underline-offset-4"
-                : "text-[var(--muted)]"
-            }
-          >
-            {label}
-          </Link>
-        ))}
+        {catalogViews.map(({ id, label }) => {
+          const keepsReviewScope = id === "overview" || id === "review";
+          const linkSearch = {
+            view: id === "services" ? undefined : id,
+            ...(keepsReviewScope ? sharedContext : {}),
+          };
+          return (
+            <Link
+              key={id}
+              to="/catalog"
+              search={linkSearch}
+              aria-current={(view ?? "services") === id ? "page" : undefined}
+              className={
+                (view ?? "services") === id
+                  ? "text-[var(--brand)] font-semibold underline underline-offset-4"
+                  : "text-[var(--muted)]"
+              }
+            >
+              {label}
+            </Link>
+          );
+        })}
       </nav>
       {view === "overview" && <ServiceOverview />}
       {view === "review" && <ServiceReviewReport />}
@@ -74,14 +85,87 @@ export default function CatalogPage() {
 }
 
 function useServiceNameLookup() {
-  const query = useCatalogQuery(["services-lookup"], (catalog, tenant, signal) =>
-    catalog.services ? catalog.services(tenant, 0, "", signal) : Promise.resolve({ items: [], total: 0 }),
-  );
+  const query = useCatalogQuery(["services-lookup"], async (catalog, tenant, signal) => {
+    if (!catalog.services) return { items: [], total: 0 };
+    const first = await catalog.services(tenant, 0, "", signal);
+    const items = [...first.items];
+    const maxPages = 5;
+    for (let page = 1; page < maxPages && items.length < first.total; page += 1) {
+      const next = await catalog.services(tenant, page * catalogPageSize, "", signal);
+      if (next.items.length === 0) break;
+      items.push(...next.items);
+    }
+    return { items, total: first.total };
+  });
   const nameById = new Map<string, string>();
   for (const svc of query.data?.items ?? []) {
     nameById.set(svc.id, svc.business_name);
   }
   return nameById;
+}
+
+const CLIENT_PAGE_SIZE = 25;
+
+function ClientFilterList<T>({
+  items,
+  label,
+  placeholder,
+  matches,
+  children,
+}: {
+  items: T[];
+  label: string;
+  placeholder: string;
+  matches: (item: T, term: string) => boolean;
+  children: (pageItems: T[]) => ReactNode;
+}) {
+  const [term, setTerm] = useState("");
+  const [page, setPage] = useState(0);
+  const needle = term.trim().toLowerCase();
+  const filtered = needle ? items.filter((item) => matches(item, needle)) : items;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / CLIENT_PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const start = safePage * CLIENT_PAGE_SIZE;
+  const visible = filtered.slice(start, start + CLIENT_PAGE_SIZE);
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Input
+          type="search"
+          aria-label={`Filter ${label}`}
+          placeholder={placeholder}
+          value={term}
+          onChange={(e) => {
+            setTerm(e.target.value);
+            setPage(0);
+          }}
+          className="h-8 max-w-sm text-xs"
+        />
+        <span className="text-xs text-[var(--muted)]">
+          Showing {filtered.length} of {items.length}
+        </span>
+      </div>
+      {children(visible)}
+      {filtered.length > CLIENT_PAGE_SIZE && (
+        <nav aria-label={`${label} pages`} className="flex items-center gap-3 text-xs">
+          <Button variant="secondary" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>
+            Previous
+          </Button>
+          <span>
+            {start + 1}–{Math.min(start + CLIENT_PAGE_SIZE, filtered.length)} of {filtered.length}
+          </span>
+          <Button
+            variant="secondary"
+            disabled={safePage + 1 >= pageCount}
+            onClick={() => setPage(safePage + 1)}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
+    </div>
+  );
 }
 
 function ServiceList() {
@@ -383,26 +467,38 @@ function CoverageList() {
   return (
     <CatalogResult query={query} label="coverage">
       {({ items }) => (
-        <CatalogTable
-          title="Monitoring coverage"
-          empty="No coverage records"
-          headings={["Service", "Coverage", "Last assessment"]}
-          rows={items.map((service) => ({
-            id: service.id,
-            cells: [
-              <ServiceLink id={service.id}>{service.business_name}</ServiceLink>,
-              <CoverageLabel status={service.stale ? "unknown" : service.coverage_status} />,
-              service.assessed_at ? (
-                <>
-                  <CatalogTimestamp iso={service.assessed_at} />
-                  {service.stale && " (Stale)"}
-                </>
-              ) : (
-                "Never assessed"
-              ),
-            ],
-          }))}
-        />
+        <ClientFilterList
+          items={items}
+          label="coverage"
+          placeholder="Filter services or coverage status…"
+          matches={(service, term) =>
+            service.business_name.toLowerCase().includes(term) ||
+            service.coverage_status.toLowerCase().includes(term)
+          }
+        >
+          {(visible) => (
+            <CatalogTable
+              title="Monitoring coverage"
+              empty="No coverage records"
+              headings={["Service", "Coverage", "Last assessment"]}
+              rows={visible.map((service) => ({
+                id: service.id,
+                cells: [
+                  <ServiceLink id={service.id}>{service.business_name}</ServiceLink>,
+                  <CoverageLabel status={service.stale ? "unknown" : service.coverage_status} />,
+                  service.assessed_at ? (
+                    <>
+                      <CatalogTimestamp iso={service.assessed_at} />
+                      {service.stale && " (Stale)"}
+                    </>
+                  ) : (
+                    "Never assessed"
+                  ),
+                ],
+              }))}
+            />
+          )}
+        </ClientFilterList>
       )}
     </CatalogResult>
   );
@@ -414,34 +510,50 @@ function Gaps() {
   return (
     <CatalogResult query={query} label="coverage gaps">
       {({ items }) => (
-        <CatalogTable
-          title="Coverage gaps"
-          headings={[
-            "Required item",
-            "Affected record",
-            "State",
-            "Remediation owner",
-            "Due or review date",
-            "Risk rationale",
-          ]}
-          rows={items.map((gap) => ({
-            id: gap.id,
-            cells: [
-              labelOf(gap.item),
-              gap.service_id ? (
-                <ServiceLink id={gap.service_id}>
-                  {serviceNameById.get(gap.service_id) ?? `Service ${gap.service_id}`}
-                </ServiceLink>
-              ) : (
-                `Journey ${gap.journey_id}`
-              ),
-              labelOf(gap.state),
-              gap.remediation_owner_id ?? "Unassigned",
-              gap.review_date ?? gap.due_date ?? "Unscheduled",
-              gap.acceptance_rationale ?? "—",
-            ],
-          }))}
-        />
+        <ClientFilterList
+          items={items}
+          label="coverage gaps"
+          placeholder="Filter by gap item, service, or owner…"
+          matches={(gap, term) =>
+            labelOf(gap.item).toLowerCase().includes(term) ||
+            (gap.service_id ? (serviceNameById.get(gap.service_id) ?? gap.service_id) : "")
+              .toLowerCase()
+              .includes(term) ||
+            (gap.remediation_owner_id ?? "").toLowerCase().includes(term) ||
+            gap.state.toLowerCase().includes(term)
+          }
+        >
+          {(visible) => (
+            <CatalogTable
+              title="Coverage gaps"
+              headings={[
+                "Required item",
+                "Affected record",
+                "State",
+                "Remediation owner",
+                "Due or review date",
+                "Risk rationale",
+              ]}
+              rows={visible.map((gap) => ({
+                id: gap.id,
+                cells: [
+                  labelOf(gap.item),
+                  gap.service_id ? (
+                    <ServiceLink id={gap.service_id}>
+                      {serviceNameById.get(gap.service_id) ?? `Service ${gap.service_id}`}
+                    </ServiceLink>
+                  ) : (
+                    `Journey ${gap.journey_id}`
+                  ),
+                  labelOf(gap.state),
+                  gap.remediation_owner_id ?? "Unassigned",
+                  gap.review_date ?? gap.due_date ?? "Unscheduled",
+                  gap.acceptance_rationale ?? "—",
+                ],
+              }))}
+            />
+          )}
+        </ClientFilterList>
       )}
     </CatalogResult>
   );
@@ -479,25 +591,42 @@ function Providers() {
       <h2 className="text-lg font-semibold">Provider gaps</h2>
       <CatalogResult query={gaps} label="provider gaps">
         {({ items, total }) => (
-          <>
-            <CatalogTable
-              title="Provider gaps"
-              headings={["Provider", "Gap", "Affected function"]}
-              rows={items.map(({ provider, provider_name, reason, dependent }) => ({
-                id: `${provider?.id ?? dependent?.dependency_id}:${reason}`,
-                cells: [
-                  provider ? <ProviderLink id={provider.id}>{provider.name}</ProviderLink> : provider_name,
-                  labelOf(reason),
-                  dependent?.function ?? "—",
-                ],
-              }))}
-            />
-            {items.length < total && (
-              <p>
-                Showing the first {items.length} of {total} provider gaps.
-              </p>
+          <ClientFilterList
+            items={items}
+            label="provider gaps"
+            placeholder="Filter provider gaps…"
+            matches={(gap, term) =>
+              (gap.provider?.name ?? gap.provider_name ?? "").toLowerCase().includes(term) ||
+              labelOf(gap.reason).toLowerCase().includes(term) ||
+              (gap.dependent?.function ?? "").toLowerCase().includes(term)
+            }
+          >
+            {(visible) => (
+              <>
+                <CatalogTable
+                  title="Provider gaps"
+                  headings={["Provider", "Gap", "Affected function"]}
+                  rows={visible.map(({ provider, provider_name, reason, dependent }) => ({
+                    id: `${provider?.id ?? dependent?.dependency_id}:${reason}`,
+                    cells: [
+                      provider ? (
+                        <ProviderLink id={provider.id}>{provider.name}</ProviderLink>
+                      ) : (
+                        provider_name
+                      ),
+                      labelOf(reason),
+                      dependent?.function ?? "—",
+                    ],
+                  }))}
+                />
+                {items.length < total && (
+                  <p>
+                    Showing the first {items.length} of {total} provider gaps.
+                  </p>
+                )}
+              </>
             )}
-          </>
+          </ClientFilterList>
         )}
       </CatalogResult>
     </div>
@@ -512,22 +641,35 @@ function OwnerlessAssets() {
   return (
     <CatalogResult query={query} label="ownerless assets">
       {({ items }) => (
-        <CatalogTable
-          title="Ownerless assets"
-          headings={["Asset", "Type", "Component", "Service", "Owner state"]}
-          rows={items.map((asset) => ({
-            id: `${asset.kind}:${asset.external_id}`,
-            cells: [
-              asset.name || asset.external_id,
-              labelOf(asset.kind),
-              asset.owning_component,
-              <ServiceLink id={asset.service_id}>
-                {serviceNameById.get(asset.service_id) ?? asset.service_id}
-              </ServiceLink>,
-              asset.owner_state === "none" ? "Unassigned" : labelOf(asset.owner_state),
-            ],
-          }))}
-        />
+        <ClientFilterList
+          items={items}
+          label="ownerless assets"
+          placeholder="Filter assets by name, component, or service…"
+          matches={(asset, term) =>
+            (asset.name || asset.external_id).toLowerCase().includes(term) ||
+            asset.owning_component.toLowerCase().includes(term) ||
+            (serviceNameById.get(asset.service_id) ?? asset.service_id).toLowerCase().includes(term)
+          }
+        >
+          {(visible) => (
+            <CatalogTable
+              title="Ownerless assets"
+              headings={["Asset", "Type", "Component", "Service", "Owner state"]}
+              rows={visible.map((asset) => ({
+                id: `${asset.kind}:${asset.external_id}`,
+                cells: [
+                  asset.name || asset.external_id,
+                  labelOf(asset.kind),
+                  asset.owning_component,
+                  <ServiceLink id={asset.service_id}>
+                    {serviceNameById.get(asset.service_id) ?? asset.service_id}
+                  </ServiceLink>,
+                  asset.owner_state === "none" ? "Unassigned" : labelOf(asset.owner_state),
+                ],
+              }))}
+            />
+          )}
+        </ClientFilterList>
       )}
     </CatalogResult>
   );

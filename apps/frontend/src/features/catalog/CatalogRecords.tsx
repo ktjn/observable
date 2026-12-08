@@ -101,11 +101,25 @@ function ServiceRecord({ service }: { service: CatalogServiceRecord }) {
         <Panel title="Ownership">
           <dl className={recordGrid}>
             <DlRow label="Business owner">
-              {principalName(service.owners.find(({ role }) => role === "business_owner"))}
+              {service.owners
+                .filter(({ role }) => role === "business_owner")
+                .map((owner) => principalName(owner))
+                .join(", ") || "Unassigned"}
             </DlRow>
             <DlRow label="Operational owner">
-              {principalName(service.owners.find(({ role }) => role === "operational_owner"))}
+              {service.owners
+                .filter(({ role }) => role === "operational_owner")
+                .map((owner) => principalName(owner))
+                .join(", ") || "Unassigned"}
             </DlRow>
+            {service.owners.some(({ role }) => role !== "business_owner" && role !== "operational_owner") && (
+              <DlRow label="Additional owners">
+                {service.owners
+                  .filter(({ role }) => role !== "business_owner" && role !== "operational_owner")
+                  .map((owner) => `${labelOf(owner.role)}: ${principalName(owner)}`)
+                  .join(", ")}
+              </DlRow>
+            )}
             <DlRow label="Support route">{service.support_route || "Unassigned"}</DlRow>
           </dl>
         </Panel>

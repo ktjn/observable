@@ -14,11 +14,15 @@ interface Props {
 }
 
 export function ServiceInfraPanel({ serviceName }: Props) {
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["service-infra", tenantId, serviceName],
-    queryFn: () => runtime.infrastructure.list(tenantId, { service: serviceName }),
+    queryKey: ["service-infra", tenantId, serviceName, environment ?? "all"],
+    queryFn: () =>
+      runtime.infrastructure.list(tenantId, {
+        service: serviceName,
+        ...(environment ? { environment } : {}),
+      }),
   });
 
   if (isLoading) return <LoadingState>Loading infrastructure…</LoadingState>;
@@ -41,6 +45,17 @@ export function ServiceInfraPanel({ serviceName }: Props) {
           <EntityCard key={`${entity.entity_type}/${entity.entity_id}`} entity={entity} />
         ))}
       </div>
+      {data.items.length > 10 && (
+        <div className="mt-3 pt-2 border-t border-[var(--border)]">
+          <Link
+            to="/infrastructure"
+            search={{ search: serviceName }}
+            className="text-xs text-[var(--brand)] hover:underline"
+          >
+            View all {data.items.length} entities →
+          </Link>
+        </div>
+      )}
     </Panel>
   );
 }

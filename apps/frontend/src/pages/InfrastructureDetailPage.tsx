@@ -16,6 +16,7 @@ import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
 import { MetricCard } from "../components/ui/metric-card";
 import { Panel } from "../components/ui/panel";
+import { UtilizationBar } from "../components/ui/utilization-bar";
 import { useGlobalDateRange } from "../hooks/useGlobalDateRange";
 import { liveViewQueryOptions } from "../hooks/useLiveRefresh";
 import { useTenantContext } from "../hooks/useTenantContext";
@@ -60,24 +61,39 @@ export default function InfrastructureDetailPage() {
   const { entityType, entityId } = useParams({ strict: false });
   const { format } = useTimeDisplay();
   const { preset, fromMs, toMs } = useGlobalDateRange();
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
 
   const canonicalEntityId = decodeEntityId(entityId);
 
   const { data, isLoading, isError, error, refetch, dataUpdatedAt } = useQuery({
-    queryKey: ["infrastructure-detail", tenantId, entityType, canonicalEntityId, fromMs, toMs],
+    queryKey: [
+      "infrastructure-detail",
+      tenantId,
+      entityType,
+      canonicalEntityId,
+      environment ?? "all",
+      fromMs,
+      toMs,
+    ],
     queryFn: () =>
-      runtime.infrastructure.get(tenantId, entityType as InfrastructureEntityType, canonicalEntityId),
+      runtime.infrastructure.get(tenantId, entityType as InfrastructureEntityType, canonicalEntityId, {
+        environment: environment ?? undefined,
+        from: fromMs,
+        to: toMs,
+      }),
     enabled: !!entityType && !!entityId,
     ...liveViewQueryOptions,
   });
 
   const { data: inventoryData } = useQuery({
-    queryKey: ["infrastructure-children", tenantId, canonicalEntityId],
+    queryKey: ["infrastructure-children", tenantId, canonicalEntityId, environment ?? "all"],
     queryFn: () =>
       typeof runtime.infrastructure.list === "function"
-        ? runtime.infrastructure.list(tenantId, {})
+        ? runtime.infrastructure.list(tenantId, {
+            parent_id: canonicalEntityId,
+            environment: environment ?? undefined,
+          })
         : Promise.resolve({ items: [] }),
     enabled: Boolean(data) && typeof runtime.infrastructure.list === "function",
   });
@@ -163,11 +179,7 @@ export default function InfrastructureDetailPage() {
           value={<HealthStatus healthState={entity.health_state} />}
           tone={healthTone(entity.health_state)}
         />
-        <MetricCard
-          label="Related services"
-          value={entity.related_services.length > 0 ? String(entity.related_services.length) : "Unavailable"}
-          tone="info"
-        />
+        <MetricCard label="Related services" value={String(entity.related_services.length)} tone="info" />
       </section>
 
       <div className="detail-grid">
@@ -217,7 +229,7 @@ export default function InfrastructureDetailPage() {
               ))}
             </section>
           ) : (
-            <EmptyState title="Unavailable" />
+            <EmptyState title="No related services" compact />
           )}
         </Panel>
 
@@ -240,19 +252,23 @@ export default function InfrastructureDetailPage() {
             <div>
               <dt>CPU usage</dt>
               <dd className={toToneClass(resourceTone(entity.cpu_usage, 0.6, 0.8))}>
-                {formatNullablePercent(entity.cpu_usage)}
+                {entity.cpu_usage === null ? "Unavailable" : <UtilizationBar value={entity.cpu_usage} />}
               </dd>
             </div>
             <div>
               <dt>Memory usage</dt>
               <dd className={toToneClass(resourceTone(entity.memory_usage, 0.6, 0.8))}>
-                {formatNullablePercent(entity.memory_usage)}
+                {entity.memory_usage === null ? (
+                  "Unavailable"
+                ) : (
+                  <UtilizationBar value={entity.memory_usage} />
+                )}
               </dd>
             </div>
             <div>
               <dt>Disk usage</dt>
               <dd className={toToneClass(resourceTone(entity.disk_usage, 0.6, 0.8))}>
-                {formatNullablePercent(entity.disk_usage)}
+                {entity.disk_usage === null ? "Unavailable" : <UtilizationBar value={entity.disk_usage} />}
               </dd>
             </div>
             <div>
@@ -284,6 +300,12 @@ export default function InfrastructureDetailPage() {
               className="min-h-[54px] border border-[var(--border)] grid place-items-center text-[var(--text)] no-underline font-bold hover:border-[var(--brand)] hover:text-[var(--brand-strong)]"
             >
               Metrics
+            </Link>
+            <Link
+              to="/alerts"
+              className="min-h-[54px] border border-[var(--border)] grid place-items-center text-[var(--text)] no-underline font-bold hover:border-[var(--brand)] hover:text-[var(--brand-strong)]"
+            >
+              Alerts
             </Link>
           </section>
         </Panel>
