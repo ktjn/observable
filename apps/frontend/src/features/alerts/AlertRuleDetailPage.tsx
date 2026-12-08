@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { assessRunbookGuidance, type FiringItem } from "../../api/alerts";
+import { assessRunbookGuidance, type AlertRuleDetailResponse, type FiringItem } from "../../api/alerts";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { DataFreshness } from "../../components/ui/data-freshness";
@@ -106,14 +106,24 @@ function splitScopedTarget(href: string): { to: string; search: Record<string, s
 }
 
 function severityColor(severity: string): "bad" | "warn" | "neutral" {
-  switch (severity) {
+  switch (severity.toLowerCase()) {
     case "critical":
       return "bad";
     case "high":
     case "warning":
+    case "warn":
       return "warn";
     default:
       return "neutral";
+  }
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
   }
 }
 
@@ -246,12 +256,31 @@ export function AlertRuleDetailPage() {
 
   const scopedTarget = buildAlertScopedTarget(data);
   const scopedLink = splitScopedTarget(scopedTarget.href);
+  const ruleExtras = data as AlertRuleDetailResponse & {
+    service_name?: string;
+    notification_channels?: string[];
+    auto_trigger_incident?: boolean;
+  };
+  const condMetric = typeof data.condition.metric_name === "string" ? data.condition.metric_name : undefined;
+  const serviceName = scopedTarget.service;
+  const channels = ruleExtras.notification_channels ?? [];
+  const autoTrigger = ruleExtras.auto_trigger_incident;
   const numericFirings = [...data.firings]
     .filter(
       (f): f is FiringItem & { value: number } => typeof f.value === "number" && Number.isFinite(f.value),
     )
     .sort((a, b) => Date.parse(a.occurred_at) - Date.parse(b.occurred_at));
   const thresholdVal = typeof data.condition.threshold === "number" ? data.condition.threshold : null;
+
+  function submitRunbook() {
+    const trimmed = runbookDraft.trim();
+    if (trimmed && !isValidHttpUrl(trimmed)) {
+      setActionError("Enter a valid http(s) URL for the runbook.");
+      return;
+    }
+    setActionError(null);
+    runbookMutation.mutate(trimmed || null);
+  }
 
   return (
     <section className="page-stack">
@@ -314,7 +343,43 @@ export function AlertRuleDetailPage() {
                 : "Unassigned"}
             </div>
           </div>
-          <div className="col-span-2">
+          <div>
+            <div className="field-label">Service</div>
+            <div className="mt-1 text-xs">
+              {serviceName ? (
+                <Link
+                  to="/services/$serviceId"
+                  params={{ serviceId: serviceName }}
+                  className="text-[var(--brand)] hover:underline"
+                >
+                  {serviceName}
+                </Link>
+              ) : (
+                <span className="text-[var(--muted)]">—</span>
+              )}
+            </div>
+          </div>
+          <div>
+            <div className="field-label">Notification channels</div>
+            <div className="mt-1 text-xs">
+              {channels.length > 0 ? channels.join(", ") : <span className="text-[var(--muted)]">—</span>}
+            </div>
+          </div>
+          <div>
+            <div className="field-label">Auto-trigger incident</div>
+            <div className="mt-1 text-xs">
+              {typeof autoTrigger === "boolean" ? (
+                autoTrigger ? (
+                  "Enabled"
+                ) : (
+                  "Disabled"
+                )
+              ) : (
+                <span className="text-[var(--muted)]">—</span>
+              )}
+            </div>
+          </div>
+          <div className="col-span-2 sm:col-span-3">
             <div className="field-label">Runbook</div>
             <div className="mt-1 flex items-center gap-2">
               {editingRunbook ? (
@@ -324,19 +389,28 @@ export function AlertRuleDetailPage() {
                     className="flex-1"
                     value={runbookDraft}
                     onChange={(e) => setRunbookDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        submitRunbook();
+                      }
+                      if (e.key === "Escape") {
+                        setRunbookDraft(data.runbook_url ?? "");
+                        setActionError(null);
+                        setEditingRunbook(false);
+                      }
+                    }}
                     placeholder="https://..."
                     aria-label="Runbook URL"
                   />
-                  <Button
-                    onClick={() => runbookMutation.mutate(runbookDraft || null)}
-                    disabled={runbookMutation.isPending}
-                  >
+                  <Button onClick={submitRunbook} disabled={runbookMutation.isPending}>
                     Save
                   </Button>
                   <Button
                     variant="ghost"
                     onClick={() => {
                       setRunbookDraft(data.runbook_url ?? "");
+                      setActionError(null);
                       setEditingRunbook(false);
                     }}
                   >
@@ -389,6 +463,43 @@ export function AlertRuleDetailPage() {
                 </>
               )}
             </div>
+          </div>
+          <div className="col-span-2 sm:col-span-3 flex flex-wrap items-center gap-3 border-t border-[var(--border)] pt-3 text-xs">
+            <span className="field-label">Investigate signal</span>
+            <Link
+              to="/metrics"
+              search={{
+                service: serviceName,
+                metric: condMetric,
+                from: scopedTarget.fromMs,
+                to: scopedTarget.toMs,
+              }}
+              className="text-[var(--brand)] hover:underline"
+            >
+              View metric →
+            </Link>
+            <Link
+              to="/logs"
+              search={{
+                service: serviceName,
+                from: scopedTarget.fromMs,
+                to: scopedTarget.toMs,
+              }}
+              className="text-[var(--brand)] hover:underline"
+            >
+              View logs →
+            </Link>
+            <Link
+              to="/traces"
+              search={{
+                service: serviceName,
+                from: scopedTarget.fromMs,
+                to: scopedTarget.toMs,
+              }}
+              className="text-[var(--brand)] hover:underline"
+            >
+              View traces →
+            </Link>
           </div>
         </div>
       </Panel>
@@ -454,52 +565,94 @@ function FiringTrendSvg({
   threshold: number | null;
 }) {
   const width = 480;
-  const height = 100;
-  const pad = 12;
+  const height = 108;
+  const padLeft = 64;
+  const padRight = 12;
+  const padY = 14;
   const vals = firings.map((f) => f.value);
   const allVals = threshold !== null ? [...vals, threshold] : vals;
   const min = Math.min(...allVals);
   const max = Math.max(...allVals);
   const range = Math.max(1e-6, max - min);
-  const yFor = (v: number) => height - pad - ((v - min) / range) * (height - pad * 2);
+  const yFor = (v: number) => height - padY - ((v - min) / range) * (height - padY * 2);
   const pts = firings.map((f, i) => {
     const x =
-      firings.length === 1 ? width / 2 : pad + (i / Math.max(1, firings.length - 1)) * (width - pad * 2);
+      firings.length === 1
+        ? (padLeft + width - padRight) / 2
+        : padLeft + (i / Math.max(1, firings.length - 1)) * (width - padLeft - padRight);
     return { x, y: yFor(f.value), firing: f };
   });
   const polyline = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   const thresholdY = threshold !== null ? yFor(threshold) : null;
 
   return (
-    <svg
-      role="img"
-      aria-label="Firing trend chart"
-      viewBox={`0 0 ${width} ${height}`}
-      className="h-24 w-full"
-    >
-      {thresholdY !== null && (
-        <line
-          x1={pad}
-          y1={thresholdY}
-          x2={width - pad}
-          y2={thresholdY}
-          stroke="var(--warn)"
-          strokeDasharray="4 3"
-          strokeWidth={1}
-        />
-      )}
-      {pts.length > 1 && <polyline fill="none" stroke="var(--brand)" strokeWidth={2} points={polyline} />}
-      {pts.map((p) => (
-        <circle
-          key={p.firing.firing_id}
-          cx={p.x}
-          cy={p.y}
-          r={3.5}
-          fill={p.firing.state === "active" ? "var(--bad)" : "var(--brand)"}
-        >
-          <title>{`${formatFiringValue(p.firing.value)} (${p.firing.state})`}</title>
-        </circle>
-      ))}
-    </svg>
+    <div className="space-y-2">
+      <svg
+        role="img"
+        aria-label="Firing trend chart"
+        viewBox={`0 0 ${width} ${height}`}
+        className="h-28 w-full"
+      >
+        <text x={2} y={padY + 4} fill="var(--muted)" fontSize={10}>
+          {`max ${formatFiringValue(max)}`}
+        </text>
+        <text x={2} y={height - padY} fill="var(--muted)" fontSize={10}>
+          {`min ${formatFiringValue(min)}`}
+        </text>
+        {thresholdY !== null && threshold !== null && (
+          <>
+            <line
+              x1={padLeft}
+              y1={thresholdY}
+              x2={width - padRight}
+              y2={thresholdY}
+              stroke="var(--warn)"
+              strokeDasharray="4 3"
+              strokeWidth={1}
+            />
+            <text
+              x={width - padRight}
+              y={Math.max(10, thresholdY - 3)}
+              textAnchor="end"
+              fill="var(--warn)"
+              fontSize={10}
+            >
+              {`thr ${formatFiringValue(threshold)}`}
+            </text>
+          </>
+        )}
+        {pts.length > 1 && <polyline fill="none" stroke="var(--brand)" strokeWidth={2} points={polyline} />}
+        {pts.map((p) => (
+          <circle
+            key={p.firing.firing_id}
+            cx={p.x}
+            cy={p.y}
+            r={3.5}
+            fill={p.firing.state === "active" ? "var(--bad)" : "var(--brand)"}
+          >
+            <title>{`${formatFiringValue(p.firing.value)} (${p.firing.state})`}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--muted)]">
+        {threshold !== null && (
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-0.5 w-3 border-t border-dashed border-[var(--warn)]"
+              aria-hidden="true"
+            />
+            Threshold
+          </span>
+        )}
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2 w-2 rounded-full bg-[var(--bad)]" aria-hidden="true" />
+          Active
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2 w-2 rounded-full bg-[var(--brand)]" aria-hidden="true" />
+          Resolved
+        </span>
+      </div>
+    </div>
   );
 }

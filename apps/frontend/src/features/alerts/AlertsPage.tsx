@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { liveViewQueryOptions } from "../../hooks/useLiveRefresh";
@@ -14,7 +14,9 @@ import {
 } from "../../api/slos";
 import type { NotificationChannelItem } from "../../api/notifications";
 import { Button } from "../../components/ui/button";
+import { DataFreshness } from "../../components/ui/data-freshness";
 import { Input } from "../../components/ui/input";
+import { LoadingState } from "../../components/ui/loading-state";
 import { Select, SelectOption } from "../../components/ui/select";
 import { Badge } from "../../components/ui/badge";
 import { EmptyState } from "../../components/ui/empty-state";
@@ -48,6 +50,8 @@ export function AlertsPage() {
   );
   const [ruleSearch, setRuleSearch] = useState(searchParams.q ?? "");
   const [ruleSort, setRuleSort] = useState<"status" | "name" | "severity">("status");
+  const [sloSearch, setSloSearch] = useState("");
+  const [sloFilter, setSloFilter] = useState<"all" | "burning" | "healthy" | "unapproved">("all");
   const [isCreating, setIsCreating] = useState(false);
   const [formName, setFormName] = useState("");
   const [formMetric, setFormMetric] = useState("");
@@ -82,6 +86,7 @@ export function AlertsPage() {
 
   const {
     data,
+    dataUpdatedAt: rulesUpdatedAt,
     isLoading,
     isError: rulesError,
     error: rulesErr,
@@ -94,6 +99,7 @@ export function AlertsPage() {
 
   const {
     data: sloData,
+    dataUpdatedAt: slosUpdatedAt,
     isLoading: isLoadingSlos,
     isError: slosError,
     error: slosErr,
@@ -103,6 +109,29 @@ export function AlertsPage() {
     queryFn: () => runtime.slos.list(tenantId),
     ...liveViewQueryOptions,
   });
+
+  useEffect(() => {
+    if (searchParams.tab === "rules" || searchParams.tab === "slos" || searchParams.tab === "channels") {
+      setActiveTab(searchParams.tab);
+    }
+  }, [searchParams.tab]);
+
+  useEffect(() => {
+    if (
+      searchParams.filter === "all" ||
+      searchParams.filter === "firing" ||
+      searchParams.filter === "silenced" ||
+      searchParams.filter === "suppressed"
+    ) {
+      setRuleFilter(searchParams.filter);
+    }
+  }, [searchParams.filter]);
+
+  useEffect(() => {
+    if (typeof searchParams.q === "string") {
+      setRuleSearch(searchParams.q);
+    }
+  }, [searchParams.q]);
 
   const { data: channelsData } = useQuery({
     queryKey: ["notification-channels", tenantId],
@@ -335,6 +364,7 @@ export function AlertsPage() {
   const silencedCount = rules.filter((r) => r.silenced).length;
   const suppressedCount = rules.filter((r) => r.suppressed).length;
   const sloBreachCount = slos.filter((slo) => slo.firing).length;
+  const latestUpdatedAt = Math.max(rulesUpdatedAt ?? 0, slosUpdatedAt ?? 0);
   const filteredRules = useMemo(() => {
     const q = ruleSearch.trim().toLowerCase();
     const base =
@@ -350,7 +380,8 @@ export function AlertsPage() {
           (r) =>
             r.name.toLowerCase().includes(q) ||
             r.metric_name.toLowerCase().includes(q) ||
-            r.severity.toLowerCase().includes(q),
+            r.severity.toLowerCase().includes(q) ||
+            (r.service_name ?? "").toLowerCase().includes(q),
         )
       : base;
     const sevRank: Record<string, number> = { critical: 0, high: 1, warning: 2, warn: 2, info: 3 };
@@ -363,12 +394,31 @@ export function AlertsPage() {
     });
   }, [rules, ruleFilter, ruleSearch, ruleSort]);
 
+  const filteredSlos = useMemo(() => {
+    const q = sloSearch.trim().toLowerCase();
+    return slos.filter((slo) => {
+      if (sloFilter === "burning" && !slo.firing) return false;
+      if (sloFilter === "healthy" && slo.firing) return false;
+      if (sloFilter === "unapproved" && isSloApproved(slo)) return false;
+      if (q) {
+        const hay = `${slo.service_name} ${slo.environment} ${slo.description ?? ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [slos, sloSearch, sloFilter]);
+
+  const hasActiveRuleFilters = ruleFilter !== "all" || ruleSearch.trim() !== "";
+
   return (
     <section className="page-stack">
       <div className="page-header">
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Reliability</div>
-          <h1>Alerts &amp; SLOs</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1>Alerts &amp; SLOs</h1>
+            <DataFreshness dataUpdatedAt={latestUpdatedAt} viewMode="live" />
+          </div>
         </div>
       </div>
 
@@ -460,6 +510,18 @@ export function AlertsPage() {
               <SelectOption value="name">Sort: Name</SelectOption>
               <SelectOption value="severity">Sort: Severity</SelectOption>
             </Select>
+            {hasActiveRuleFilters && (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setRuleFilter("all");
+                  setRuleSearch("");
+                  updateAlertsUrl({ filter: "all", q: "" });
+                }}
+              >
+                Clear filters
+              </Button>
+            )}
             <Toolbar aria-label="Alert actions" className="ml-auto">
               <Button onClick={() => setIsCreating((v) => !v)}>{isCreating ? "Cancel" : "New Rule"}</Button>
             </Toolbar>
@@ -759,7 +821,9 @@ export function AlertsPage() {
 
           {isLoading ? (
             <Panel>
-              <div className="py-8 text-center text-[var(--muted)]">Loading alert rules…</div>
+              <div role="status">
+                <LoadingState>Loading alert rules…</LoadingState>
+              </div>
             </Panel>
           ) : rulesError ? (
             <ErrorState
@@ -818,7 +882,28 @@ export function AlertsPage() {
             <MetricCard label="Within Budget" value={slos.length - sloBreachCount} tone="good" />
           </section>
 
-          <Toolbar aria-label="SLO actions" className="justify-end">
+          <Toolbar aria-label="SLO actions" className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                aria-label="Search SLOs"
+                placeholder="Search SLOs…"
+                value={sloSearch}
+                onChange={(e) => setSloSearch(e.target.value)}
+                className="min-w-[180px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--text)]"
+              />
+              <Select
+                aria-label="Filter SLOs"
+                value={sloFilter}
+                onChange={(e) => setSloFilter(e.target.value as "all" | "burning" | "healthy" | "unapproved")}
+                className="max-w-[160px]"
+              >
+                <SelectOption value="all">All SLOs</SelectOption>
+                <SelectOption value="burning">Burning</SelectOption>
+                <SelectOption value="healthy">Within budget</SelectOption>
+                <SelectOption value="unapproved">Unapproved</SelectOption>
+              </Select>
+            </div>
             <Button variant="secondary" onClick={() => setIsCreatingSlo((v) => !v)}>
               {isCreatingSlo ? "Cancel SLO" : "New SLO"}
             </Button>
@@ -973,16 +1058,15 @@ export function AlertsPage() {
                     >
                       Commitment tier
                     </label>
-                    <select
+                    <Select
                       id="slo-commitment-tier"
-                      className="w-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)]"
                       value={sloCommitmentTier}
                       onChange={(e) => setSloCommitmentTier(e.target.value as CommitmentTier)}
                     >
-                      <option value="objective">Objective</option>
-                      <option value="internal_slo">Internal SLO</option>
-                      <option value="contractual_sla">Contractual SLA</option>
-                    </select>
+                      <SelectOption value="objective">Objective</SelectOption>
+                      <SelectOption value="internal_slo">Internal SLO</SelectOption>
+                      <SelectOption value="contractual_sla">Contractual SLA</SelectOption>
+                    </Select>
                   </div>
                   <div className="space-y-1">
                     <label
@@ -991,15 +1075,14 @@ export function AlertsPage() {
                     >
                       Approval status
                     </label>
-                    <select
+                    <Select
                       id="slo-approval-status"
-                      className="w-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-sm text-[var(--text)]"
                       value={sloApprovalStatus}
                       onChange={(e) => setSloApprovalStatus(e.target.value as SloApprovalStatus)}
                     >
-                      <option value="draft">Draft (unapproved)</option>
-                      <option value="approved">Approved</option>
-                    </select>
+                      <SelectOption value="draft">Draft (unapproved)</SelectOption>
+                      <SelectOption value="approved">Approved</SelectOption>
+                    </Select>
                   </div>
                 </div>
 
@@ -1030,7 +1113,9 @@ export function AlertsPage() {
 
           {isLoadingSlos ? (
             <Panel>
-              <div className="py-8 text-center text-[var(--muted)]">Loading SLOs…</div>
+              <div role="status">
+                <LoadingState>Loading SLOs…</LoadingState>
+              </div>
             </Panel>
           ) : slosError ? (
             <ErrorState
@@ -1038,19 +1123,24 @@ export function AlertsPage() {
               description={slosErr instanceof Error ? slosErr.message : undefined}
               onRetry={() => refetchSlos()}
             />
-          ) : slos.length > 0 ? (
-            <Panel title="SLO health" eyebrow="Error budget">
-              <div className="grid gap-3 lg:grid-cols-2">
-                {slos.map((slo) => (
-                  <SloHealthCard key={slo.slo_id} slo={slo} />
-                ))}
-              </div>
-            </Panel>
-          ) : (
+          ) : slos.length === 0 ? (
             <EmptyState
               title="No SLOs"
               description="Define a service-level objective to track your reliability."
             />
+          ) : filteredSlos.length === 0 ? (
+            <EmptyState
+              title="No matching SLOs"
+              description="Clear or adjust your SLO search or status filter."
+            />
+          ) : (
+            <Panel title="SLO health" eyebrow="Error budget">
+              <div className="grid gap-3 lg:grid-cols-2">
+                {filteredSlos.map((slo) => (
+                  <SloHealthCard key={slo.slo_id} slo={slo} />
+                ))}
+              </div>
+            </Panel>
           )}
         </Tabs.Panel>
 
@@ -1094,10 +1184,26 @@ function SloHealthCard({ slo }: { slo: SloDefinitionItem }) {
               label="Copy description"
             />
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-[var(--muted)]">
-            <CopyableText value={slo.service_name} label="Copy service name" />
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">
+            <CopyableText value={slo.service_name} label="Copy service name">
+              <Link
+                to="/services/$serviceId"
+                params={{ serviceId: slo.service_name }}
+                className="text-[var(--brand)] no-underline hover:underline"
+              >
+                {slo.service_name}
+              </Link>
+            </CopyableText>
             <span aria-hidden="true">·</span>
             <CopyableText value={slo.environment} label="Copy environment" />
+            <span aria-hidden="true">·</span>
+            <Link
+              to="/services/$serviceId/reliability"
+              params={{ serviceId: slo.service_name }}
+              className="text-[var(--brand)] no-underline hover:underline"
+            >
+              Reliability →
+            </Link>
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -1245,11 +1351,22 @@ function AlertRuleRow({
   return (
     <tr className={rowClass}>
       <td className="py-3 pr-4 font-bold text-[var(--text-strong)]">
-        <CopyableText value={rule.name} label="Copy rule name">
-          <Link to="/alerts/$ruleId" params={{ ruleId: rule.rule_id }} className="hover:underline">
-            {rule.name}
-          </Link>
-        </CopyableText>
+        <div className="flex flex-col gap-0.5">
+          <CopyableText value={rule.name} label="Copy rule name">
+            <Link to="/alerts/$ruleId" params={{ ruleId: rule.rule_id }} className="hover:underline">
+              {rule.name}
+            </Link>
+          </CopyableText>
+          {rule.service_name && (
+            <Link
+              to="/services/$serviceId"
+              params={{ serviceId: rule.service_name }}
+              className="w-fit text-[11px] font-normal text-[var(--brand)] no-underline hover:underline"
+            >
+              {rule.service_name}
+            </Link>
+          )}
+        </div>
       </td>
       <td className="py-3 pr-4">
         <CopyableText value={rule.metric_name} label="Copy metric name" mono />

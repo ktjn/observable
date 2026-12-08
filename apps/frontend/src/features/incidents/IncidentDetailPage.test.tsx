@@ -370,3 +370,74 @@ test("supports Reopen when resolved, clickable evidence links, and Export postmo
   createObjectUrlSpy.mockRestore();
   revokeObjectUrlSpy.mockRestore();
 });
+
+test("uses 15m pre-trigger buffer and retry for topology, shows DataFreshness/summary strip/rule link, and filters/reverses timeline", async () => {
+  const topoGetMock = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("topo down"))
+    .mockResolvedValueOnce({ edges: [] });
+
+  vi.mocked(useRuntime).mockReturnValue({
+    incidents: {
+      list: vi.fn(),
+      get: vi.fn(async () => ({
+        ...baseDetail,
+        acknowledged_at: "2026-05-18T10:02:00Z",
+        resolved_at: "2026-05-18T10:20:00Z",
+        status: "resolved",
+        impacted_service: "payments",
+        timeline: [
+          ...baseDetail.timeline,
+          {
+            event_time: "2026-05-18T10:02:00Z",
+            event_type: "comment",
+            actor: "alice",
+            message: "Checking database locks",
+          },
+        ],
+      })),
+    },
+    topology: { get: topoGetMock },
+  } as unknown as RuntimeApi);
+
+  renderPage();
+
+  await screen.findByRole("heading", { level: 1, name: "CPU spike" });
+  expect(screen.getByTestId("data-freshness")).toBeInTheDocument();
+
+  // Summary strip with Duration (20m), TTA (2m), TTR (20m), Timeline Events (3)
+  expect(screen.getByText("Duration")).toBeInTheDocument();
+  expect(screen.getByText("Time to Acknowledge")).toBeInTheDocument();
+  expect(screen.getByText("Time to Resolve")).toBeInTheDocument();
+  expect(screen.getByText("Timeline Events")).toBeInTheDocument();
+  expect(screen.getByText("2m")).toBeInTheDocument();
+
+  // Triggered by rule link
+  const ruleLink = screen.getByRole("link", { name: "High CPU Alert" });
+  expect(ruleLink).toHaveAttribute("href", "/alerts/rule-abc");
+
+  // Topology 15m pre-trigger buffer + Retry button on error
+  const expectedFrom = Date.parse(baseDetail.triggered_at) - 15 * 60_000;
+  expect(topoGetMock).toHaveBeenCalledWith(
+    "test-tenant",
+    expect.objectContaining({
+      service: "payments",
+      from: expectedFrom,
+    }),
+  );
+  const topoRetry = await screen.findByRole("button", { name: "Retry" });
+  fireEvent.click(topoRetry);
+  await waitFor(() => expect(topoGetMock).toHaveBeenCalledTimes(2));
+
+  // Timeline category filter & chronological sort toggle (oldest first by default)
+  fireEvent.click(screen.getByRole("button", { name: "Notes" }));
+  expect(screen.getByText("Checking database locks")).toBeInTheDocument();
+  expect(screen.queryByText("Alert rule transitioned to active")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "All" }));
+  expect(screen.getByText("Alert rule transitioned to active")).toBeInTheDocument();
+
+  const orderToggle = screen.getByRole("button", { name: /Oldest first/i });
+  fireEvent.click(orderToggle);
+  expect(screen.getByRole("button", { name: /Newest first/i })).toBeInTheDocument();
+});

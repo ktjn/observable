@@ -108,3 +108,49 @@ test("masks webhook URLs with Reveal toggle and rejects invalid webhook URL sche
   expect(await screen.findByRole("alert")).toHaveTextContent(/valid http\(s\) URL/i);
   expect(createMock).not.toHaveBeenCalled();
 });
+
+test("uses LoadingState while fetching, clears error on Cancel, and supports channel search", async () => {
+  let resolveList!: (items: NotificationChannelItem[]) => void;
+  listMock.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveList = resolve;
+    }),
+  );
+  mockChannels();
+  renderList();
+
+  expect(screen.getByText("Loading channels…")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toBeInTheDocument();
+
+  resolveList([
+    {
+      channel_id: "chan-1",
+      name: "Prod Webhook",
+      channel_type: "webhook",
+      config: { url: "https://hooks.example.com/prod" },
+    } as unknown as NotificationChannelItem,
+    {
+      channel_id: "chan-2",
+      name: "Ops Slack",
+      channel_type: "slack",
+      config: { url: "https://slack.example.com/ops" },
+    } as unknown as NotificationChannelItem,
+  ]);
+
+  expect(await screen.findByText("Prod Webhook")).toBeInTheDocument();
+
+  // Search filters channels
+  fireEvent.change(screen.getByLabelText("Search notification channels"), { target: { value: "Ops" } });
+  expect(screen.queryByText("Prod Webhook")).not.toBeInTheDocument();
+  expect(screen.getByText("Ops Slack")).toBeInTheDocument();
+
+  // Cancel clears form error
+  fireEvent.click(screen.getByRole("button", { name: "New Channel" }));
+  fireEvent.change(screen.getByLabelText("Channel name"), { target: { value: "Bad" } });
+  fireEvent.change(screen.getByLabelText("Webhook URL"), { target: { value: "ftp://bad" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add Channel" }));
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Cancel" })[0]);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});

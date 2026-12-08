@@ -49,7 +49,7 @@ export default function QueryWorkbench() {
   const search = useSearch({ strict: false }) as { state?: string };
   const navigate = useNavigate();
   const { fromMs, toMs } = useGlobalDateRange();
-  const { tenantId } = useTenantContext();
+  const { tenantId, environment } = useTenantContext();
   const runtime = useRuntime();
   const { data: config } = useQuery({
     queryKey: ["setup", "config", tenantId],
@@ -69,8 +69,17 @@ export default function QueryWorkbench() {
     isError?: boolean;
   } | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [isRunningAll, setIsRunningAll] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const shareTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const requestSeqRef = useRef<Map<string, number>>(new Map());
   const blockCounterRef = useRef(0);
+
+  useEffect(() => {
+    return () => clearTimeout(shareTimerRef.current);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -144,6 +153,95 @@ export default function QueryWorkbench() {
     });
   }
 
+  function duplicateBlock(id: string) {
+    const idx = notebook.blocks.findIndex((b) => b.id === id);
+    if (idx === -1) return;
+    const source = notebook.blocks[idx];
+    const cloned = {
+      ...source,
+      id: nextBlockId(source.signal),
+      collapsed: false,
+    };
+    updateNotebook((current) => {
+      const blocks = [...current.blocks];
+      blocks.splice(idx + 1, 0, cloned);
+      return { ...current, activeBlockId: cloned.id, blocks };
+    });
+    setBlockRuntime(cloned.id, { status: "idle" });
+  }
+
+  function clearResults() {
+    setRunStateById(createIdleWorkbenchQueryStateMap(notebook.blocks.map((b) => b.id)));
+  }
+
+  async function handleCopyShareLink() {
+    clearTimeout(shareTimerRef.current);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(window.location.href);
+      }
+      setShareCopied(true);
+      shareTimerRef.current = setTimeout(() => setShareCopied(false), 1500);
+    } catch {
+      setShareCopied(false);
+    }
+  }
+
+  function handleExportNotebookJson() {
+    const blob = new Blob([JSON.stringify(notebook, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${notebook.title.replace(/\s+/g, "-").toLowerCase()}.workbench.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportNotebookFile(event: React.ChangeEvent<HTMLInputElement>) {
+    setImportError(null);
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as Partial<NotebookStateV1>;
+      if (
+        parsed.version !== 1 ||
+        !Array.isArray(parsed.blocks) ||
+        parsed.blocks.length === 0 ||
+        parsed.blocks.some(
+          (b) =>
+            !b ||
+            typeof b.id !== "string" ||
+            !["metrics", "logs", "traces", "markdown"].includes(String(b.signal)) ||
+            !["nlq", "raw"].includes(String(b.mode)) ||
+            typeof b.draft !== "string",
+        )
+      ) {
+        setImportError("Invalid workbench notebook JSON.");
+        return;
+      }
+      const nextState: NotebookStateV1 = {
+        version: 1,
+        title:
+          typeof parsed.title === "string" && parsed.title.trim() ? parsed.title.trim() : "Query Workbench",
+        activeBlockId: typeof parsed.activeBlockId === "string" ? parsed.activeBlockId : parsed.blocks[0].id,
+        blocks: parsed.blocks.map((b) => ({
+          id: b.id,
+          signal: b.signal,
+          mode: b.mode,
+          draft: b.draft,
+          collapsed: Boolean(b.collapsed),
+        })),
+      };
+      setNotebook(nextState);
+      setRunStateById(createIdleWorkbenchQueryStateMap(nextState.blocks.map((b) => b.id)));
+      setPromoteResult(null);
+    } catch {
+      setImportError("Failed to parse workbench notebook JSON.");
+    } finally {
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
+  }
+
   function removeBlock(id: string) {
     if (notebook.blocks.length <= 1) return;
     updateNotebook((current) => {
@@ -166,13 +264,19 @@ export default function QueryWorkbench() {
     updateNotebook((current) => ({ ...current, activeBlockId: id }));
     setBlockRuntime(id, { status: "loading" });
 
-    const baseIr = {
+    const baseFilters = [...(BASE_IR_BY_SIGNAL[block.signal].filters ?? [])];
+    if (environment?.trim() && !baseFilters.some((f) => f.field === "environment")) {
+      baseFilters.push({ field: "environment", op: "=", value: environment.trim() });
+    }
+    const baseIr: NlqIrLike = {
       ...BASE_IR_BY_SIGNAL[block.signal],
+      filters: baseFilters,
       time_range: {
         from: String(BigInt(Math.floor(fromMs)) * 1_000_000n),
         to: String(BigInt(Math.floor(toMs)) * 1_000_000n),
       },
     };
+    const startedAt = performance.now();
 
     try {
       if (block.mode === "raw") {
@@ -189,11 +293,16 @@ export default function QueryWorkbench() {
           return;
         }
 
+        const mergedFilters = [...(rawIr.filters ?? [])];
+        if (environment?.trim() && !mergedFilters.some((f) => f.field === "environment")) {
+          mergedFilters.push({ field: "environment", op: "=", value: environment.trim() });
+        }
         const mergedBaseIr: NlqIrLike = {
           ...baseIr,
           ...rawIr,
           operation: rawIr.operation ?? baseIr.operation,
           signals: Array.isArray(rawIr.signals) && rawIr.signals.length > 0 ? rawIr.signals : baseIr.signals,
+          filters: mergedFilters,
           time_range: rawIr.time_range ?? baseIr.time_range,
         };
 
@@ -202,8 +311,9 @@ export default function QueryWorkbench() {
           { provider, webllmModel: config?.webllm_model },
           { base_ir: mergedBaseIr, mode: "execute" },
         );
+        const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
         if (requestSeqRef.current.get(id) === nextSeq) {
-          setBlockRuntime(id, { status: "result", response, question: block.draft });
+          setBlockRuntime(id, { status: "result", response, question: block.draft, durationMs });
         }
         return;
       }
@@ -213,8 +323,9 @@ export default function QueryWorkbench() {
         { provider, webllmModel: config?.webllm_model },
         { base_ir: baseIr, question, mode: "execute" },
       );
+      const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
       if (requestSeqRef.current.get(id) === nextSeq) {
-        setBlockRuntime(id, { status: "result", response, question });
+        setBlockRuntime(id, { status: "result", response, question, durationMs });
       }
     } catch (error) {
       if (requestSeqRef.current.get(id) === nextSeq) {
@@ -227,10 +338,15 @@ export default function QueryWorkbench() {
   }
 
   async function runAllBlocks() {
-    for (const block of notebook.blocks) {
-      if (block.signal !== "markdown" && block.draft.trim()) {
-        await runBlock(block.id);
+    setIsRunningAll(true);
+    try {
+      for (const block of notebook.blocks) {
+        if (block.signal !== "markdown" && block.draft.trim()) {
+          await runBlock(block.id);
+        }
       }
+    } finally {
+      setIsRunningAll(false);
     }
   }
 
@@ -310,14 +426,44 @@ export default function QueryWorkbench() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" onClick={() => void runAllBlocks()}>
-            Run all
+          <Button variant="primary" disabled={isRunningAll} onClick={() => void runAllBlocks()}>
+            {isRunningAll ? "Running…" : "Run all"}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={Object.values(runStateById).every((s) => s.status === "idle")}
+            onClick={clearResults}
+          >
+            Clear results
+          </Button>
+          <Button variant="secondary" onClick={() => void handleCopyShareLink()}>
+            {shareCopied ? "Copied share link" : "Copy share link"}
+          </Button>
+          <Button variant="secondary" onClick={handleExportNotebookJson}>
+            Export notebook JSON
+          </Button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Import notebook JSON"
+            className="hidden"
+            onChange={(e) => void handleImportNotebookFile(e)}
+          />
+          <Button variant="secondary" onClick={() => importInputRef.current?.click()}>
+            Import JSON
           </Button>
           <Link to="/alerts" className="secondary-link text-xs">
             Create alert →
           </Link>
         </div>
       </div>
+
+      {importError && (
+        <div role="alert" className="text-sm font-semibold text-[var(--bad)]">
+          {importError}
+        </div>
+      )}
 
       {promoteResult && (
         <div
@@ -389,6 +535,7 @@ export default function QueryWorkbench() {
             }}
             onMoveUp={() => moveBlock(index, -1)}
             onMoveDown={() => moveBlock(index, 1)}
+            onDuplicate={() => duplicateBlock(block.id)}
             onRemove={() => removeBlock(block.id)}
             onPromote={() => void promoteBlock(block)}
             onRun={() => void runBlock(block.id)}

@@ -252,3 +252,60 @@ test("supports inline Acknowledge quick action and hides it for read-only users"
   await waitFor(() => screen.getByText("Database CPU spike"));
   expect(screen.queryByRole("button", { name: "Acknowledge Database CPU spike" })).not.toBeInTheDocument();
 });
+
+test("initializes filters from window.location.search, clears filters, exports CSV, and formats MTTR across units", async () => {
+  window.history.replaceState({}, "", "/incidents?status=triggered&q=CPU&service=checkout");
+  try {
+    mockIncidents([
+      {
+        incident_id: "inc-1",
+        title: "Database CPU spike",
+        severity: "critical",
+        status: "triggered",
+        triggered_at: "2026-05-15T10:00:00Z",
+        service: "checkout",
+      } as IncidentItem,
+      {
+        incident_id: "inc-2",
+        title: "Billing latency",
+        severity: "warning",
+        status: "resolved",
+        triggered_at: "2026-05-15T08:00:00Z",
+        resolved_at: "2026-05-15T09:15:00Z",
+        service: "billing",
+      } as IncidentItem,
+      {
+        incident_id: "inc-3",
+        title: "Search timeout",
+        severity: "warning",
+        status: "resolved",
+        triggered_at: "2026-05-15T07:00:00Z",
+        resolved_at: "2026-05-15T08:15:00Z",
+        service: "search",
+      } as IncidentItem,
+    ]);
+
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:incidents");
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText("Database CPU spike")).toBeInTheDocument());
+    expect(screen.queryByText("Billing latency")).not.toBeInTheDocument();
+    expect(screen.getByText("1h 15m")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(createObjectUrlSpy).toHaveBeenCalledWith(expect.any(Blob));
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText("Billing latency")).toBeInTheDocument();
+    expect(screen.getByText("Search timeout")).toBeInTheDocument();
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+    anchorClickSpy.mockRestore();
+  } finally {
+    window.history.replaceState({}, "", "/");
+  }
+});

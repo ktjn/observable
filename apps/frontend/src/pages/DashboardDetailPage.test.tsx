@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import type * as dashboardsApi from "../api/dashboards";
-import DashboardDetailPage from "./DashboardDetailPage";
+import DashboardDetailPage, { dashboardFiltersToNlqFilters } from "./DashboardDetailPage";
 import { TimeDisplayProvider } from "../lib/timeDisplay";
 
 vi.mock("../hooks/useTenantContext", () => ({
@@ -26,17 +26,46 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   return {
     ...actual,
     useParams: () => ({ dashboardId: "dash-1" }),
+    useRouter: () => ({ navigate: vi.fn() }),
+    Link: ({
+      children,
+      to,
+      params,
+      search,
+      ...props
+    }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+      to?: string;
+      params?: Record<string, string>;
+      search?: Record<string, string | number | undefined>;
+      children?: React.ReactNode;
+    }) => {
+      let href = to ? to.replace(/\$(\w+)/g, (_, key: string) => params?.[key] ?? "") : "#";
+      if (search) {
+        const qs = new URLSearchParams();
+        for (const [k, v] of Object.entries(search)) {
+          if (v !== undefined && v !== "") qs.set(k, String(v));
+        }
+        const suffix = qs.toString();
+        if (suffix) href = `${href}?${suffix}`;
+      }
+      return (
+        <a href={href} {...props}>
+          {children}
+        </a>
+      );
+    },
   };
 });
 
 const getMock = vi.fn();
 const updateMock = vi.fn();
+const exportMock = vi.fn();
 const nlqExecuteMock = vi.fn();
 
 vi.mock("../hooks/useRuntime", () => ({
   useRuntime: () => ({
     mode: "http",
-    dashboards: { get: getMock, update: updateMock },
+    dashboards: { get: getMock, update: updateMock, export: exportMock },
     nlq: { execute: nlqExecuteMock },
   }),
 }));
@@ -145,6 +174,7 @@ beforeEach(() => {
   vi.useRealTimers();
   getMock.mockReset();
   updateMock.mockReset();
+  exportMock.mockReset();
   nlqExecuteMock.mockReset();
   nlqExecuteMock.mockResolvedValue(queryFrame);
 });
@@ -520,4 +550,103 @@ test("resets EditPanelForm state when switching edited panels and preserves form
   fireEvent.submit(switchedTitleInput.closest("form") as HTMLFormElement);
   expect(await screen.findByRole("alert")).toHaveTextContent(/Save failed/i);
   expect(screen.getByRole("complementary", { name: "Edit panel drawer" })).toBeInTheDocument();
+});
+
+test("dashboardFiltersToNlqFilters maps promoted metric_name, status_filter, and severity_filter fields", () => {
+  expect(
+    dashboardFiltersToNlqFilters({
+      metric_name: "http.server.duration",
+      status_filter: "error",
+      severity_filter: "ERROR",
+      environment: "staging",
+    }),
+  ).toEqual([
+    { field: "metric_name", op: "=", value: "http.server.duration" },
+    { field: "environment", op: "=", value: "staging" },
+    { field: "status_code", op: "=", value: "ERROR" },
+    { field: "severity_number", op: ">=", value: "17" },
+  ]);
+
+  expect(dashboardFiltersToNlqFilters({ status_filter: "ok", severity_filter: "warn" })).toEqual([
+    { field: "status_code", op: "!=", value: "ERROR" },
+    { field: "severity_number", op: ">=", value: "13" },
+  ]);
+});
+
+test("wires Retry on page and panel errors, Export JSON, Refresh, Unsaved layout badge, per-panel time range, Duplicate, Explore link, and $service clear", async () => {
+  getMock.mockRejectedValueOnce(new Error("initial load failed"));
+  renderPage();
+  await screen.findByText("Dashboard could not be loaded");
+  getMock.mockResolvedValue(dashboard);
+  updateMock.mockResolvedValue(dashboard);
+  exportMock.mockResolvedValue({ schema_version: "1", name: "Checkout Health", panels: [] });
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:dash");
+  vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByRole("heading", { name: "Checkout Health" });
+
+  // Header controls: back link, Export JSON, Refresh
+  expect(screen.getByRole("link", { name: /Dashboards/i })).toHaveAttribute("href", "/dashboards");
+  fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
+  await waitFor(() => expect(exportMock).toHaveBeenCalledWith("test-tenant", "dash-1"));
+
+  nlqExecuteMock.mockRejectedValueOnce(new Error("transient panel error"));
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(await screen.findByText("Panel query failed")).toBeInTheDocument();
+  nlqExecuteMock.mockResolvedValue(queryFrame);
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await waitFor(() => expect(screen.queryByText("Panel query failed")).not.toBeInTheDocument());
+
+  // Explore link & Duplicate panel
+  const exploreLink = screen.getByRole("link", { name: /Explore/i });
+  expect(exploreLink).toHaveAttribute("href", expect.stringContaining("/logs?"));
+  expect(exploreLink).toHaveAttribute("href", expect.stringContaining("service=checkout"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Duplicate panel Error logs" }));
+  await waitFor(() =>
+    expect(updateMock).toHaveBeenCalledWith(
+      "test-tenant",
+      "dash-1",
+      expect.objectContaining({
+        panels: expect.arrayContaining([expect.objectContaining({ title: "Error logs (Copy)" })]),
+      }),
+    ),
+  );
+
+  // Unsaved layout badge in edit mode
+  fireEvent.click(screen.getByRole("button", { name: "Edit layout" }));
+  fireEvent.click(screen.getByRole("button", { name: "Simulate layout change" }));
+  expect(screen.getByText("Unsaved layout")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+  // $service variable clear button + datalist
+  const svcInput = screen.getByLabelText("Dashboard service variable") as HTMLInputElement;
+  expect(svcInput.getAttribute("list")).toBe("dashboard-service-options");
+  fireEvent.change(svcInput, { target: { value: "payments" } });
+  fireEvent.click(screen.getByRole("button", { name: "Clear service variable" }));
+  expect(svcInput.value).toBe("");
+
+  // Per-panel time range in AddPanelForm
+  fireEvent.click(screen.getByRole("button", { name: "Add panel" }));
+  fireEvent.click(await screen.findByTestId("template-custom"));
+  fireEvent.change(screen.getByPlaceholderText("Panel title"), { target: { value: "Timed Logs" } });
+  fireEvent.change(screen.getByLabelText("Time range"), { target: { value: "15m" } });
+  const submitButton = screen.getAllByRole("button", { name: "Add panel" })[1];
+  fireEvent.click(submitButton);
+  await waitFor(() =>
+    expect(updateMock).toHaveBeenCalledWith(
+      "test-tenant",
+      "dash-1",
+      expect.objectContaining({
+        panels: expect.arrayContaining([
+          expect.objectContaining({
+            title: "Timed Logs",
+            time_range: { mode: "preset", preset: "15m" },
+          }),
+        ]),
+      }),
+    ),
+  );
 });

@@ -13,6 +13,7 @@ import { Panel } from "../../components/ui/panel";
 import { Toolbar } from "../../components/ui/toolbar";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
+import { LoadingState } from "../../components/ui/loading-state";
 import { useTenantContext } from "../../hooks/useTenantContext";
 import { useRuntime } from "../../hooks/useRuntime";
 
@@ -42,6 +43,7 @@ export function NotificationChannelsList() {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<NotificationChannelItem | null>(null);
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
 
@@ -102,11 +104,39 @@ export function NotificationChannelsList() {
   }
 
   const channels = data ?? [];
+  const filteredChannels = searchQuery.trim()
+    ? channels.filter((c) => {
+        const q = searchQuery.trim().toLowerCase();
+        return c.name.toLowerCase().includes(q) || c.channel_type.toLowerCase().includes(q);
+      })
+    : channels;
 
   return (
     <div className="space-y-4">
-      <Toolbar aria-label="Notification actions" className="justify-end">
-        <Button onClick={() => setIsCreating((v) => !v)}>{isCreating ? "Cancel" : "New Channel"}</Button>
+      <Toolbar
+        aria-label="Notification actions"
+        className="flex flex-wrap items-center justify-between gap-2"
+      >
+        {channels.length > 0 ? (
+          <input
+            type="search"
+            aria-label="Search notification channels"
+            placeholder="Search notification channels…"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="min-w-[200px] border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs text-[var(--text)]"
+          />
+        ) : (
+          <span />
+        )}
+        <Button
+          onClick={() => {
+            setIsCreating((v) => !v);
+            setError(null);
+          }}
+        >
+          {isCreating ? "Cancel" : "New Channel"}
+        </Button>
       </Toolbar>
 
       {error && !isCreating && (
@@ -155,7 +185,14 @@ export function NotificationChannelsList() {
               <Button type="submit" disabled={createMutation.isPending}>
                 {createMutation.isPending ? "Adding…" : "Add Channel"}
               </Button>
-              <Button type="button" variant="ghost" onClick={() => setIsCreating(false)}>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setIsCreating(false);
+                  setError(null);
+                }}
+              >
                 Cancel
               </Button>
             </div>
@@ -167,18 +204,25 @@ export function NotificationChannelsList() {
         <ErrorState
           title="Failed to load channels"
           description="Something went wrong while loading notification channels."
-          actions={<Button onClick={() => refetch()}>Retry</Button>}
+          onRetry={() => void refetch()}
         />
       ) : isLoading ? (
-        <div className="py-8 text-center text-[var(--muted)]">Loading channels…</div>
+        <div role="status">
+          <LoadingState>Loading channels…</LoadingState>
+        </div>
       ) : channels.length === 0 ? (
         <EmptyState
           title="No notification channels"
           description="Add a webhook to receive alerts in your external tools."
         />
+      ) : filteredChannels.length === 0 ? (
+        <EmptyState
+          title="No matching channels"
+          description="Try clearing the notification channel search filter."
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {channels.map((channel) => {
+          {filteredChannels.map((channel) => {
             const rawUrl = (channel.config as NotificationChannelConfig).url ?? "";
             const isRevealed = revealedIds.has(channel.channel_id);
             const shownUrl = isRevealed ? rawUrl : maskWebhookUrl(rawUrl);

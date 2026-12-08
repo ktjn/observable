@@ -2,8 +2,8 @@ import { GridLayout, useContainerWidth, type LayoutItem } from "react-grid-layou
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams, useRouter } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { Link, useParams, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import type {
   DashboardPanel,
   DashboardPanelKind,
@@ -25,6 +25,7 @@ import { ErrorState } from "../components/ui/error-state";
 import { Panel } from "../components/ui/panel";
 import { Badge } from "../components/ui/badge";
 import { DataFreshness } from "../components/ui/data-freshness";
+import { MarkdownContent } from "../components/shared/MarkdownContent";
 import { LIVE_VIEW_REFRESH_INTERVAL_MS } from "../hooks/useLiveRefresh";
 import { presetToMs, useGlobalDateRange } from "../hooks/useGlobalDateRange";
 import { useTenantContext } from "../hooks/useTenantContext";
@@ -69,16 +70,57 @@ function nextRowAfterPanels(panels: DashboardPanel[]): number {
   return Math.max(...panels.map((p) => p.layout.y + p.layout.h));
 }
 
-function dashboardFiltersToNlqFilters(filters: Record<string, unknown>): NonNullable<NlqIrLike["filters"]> {
+type PanelTimeRangeSelectValue = "global" | "15m" | "1h" | "24h";
+
+function timeRangeToSelectValue(timeRange: DashboardPanelTimeRange | undefined): PanelTimeRangeSelectValue {
+  if (timeRange?.mode === "preset") {
+    if (timeRange.preset === "15m" || timeRange.preset === "1h" || timeRange.preset === "24h") {
+      return timeRange.preset;
+    }
+  }
+  return "global";
+}
+
+function selectValueToTimeRange(value: PanelTimeRangeSelectValue): DashboardPanelTimeRange {
+  if (value === "global") return { mode: "global" };
+  return { mode: "preset", preset: value };
+}
+
+const SEVERITY_MIN_NUMBER: Record<string, number> = {
+  TRACE: 1,
+  DEBUG: 5,
+  INFO: 9,
+  WARN: 13,
+  WARNING: 13,
+  ERROR: 17,
+  FATAL: 21,
+};
+
+export function dashboardFiltersToNlqFilters(
+  filters: Record<string, unknown>,
+): NonNullable<NlqIrLike["filters"]> {
   const result: NonNullable<NlqIrLike["filters"]> = [];
-  const name = stringFilter(filters.name);
+  const name = stringFilter(filters.name) ?? stringFilter(filters.metric_name);
   const type = stringFilter(filters.type);
   const environment = stringFilter(filters.environment);
+  const statusFilter = stringFilter(filters.status_filter)?.toLowerCase() ?? null;
+  const severityFilter = stringFilter(filters.severity_filter)?.toUpperCase() ?? null;
 
   if (name) result.push({ field: "metric_name", op: "=", value: name });
   if (type && type !== "all") result.push({ field: "metric_type", op: "=", value: type });
   if (environment && environment !== "all") {
     result.push({ field: "environment", op: "=", value: environment });
+  }
+  if (statusFilter === "error") {
+    result.push({ field: "status_code", op: "=", value: "ERROR" });
+  } else if (statusFilter === "ok") {
+    result.push({ field: "status_code", op: "!=", value: "ERROR" });
+  }
+  if (severityFilter && severityFilter !== "ALL") {
+    const minSeverity = SEVERITY_MIN_NUMBER[severityFilter];
+    if (minSeverity !== undefined) {
+      result.push({ field: "severity_number", op: ">=", value: String(minSeverity) });
+    }
   }
 
   return result;
@@ -106,7 +148,7 @@ export default function DashboardDetailPage() {
   const [mutationError, setMutationError] = useState<string | null>(null);
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
 
-  const { data, isLoading, error, dataUpdatedAt } = useQuery({
+  const { data, isLoading, error, dataUpdatedAt, refetch } = useQuery({
     queryKey: ["dashboard", tenantId, dashboardId],
     queryFn: () => runtime.dashboards.get(tenantId, dashboardId),
   });
@@ -203,6 +245,7 @@ export default function DashboardDetailPage() {
     service: string | null;
     query_text: string | null;
     content: string | null;
+    time_range: DashboardPanelTimeRange;
   }) {
     if (!data) return;
     const y = nextRowAfterPanels(data.panels);
@@ -216,7 +259,7 @@ export default function DashboardDetailPage() {
       query_text: newPanel.query_text,
       content: newPanel.content,
       layout: { x: 0, y, w: 12, h: 4 },
-      time_range: { mode: "global" },
+      time_range: newPanel.time_range,
     };
     updateMutation.mutate(
       {
@@ -229,6 +272,48 @@ export default function DashboardDetailPage() {
         },
       },
     );
+  }
+
+  function duplicatePanel(source: DashboardPanel) {
+    if (!data) return;
+    const y = nextRowAfterPanels(data.panels);
+    const copy: UpdateDashboardRequest["panels"][number] = {
+      title: `${source.title} (Copy)`,
+      panel_kind: source.panel_kind,
+      query_kind: source.query_kind ?? null,
+      service: source.service,
+      preset: (source.preset as Preset | undefined) ?? null,
+      filters: source.filters as Record<string, unknown>,
+      query_text: source.query_text,
+      content: source.content,
+      layout: { x: 0, y, w: source.layout.w, h: source.layout.h },
+      time_range: source.time_range as DashboardPanelTimeRange,
+    };
+    updateMutation.mutate({
+      name: data.name,
+      panels: [...data.panels.map(panelToUpdate), copy],
+    });
+  }
+
+  async function handleExportDashboard() {
+    if (!data) return;
+    try {
+      setMutationError(null);
+      const exported = await runtime.dashboards.export(tenantId, data.dashboard_id);
+      const blob = new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${data.name.replace(/\s+/g, "-").toLowerCase()}.dashboard.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setMutationError(err instanceof Error ? err.message : "Export failed");
+    }
+  }
+
+  function handleRefreshPanels() {
+    void queryClient.invalidateQueries({ queryKey: ["dashboard-panel", tenantId, dashboardId] });
   }
 
   function addTemplatePanel(template: PanelTemplate) {
@@ -268,6 +353,7 @@ export default function DashboardDetailPage() {
       service: string | null;
       query_text: string | null;
       content: string | null;
+      time_range: DashboardPanelTimeRange;
     },
   ) {
     if (!data) return;
@@ -285,6 +371,7 @@ export default function DashboardDetailPage() {
                 service: changes.service,
                 query_text: changes.query_text,
                 content: changes.content,
+                time_range: changes.time_range,
               },
         ),
       },
@@ -314,7 +401,11 @@ export default function DashboardDetailPage() {
   if (isLoading) return <LoadingState>Loading dashboard…</LoadingState>;
   if (error || !data) {
     return (
-      <ErrorState title="Dashboard could not be loaded" description={error ? String(error) : undefined} />
+      <ErrorState
+        title="Dashboard could not be loaded"
+        description={error ? String(error) : undefined}
+        onRetry={() => void refetch()}
+      />
     );
   }
 
@@ -334,12 +425,21 @@ export default function DashboardDetailPage() {
   const hasHistoricalPanel = data.panels.some(
     (p) => (p.time_range as DashboardPanelTimeRange | undefined)?.mode === "absolute",
   );
+  const serviceOptions = Array.from(
+    new Set(data.panels.map((p) => p.service).filter((s): s is string => Boolean(s?.trim()))),
+  ).sort((a, b) => a.localeCompare(b));
 
   return (
     <section className="page-stack">
       <div className="page-header">
         <div>
-          <div className="text-xs font-bold uppercase text-[var(--muted)]">Dashboard</div>
+          <div className="flex items-center gap-2 text-xs font-bold uppercase text-[var(--muted)]">
+            <Link to="/dashboards" className="text-[var(--brand)] no-underline hover:underline">
+              ← Dashboards
+            </Link>
+            <span>/</span>
+            <span>Dashboard</span>
+          </div>
           {editingName ? (
             <InlineNameEditor
               initialValue={data.name}
@@ -360,13 +460,14 @@ export default function DashboardDetailPage() {
             </h1>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DataFreshness
             dataUpdatedAt={dataUpdatedAt}
             viewMode={hasHistoricalPanel ? "historical" : "live"}
           />
           {editMode ? (
             <>
+              {stagedLayout !== null && <Badge tone="warn">Unsaved layout</Badge>}
               <Button variant="primary" onClick={saveLayout} disabled={updateMutation.isPending}>
                 {updateMutation.isPending ? "Saving…" : "Done"}
               </Button>
@@ -376,6 +477,12 @@ export default function DashboardDetailPage() {
             </>
           ) : (
             <>
+              <Button variant="secondary" onClick={handleRefreshPanels}>
+                Refresh
+              </Button>
+              <Button variant="secondary" onClick={handleExportDashboard}>
+                Export JSON
+              </Button>
               <Button
                 variant="secondary"
                 data-testid="duplicate-dashboard-button"
@@ -430,13 +537,29 @@ export default function DashboardDetailPage() {
               <span>$service</span>
               <input
                 type="text"
+                list="dashboard-service-options"
                 value={serviceOverride}
                 onChange={(e) => setServiceOverride(e.target.value)}
                 placeholder="All services"
                 aria-label="Dashboard service variable"
                 className="w-32 border border-[var(--border)] bg-[var(--surface)] px-2 py-0.5 text-xs text-[var(--text)]"
               />
+              <datalist id="dashboard-service-options">
+                {serviceOptions.map((svc) => (
+                  <option key={svc} value={svc} />
+                ))}
+              </datalist>
             </label>
+            {serviceOverride && (
+              <button
+                type="button"
+                aria-label="Clear service variable"
+                onClick={() => setServiceOverride("")}
+                className="border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--muted)] hover:text-[var(--text)]"
+              >
+                Clear
+              </button>
+            )}
             <Badge tone={isMaintained ? "good" : "warn"}>
               {isMaintained ? "Maintained" : "Needs review"}
             </Badge>
@@ -511,6 +634,7 @@ export default function DashboardDetailPage() {
                   editMode={editMode}
                   onDelete={() => setDeletePanelTarget(panel)}
                   onEdit={() => setEditingPanelId(panel.panel_id)}
+                  onDuplicate={() => duplicatePanel(panel)}
                 />
               </div>
             ))}
@@ -547,6 +671,7 @@ function AddPanelForm({
     service: string | null;
     query_text: string | null;
     content: string | null;
+    time_range: DashboardPanelTimeRange;
   }) => void;
   onCancel: () => void;
   isPending: boolean;
@@ -557,6 +682,7 @@ function AddPanelForm({
   const [service, setService] = useState("");
   const [queryText, setQueryText] = useState("");
   const [content, setContent] = useState("");
+  const [timeRange, setTimeRange] = useState<PanelTimeRangeSelectValue>("global");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -568,13 +694,14 @@ function AddPanelForm({
       service: panelKind === "query" && service.trim() ? service.trim() : null,
       query_text: panelKind === "query" && queryText.trim() ? queryText.trim() : null,
       content: panelKind === "text" ? content : null,
+      time_range: panelKind === "query" ? selectValueToTimeRange(timeRange) : { mode: "global" },
     });
   }
 
   return (
     <Panel title="New panel" eyebrow="Add">
       <form onSubmit={handleSubmit} className="grid gap-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <label className="flex flex-col gap-1">
             <span className="text-xs font-semibold uppercase text-[var(--muted)]">Title</span>
             <Input
@@ -607,6 +734,19 @@ function AddPanelForm({
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">Service</span>
                 <Input placeholder="Optional" value={service} onChange={(e) => setService(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold uppercase text-[var(--muted)]">Time range</span>
+                <Select
+                  aria-label="Time range"
+                  value={timeRange}
+                  onChange={(e) => setTimeRange(e.target.value as PanelTimeRangeSelectValue)}
+                >
+                  <SelectOption value="global">Global</SelectOption>
+                  <SelectOption value="15m">Last 15m</SelectOption>
+                  <SelectOption value="1h">Last 1h</SelectOption>
+                  <SelectOption value="24h">Last 24h</SelectOption>
+                </Select>
               </label>
             </>
           )}
@@ -658,6 +798,7 @@ function EditPanelForm({
     service: string | null;
     query_text: string | null;
     content: string | null;
+    time_range: DashboardPanelTimeRange;
   }) => void;
   onCancel: () => void;
   isPending: boolean;
@@ -670,6 +811,9 @@ function EditPanelForm({
   const [service, setService] = useState(panel.service ?? "");
   const [queryText, setQueryText] = useState(panel.query_text ?? "");
   const [content, setContent] = useState(panel.content ?? "");
+  const [timeRange, setTimeRange] = useState<PanelTimeRangeSelectValue>(() =>
+    timeRangeToSelectValue(panel.time_range as DashboardPanelTimeRange | undefined),
+  );
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -681,13 +825,14 @@ function EditPanelForm({
       service: panelKind === "query" && service.trim() ? service.trim() : null,
       query_text: panelKind === "query" && queryText.trim() ? queryText.trim() : null,
       content: panelKind === "text" ? content : null,
+      time_range: panelKind === "query" ? selectValueToTimeRange(timeRange) : { mode: "global" },
     });
   }
 
   return (
     <Panel title={panel.title} eyebrow="Edit">
       <form onSubmit={handleSubmit} className="grid gap-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <label className="flex flex-col gap-1">
             <span className="text-xs font-semibold uppercase text-[var(--muted)]">Title</span>
             <Input
@@ -720,6 +865,19 @@ function EditPanelForm({
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">Service</span>
                 <Input placeholder="Optional" value={service} onChange={(e) => setService(e.target.value)} />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-semibold uppercase text-[var(--muted)]">Time range</span>
+                <Select
+                  aria-label="Time range"
+                  value={timeRange}
+                  onChange={(e) => setTimeRange(e.target.value as PanelTimeRangeSelectValue)}
+                >
+                  <SelectOption value="global">Global</SelectOption>
+                  <SelectOption value="15m">Last 15m</SelectOption>
+                  <SelectOption value="1h">Last 1h</SelectOption>
+                  <SelectOption value="24h">Last 24h</SelectOption>
+                </Select>
               </label>
             </>
           )}
@@ -785,6 +943,12 @@ function InlineNameEditor({
   );
 }
 
+function exploreRouteForSignal(signal: string): "/logs" | "/traces" | "/metrics" {
+  if (signal === "traces") return "/traces";
+  if (signal === "metrics") return "/metrics";
+  return "/logs";
+}
+
 function DashboardPanelView({
   dashboardId,
   panel,
@@ -794,6 +958,7 @@ function DashboardPanelView({
   editMode,
   onDelete,
   onEdit,
+  onDuplicate,
 }: {
   dashboardId: string;
   panel: DashboardPanel;
@@ -803,7 +968,12 @@ function DashboardPanelView({
   editMode: boolean;
   onDelete: () => void;
   onEdit: () => void;
+  onDuplicate: () => void;
 }) {
+  const effectiveService = serviceOverride ?? panel.service ?? undefined;
+  const resolvedRange = resolvePanelTimeRange(panel.time_range as DashboardPanelTimeRange, globalRange);
+  const signal = panel.query_kind ?? "logs";
+
   return (
     <Panel
       title={panel.title}
@@ -819,6 +989,29 @@ function DashboardPanelView({
               ⠿
             </div>
           )}
+          {panel.panel_kind === "query" && (
+            <Link
+              to={exploreRouteForSignal(signal)}
+              search={{
+                service: effectiveService,
+                from: resolvedRange.fromMs,
+                to: resolvedRange.toMs,
+              }}
+              aria-label={`Explore panel ${panel.title}`}
+              className="flex h-7 items-center px-2 text-xs text-[var(--brand)] no-underline hover:underline"
+            >
+              Explore →
+            </Link>
+          )}
+          <button
+            type="button"
+            aria-label={`Duplicate panel ${panel.title}`}
+            disabled={editMode}
+            className="flex h-7 items-center px-2 text-xs text-[var(--muted)] hover:text-[var(--text)] focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+            onClick={onDuplicate}
+          >
+            Duplicate
+          </button>
           <button
             type="button"
             aria-label={`Edit panel ${panel.title}`}
@@ -842,7 +1035,7 @@ function DashboardPanelView({
     >
       <div className="h-full min-h-[100px] overflow-auto">
         {panel.panel_kind === "text" ? (
-          <TextPanel panel={panel} />
+          <MarkdownContent content={panel.content ?? ""} emptyText="Empty note." />
         ) : (
           <QueryPanel
             dashboardId={dashboardId}
@@ -854,80 +1047,6 @@ function DashboardPanelView({
         )}
       </div>
     </Panel>
-  );
-}
-
-function createKeyAllocator() {
-  const counts = new Map<string, number>();
-  return (value: string) => {
-    const count = (counts.get(value) ?? 0) + 1;
-    counts.set(value, count);
-    return `${value}#${count}`;
-  };
-}
-
-function renderInlineMarkdown(text: string): ReactNode[] {
-  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
-  const nextKey = createKeyAllocator();
-  return tokens.map((part) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return <strong key={nextKey(part)}>{part.slice(2, -2)}</strong>;
-    }
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return (
-        <code key={nextKey(part)} className="rounded bg-[var(--surface-inset)] px-1 font-mono text-xs">
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return part;
-  });
-}
-
-function TextPanel({ panel }: { panel: DashboardPanel }) {
-  const raw = panel.content ?? "";
-  const lines = raw.split(/\r?\n/);
-  const nextKey = createKeyAllocator();
-  return (
-    <div className="space-y-1.5 text-sm leading-6 text-[var(--text)]">
-      {lines.map((line) => {
-        const trimmed = line.trim();
-        if (trimmed.startsWith("### ")) {
-          return (
-            <h4 key={nextKey(trimmed)} className="m-0 text-xs font-bold uppercase text-[var(--text-strong)]">
-              {renderInlineMarkdown(trimmed.slice(4))}
-            </h4>
-          );
-        }
-        if (trimmed.startsWith("## ")) {
-          return (
-            <h3 key={nextKey(trimmed)} className="m-0 text-sm font-bold text-[var(--text-strong)]">
-              {renderInlineMarkdown(trimmed.slice(3))}
-            </h3>
-          );
-        }
-        if (trimmed.startsWith("# ")) {
-          return (
-            <h2 key={nextKey(trimmed)} className="m-0 text-base font-bold text-[var(--text-strong)]">
-              {renderInlineMarkdown(trimmed.slice(2))}
-            </h2>
-          );
-        }
-        if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-          return (
-            <div key={nextKey(trimmed)} className="flex gap-1.5 pl-2">
-              <span aria-hidden="true">•</span>
-              <span>{renderInlineMarkdown(trimmed.slice(2))}</span>
-            </div>
-          );
-        }
-        return trimmed ? (
-          <p key={nextKey(trimmed)} className="m-0">
-            {renderInlineMarkdown(line)}
-          </p>
-        ) : null;
-      })}
-    </div>
   );
 }
 
@@ -949,9 +1068,11 @@ function QueryPanel({
   const timeRange = panel.time_range as DashboardPanelTimeRange;
   const resolved = resolvePanelTimeRange(timeRange, globalRange);
   const signal = panel.query_kind ?? "logs";
-  const hasQuestion = Boolean(panel.query_text?.trim());
+  const panelFilters = (panel.filters ?? {}) as Record<string, unknown>;
+  const resolvedQuestion = panel.query_text?.trim() || stringFilter(panelFilters.query) || undefined;
+  const hasQuestion = Boolean(resolvedQuestion);
   const effectiveService = serviceOverride ?? panel.service ?? undefined;
-  const nlqFilters = dashboardFiltersToNlqFilters((panel.filters ?? {}) as Record<string, unknown>);
+  const nlqFilters = dashboardFiltersToNlqFilters(panelFilters);
   if (environment && !nlqFilters.some((f) => f.field === "environment")) {
     nlqFilters.push({ field: "environment", op: "=", value: environment });
   }
@@ -970,7 +1091,7 @@ function QueryPanel({
     timeRange.mode === "preset" ? `preset:${timeRange.preset}` : `${resolved.fromMs}:${resolved.toMs}`;
   const filtersKey = JSON.stringify(panel.filters ?? {});
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: [
       "dashboard-panel",
       tenantId,
@@ -978,14 +1099,14 @@ function QueryPanel({
       panel.panel_id,
       signal,
       filtersKey,
-      panel.query_text,
+      resolvedQuestion ?? "",
       effectiveService ?? "",
       environment ?? "all",
       windowKey,
     ],
     queryFn: () =>
       runtime.nlq.execute(tenantId, {
-        question: panel.query_text ?? undefined,
+        question: resolvedQuestion,
         mode: "execute",
         service_name: effectiveService,
         base_ir: baseIr,
@@ -997,7 +1118,9 @@ function QueryPanel({
 
   if (isLoading) return <LoadingState>Loading panel…</LoadingState>;
   if (error) {
-    return <ErrorState title="Panel query failed" description={String(error)} />;
+    return (
+      <ErrorState title="Panel query failed" description={String(error)} onRetry={() => void refetch()} />
+    );
   }
   if (data?.type !== "frame") {
     return (
