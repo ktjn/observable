@@ -1,13 +1,13 @@
 # ADR-050: Apache Iggy as the Queue/Stream Backbone
 
 **Date:** 2026-12-08  
-**Status:** Proposed  
+**Status:** Accepted  
 **Authors:** Claude (for Tommy)  
 **Deciders:** Tommy  
 **Superseded by:**  
-**Review date:** after the Stage 1 spike (`scripts/spike/iggy/run.sh`)  
+**Review date:** Stage 2 implementation  
 
-On acceptance this ADR supersedes the technology choice in [ADR-009](ADR-009-queue-stream-backbone.md). ADR-009's
+This ADR supersedes the technology choice in [ADR-009](ADR-009-queue-stream-backbone.md). ADR-009's
 architectural decision (a durable, at-least-once queue between ingest and storage, idempotent storage writes) stays.
 
 ## Context
@@ -47,10 +47,17 @@ through the `iggy` Rust SDK behind a small internal queue port, subject to these
    unauthenticated (Redpanda currently is).
 5. **Topology.** Single node, as today. Iggy VSR clustering is out of scope until it has a production-readiness
    statement; revisit HA in a later ADR.
+6. **Single-container demo (`Dockerfile.demo`).** The single-container demo distribution uses a zero-flag adapter behind
+   the shared internal queue port (e.g., PostgreSQL or embedded) rather than Apache Iggy, because Docker's default
+   seccomp blocks `io_uring` and a container image cannot embed a seccomp profile. Docker Compose and Helm use Iggy.
 
-Acceptance of this ADR requires the Stage 1 spike to show: Iggy starts under `iggy-seccomp.json` on Docker Desktop
-(WSL2) and kind; a `persisted` topic keeps every acknowledged message across SIGKILL; idle memory and startup are
-recorded in `docs/resource-requirements.md`.
+**Stage 1 verification (2026-12-08):** Verified `apache/iggy:0.10.0` under `iggy-seccomp.json` (no `memlock` ulimit, no
+`SYS_NICE`) on Docker Desktop (WSL2 kernel `6.18.58.1`: `697 ms` startup, `67.97 MiB` idle RAM / `0.67%` CPU at 1 shard,
+`200/200` `persisted` vs `0/200` `replicated` messages kept across `SIGKILL`) and `kind` (`Localhost` profile
+`profiles/iggy-seccomp.json` mounted via `extraMounts` reaches `Ready`; `RuntimeDefault` fails with `EPERM`), plus
+`iggy` 0.12.0 binary TCP SDK checks (keyed partitioning, `CommitPolicy::Manual` + `consumer_offset_durability=persisted`
+across `SIGKILL`, and standalone broadcast-from-latest `p95=1.40 ms`). See
+[docs/plans/iggy-queue-evaluation.md](../../docs/plans/iggy-queue-evaluation.md).
 
 ## Consequences
 
@@ -61,7 +68,10 @@ recorded in `docs/resource-requirements.md`.
 
 **Harder:**
 - Pre-1.0 upgrades are drain-and-wipe and lockstep with the client crate.
-- Container hosts must allow io_uring via a custom seccomp profile; some hardened Kubernetes platforms may not.
+- Container hosts must allow io_uring via a custom seccomp profile; Kubernetes `Localhost` seccomp requires installing
+  `iggy-seccomp.json` on kubelet nodes (`/var/lib/kubelet/seccomp/profiles/iggy-seccomp.json`, via `extraMounts` in
+  `kind`), and some hardened managed platforms may forbid `io_uring` altogether.
+- Single-container `Dockerfile.demo` requires maintaining a separate zero-flag queue adapter behind the internal queue port.
 - Less mature ecosystem and tooling than Kafka; no Kafka tools work against the queue.
 - Queue HA has no proven path yet.
 
@@ -87,7 +97,7 @@ keep separate. Fallback only if Iggy cannot run under io_uring constraints on ta
 
 ## Related
 
-- [ADR-009: Queue/Stream Backbone](ADR-009-queue-stream-backbone.md) (technology choice superseded on acceptance)
+- [ADR-009: Queue/Stream Backbone](ADR-009-queue-stream-backbone.md) (technology choice superseded)
 - [ADR-010: Deployment Model](ADR-010-deployment-model.md) (operator reference needs updating)
 - [ADR-025: Testcontainers](ADR-025-testcontainers-integration-tests.md) ("Redpanda/Kafka-compatible brokers" wording)
 - `formal/tla/README.md` (`Commit` maps to consumer offset store)

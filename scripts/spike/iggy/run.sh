@@ -14,6 +14,7 @@ set -uo pipefail
 
 IGGY_IMAGE="${IGGY_IMAGE:-apache/iggy:0.10.0}"
 REDPANDA_IMAGE="${REDPANDA_IMAGE:-redpandadata/redpanda:v26.3.1}"
+IGGY_SHARDS="${IGGY_SHARDS:-1}"
 N="${N:-200}"
 IDLE_SECONDS="${IDLE_SECONDS:-60}"
 HTTP_PORT="${HTTP_PORT:-13000}"
@@ -49,6 +50,8 @@ run_iggy() { # extra docker args...
   docker rm -f "$NAME" >/dev/null 2>&1 || true
   docker run -d --name "$NAME" -p "$HTTP_PORT:3000" \
     -e IGGY_ROOT_USERNAME="$USER_NAME" -e IGGY_ROOT_PASSWORD="$PASSWORD" \
+    -e IGGY_HTTP_ADDRESS=0.0.0.0:3000 \
+    -e IGGY_SHARDING_CPU_ALLOCATION="$IGGY_SHARDS" \
     -e IGGY_NODE_ADVERTISED_ADDRESS=localhost "$@" "$IGGY_IMAGE" >/dev/null
 }
 
@@ -66,7 +69,7 @@ messages_count() { # $1 token, $2 topic
 : > "$OUT"
 log "# Iggy spike results ($(date -u +%Y-%m-%dT%H:%M:%SZ))"
 log ""
-log "- Iggy image: $IGGY_IMAGE; Redpanda image: $REDPANDA_IMAGE"
+log "- Iggy image: $IGGY_IMAGE (IGGY_SHARDS=$IGGY_SHARDS); Redpanda image: $REDPANDA_IMAGE"
 log "- Docker: $(docker version -f '{{.Server.Version}}' 2>/dev/null); kernel: $(docker info -f '{{.KernelVersion}}' 2>/dev/null); OS: $(docker info -f '{{.OperatingSystem}}' 2>/dev/null)"
 log ""
 docker pull -q "$IGGY_IMAGE" >/dev/null && docker pull -q "$REDPANDA_IMAGE" >/dev/null || { log "FAIL: image pull"; exit 1; }

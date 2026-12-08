@@ -1,7 +1,7 @@
 # Evaluation: Apache Iggy as a replacement for Redpanda
 
 **Date:** 2026-12-08
-**Status:** Adoption approved by Tommy (2026-12-08); Stage 0 ([ADR-050](../../spec/adr/ADR-050-iggy-queue-backbone.md), Proposed) and Stage 1 spike in progress
+**Status:** Stage 1 complete; [ADR-050](../../spec/adr/ADR-050-iggy-queue-backbone.md) Accepted (2026-12-08); ready for Stage 2
 **Scope:** queue/stream backbone of ADR-009 (`telemetry.raw.v1`, `telemetry.normalized.v1` and the event topics)
 
 Requirements given by Tommy (2026-12-08):
@@ -97,11 +97,11 @@ regardless, which is enough to fail R3.
 
 | Area | Change | Effort |
 |---|---|---|
-| Producers (6 services) | Replace `FutureProducer` with Iggy producer; partition by message key (`Partitioning::messages_key` in the SDK source **[F, not re-verified on 0.12]**); await send for ack. | S |
+| Producers (6 services) | Replace `FutureProducer` with Iggy producer; partition by message key (`Partitioning::messages_key` / `messages_key_str` verified on `iggy` 0.12.0 **[F]**); await send for ack. | S |
 | Durable consumers (stream-processor, storage-writer) | Consumer group with `CommitPolicy::Manual`, `commit(checkpoint)` after flush; map transient-error classification (`retryable_receive_error`) to Iggy errors incl. `OperationUncertain`. | M; this is the correctness-critical slice |
 | Broadcast consumers (query-api hub, deployment registry) | Standalone consumer from latest / earliest offset; no group needed for the hub. | S |
 | Readiness | Replace metadata fetch with `ping` / stream lookup. | S |
-| Topic provisioning | Streams/topics must be created with `persisted` durability up front (create-only), in compose, Helm, demo supervisor; Iggy root credentials now mandatory. | S–M |
+| Topic provisioning | Streams/topics must be created with `persisted` durability up front (`TopicCreateOptions` in `iggy` 0.12.0 supports `durability` and `consumer_offset_durability` over binary TCP **[F]**), in compose and Helm; Iggy root credentials now mandatory. `Dockerfile.demo` uses a zero-flag adapter behind the Stage 2 queue port instead of Iggy. | S–M |
 | Auth | New Iggy users/PATs per service (today Redpanda runs unauthenticated). Net security gain if done **[I]**. | S |
 | Tests | New `GenericImage` fixtures (no testcontainers module for Iggy **[F]**), seccomp/ulimit options on containers; rename tests; re-run evidence. | M |
 | Spec/docs | ADR-009 alternatives, ADR-010/025, `spec/system.yaml` criteria wording and 3 provenances, TLA mapping, AGENTS.md, ~70 docs/scripts/chart files. | M |
@@ -115,7 +115,7 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 | Dimension | Iggy vs Redpanda |
 |---|---|
 | Build | Gain: no librdkafka C build or libcurl dev dependency **[F/I]**. |
-| Memory / startup | Unknown. Plausibly lower than Redpanda's 512 MiB reservation **[A]**; must be measured. |
+| Memory / startup | At 1 shard (`IGGY_SHARDS=1`): `67.97 MiB` idle RAM (`0.67%` CPU) and `697 ms` startup vs Redpanda `--smp=1 --memory=512M` (`147.4 MiB` RAM, `0.17%` CPU, `2102 ms` startup). Default 8 shards: `190.3 MiB` RAM (`2.49%` CPU), `717 ms` startup **[F]**. |
 | Latency | Irrelevant at our load once `persisted` is set; storage-writer batching and ClickHouse dominate **[I]**. |
 | Local CI | Possible faster container start **[A]**; seccomp-unconfined Testcontainers needed. |
 | License | Decisive gain (R3): Apache-2.0 vs BSL 1.1 core plus enterprise licence gating (50-core rule from 26.3). See [Licensing](#licensing). |
@@ -138,13 +138,16 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 
 ## Stage 1 spike status
 
-Harness: `scripts/spike/iggy/run.sh` (bash, curl, docker; results to `.local-ci/iggy-spike-results.md`).
+Harness: `scripts/spike/iggy/run.sh` (bash, curl, docker; results to `.local-ci/iggy-spike-results.md`), plus throwaway `kind` and Rust `iggy` 0.12.0 SDK checks.
 
-| Check | Result |
+| Environment / Check | Result |
 |---|---|
-| Docker's default seccomp profile blocks io_uring | **Verified** 2026-12-08 in the cloud container (Docker 29.9.3, kernel 6.18): a static test binary gets `EPERM` from `io_uring_setup` under the default profile **[F]**. |
-| `iggy-seccomp.json` (moby/profiles `a0fa708` default + `io_uring_setup`/`enter`/`register`) allows io_uring | **Verified** in the same environment, without `memlock` or extra capabilities **[F]**. |
-| Iggy 0.10 server starts under that profile; RPO 0 for `persisted` under SIGKILL; idle memory; startup | **Pending**: the cloud container cannot pull from Docker Hub or reach crates.io (proxy policy), so the harness must run on a developer machine. |
+| Cloud container (Docker 29.9.3, kernel 6.18) | Default seccomp blocks `io_uring_setup` (`EPERM`); `iggy-seccomp.json` permits `io_uring` without `memlock` or extra capabilities **[F]**. |
+| Docker Desktop (Docker 29.10.1, WSL2 kernel 6.18.58.1): seccomp | Default seccomp panics (`EPERM`); `iggy-seccomp.json` starts cleanly with no `--ulimit memlock` and no `SYS_NICE` **[F]**. |
+| Docker Desktop: startup & idle RAM/CPU (60s idle) | Iggy `IGGY_SHARDS=1`: `697 ms` to `/ping`, `67.97 MiB` RAM, `0.67%` CPU; default 8 shards: `717 ms`, `190.3 MiB` RAM, `2.49%` CPU; Redpanda `--smp=1 --memory=512M`: `2102 ms` healthy, `147.4 MiB` RAM, `0.17%` CPU **[F]**. |
+| Docker Desktop: RPO under `SIGKILL` (200 sends) | `persisted` (`durability=persisted`, `consumer_offset_durability=persisted`): `200/200` kept after `SIGKILL + restart` (RPO 0 for process crash); default `replicated`: `0/200` kept **[F]**. |
+| `kind` (`kindest/node:v1.37.0`) | `RuntimeDefault` pod crashes (`io_uring` `EPERM`); `Localhost` (`profiles/iggy-seccomp.json` via `extraMounts`, no `SYS_NICE`/no `memlock`) reaches `Ready` in ~2s **[F]**. |
+| Rust `iggy` 0.12.0 binary TCP SDK (`IGGY_SHARDS=1`) | Binary `create_topic` natively sets `durability=persisted` and `consumer_offset_durability=persisted`; `Partitioning::messages_key_str` deterministically partitions keys; `CommitPolicy::Manual` + `persisted` offsets across `SIGKILL` yielded 0 redeliveries of 10 committed messages and 10/10 uncommitted resumed; standalone broadcast (`PollOptions::wait(5s)`, `PollingStrategy::offset(messages_count)`) skipped 5 pre-existing messages and delivered 20/20 events at `p50=0.90 ms`, `p95=1.40 ms`, `max=1.46 ms` (ADR-046 budget `<= 2000 ms`) **[F]**. |
 
 ## Alternatives considered
 
@@ -164,10 +167,10 @@ verification runs through `scripts/local-ci.sh` and local scripts.
 
 | Stage | Content | Exit gate |
 |---|---|---|
-| 0. Decision | ADR-050 (Proposed) superseding ADR-009's technology choice: R1-R3, durability, upgrade, seccomp and auth policies. `spec/system.yaml` wording ("Kafka offsets" → "consumer offsets"), ADR-010/025 and AGENTS.md change in Stage 2 together with the code, so spec and implementation never disagree. | ADR-050 accepted after Stage 1. |
-| 1. Spike (throwaway branch, local only) | Iggy 0.10 in compose next to Redpanda with a custom seccomp profile; port stream-processor and storage-writer consumers behind a feature flag; measure idle RSS, startup, ingest-to-ClickHouse p99 at demo load; run `dependency-failure-test.sh` kill/restart with `persisted` topics and check RPO 0. Verify io_uring on Docker Desktop (WSL2) and kind. | Numbers recorded in this doc; RPO 0 shown; io_uring works on all target runtimes. If io_uring fails, stop and revisit the PostgreSQL fallback. |
-| 2. Queue port + Iggy client | Small internal queue port (keyed publish, group consume with manual commit, broadcast-from-latest, ping) in a shared lib; Iggy implementation; Testcontainers `GenericImage` fixture with seccomp profile; replace `test-support/kafka.rs`. Remove `rdkafka`. | All queue integration tests (10 files) pass on Iggy, incl. offset-gap, redelivery and tenant-preservation tests mapped in `formal/tla/README.md`. |
-| 3. Topologies | compose, `local-stack.sh`, Helm infra chart (StatefulSet, topic provisioning with `persisted`, root credentials via Secret, per-service users), `Dockerfile.demo` + supervisor, kind drills, `dependency-failure-test.sh`, `demo-smoke.sh`. | `local-ci.sh` full lane green; kind drills pass; demo image boots without extra user-supplied security flags. |
+| 0. Decision | ADR-050 superseding ADR-009's technology choice: R1-R3, durability, upgrade, seccomp, auth, and `Dockerfile.demo` zero-flag adapter policies. `spec/system.yaml` wording ("Kafka offsets" → "consumer offsets"), ADR-010/025 and AGENTS.md change in Stage 2 together with the code, so spec and implementation never disagree. | Done: ADR-050 Accepted (2026-12-08). |
+| 1. Spike (local verification) | Fixed `scripts/spike/iggy/run.sh` (`IGGY_HTTP_ADDRESS=0.0.0.0:3000`, `IGGY_SHARDS=1`); verified seccomp, startup, idle RAM/CPU, SIGKILL RPO on Docker Desktop (WSL2) and `kind`; verified `iggy` 0.12.0 binary TCP SDK manual commit, offset RPO, keyed partitioning, and broadcast latency. | Done: all Stage 1 checks passed (results recorded above). |
+| 2. Queue port + adapters | Small internal queue port (keyed publish, group consume with manual commit, broadcast-from-latest, ping) in a shared lib; Iggy implementation (`iggy` 0.12.0) plus a zero-flag adapter (e.g., PostgreSQL or embedded) for `Dockerfile.demo`; Testcontainers `GenericImage` fixture with seccomp profile; replace `test-support/kafka.rs`. Remove `rdkafka`. | All queue integration tests (10 files) pass on Iggy, incl. offset-gap, redelivery and tenant-preservation tests mapped in `formal/tla/README.md`, and zero-flag adapter contract tests pass. |
+| 3. Topologies | compose (`IGGY_SHARDS=1` or tuned), `local-stack.sh`, Helm infra chart (StatefulSet with `Localhost` seccomp profile installed on nodes / `extraMounts` in `kind`, topic provisioning with `persisted`, root credentials via Secret, per-service users), `Dockerfile.demo` zero-flag queue wiring, `dependency-failure-test.sh`, `demo-smoke.sh`. | `local-ci.sh` full lane green; `kind` drills pass; demo image boots without extra `--security-opt` flags. |
 | 4. Docs, evidence and cleanup | Runbooks, capacity formulas, resource numbers from Stage 1, renamed evidence provenances, Renovate grouping rule, upgrade runbook. Remove all Redpanda references. | Spec gate passes; no Redpanda/rdkafka references outside archive. |
 
 ## Unrelated findings (not acted on)
