@@ -6,6 +6,7 @@ members = [
     "libs/observable-auth",
     "libs/observable-config",
     "libs/observable-process",
+    "libs/observable-queue",
     "libs/observable-storage-contracts",
     "libs/observable-telemetry",
     "libs/playground-wasm",
@@ -58,6 +59,7 @@ prost              = "0.14"
 tonic              = { version = "0.14", features = ["gzip"] }
 sqlx               = { version = "0.9", features = ["postgres", "runtime-tokio", "uuid", "chrono", "json"] }
 clickhouse         = { version = "0.15", features = ["uuid"] }
+iggy               = "0.12.0"
 rdkafka            = { version = "0.40", features = ["tokio", "cmake-build"] }
 chrono             = { version = "0.4", features = ["serde"] }
 config             = "0.15"
