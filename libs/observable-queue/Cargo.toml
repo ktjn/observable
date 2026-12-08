@@ -8,7 +8,6 @@ anyhow       = { workspace = true }
 bytes        = { workspace = true }
 futures-util = "0.3"
 iggy         = { workspace = true }
-sqlx         = { workspace = true }
 thiserror    = "2"
 tokio        = { workspace = true }
 tracing      = { workspace = true }

@@ -3548,7 +3548,6 @@ dependencies = [
  "bytes",
  "futures-util",
  "iggy",
- "sqlx",
  "test-support",
  "thiserror 2.0.21",
  "tokio",

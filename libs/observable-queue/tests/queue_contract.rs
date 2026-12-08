@@ -21,18 +21,13 @@ async fn connect_all_backends() -> Vec<(&'static str, QueueClient)> {
     let mem = QueueClient::connect(QueueConfig::InMemory(InMemoryBroker::new()))
         .await
         .expect("in-memory connect");
-    let pg = QueueClient::connect(QueueConfig::PostgresPool(
-        test_support::postgres::shared_pool().await,
-    ))
-    .await
-    .expect("postgres connect");
     let iggy = QueueClient::connect(QueueConfig::Iggy {
         url: test_support::iggy::shared_url().await.to_string(),
         stream: QueueConfig::DEFAULT_IGGY_STREAM.to_string(),
     })
     .await
     .expect("iggy connect");
-    vec![("memory", mem), ("postgres", pg), ("iggy", iggy)]
+    vec![("memory", mem), ("iggy", iggy)]
 }
 
 async fn assert_ensure_topic_contract(name: &str, client: &QueueClient) {
@@ -284,10 +279,7 @@ fn config_from_url_validates_schemes() {
         QueueConfig::from_url("iggy+tcp://user:pw@host:8090", Some("custom")).unwrap(),
         QueueConfig::Iggy { stream, .. } if stream == "custom"
     ));
-    assert!(matches!(
-        QueueConfig::from_url("postgres://u:p@localhost:5432/db", None).unwrap(),
-        QueueConfig::Postgres { .. }
-    ));
+    assert!(QueueConfig::from_url("postgres://u:p@localhost:5432/db", None).is_err());
     assert!(!QueueConfig::from_url("", None).unwrap_err().is_retryable());
     assert!(QueueConfig::from_url("kafka://localhost:9092", None).is_err());
 }

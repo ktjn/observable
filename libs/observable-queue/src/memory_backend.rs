@@ -1,10 +1,18 @@
 use crate::port::{
-    CheckpointInner, QueueCheckpoint, QueueError, QueueMessage, StartPosition, TopicInfo,
-    TopicSpec, partition_for_key,
+    CheckpointInner, QueueCheckpoint, QueueError, QueueMessage, StartPosition, TopicInfo, TopicSpec,
 };
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
+
+fn partition_for_key(key: &str, partitions: u32) -> u32 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in key.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    (hash % u64::from(partitions.max(1))) as u32
+}
 
 #[derive(Default)]
 struct MemoryTopic {

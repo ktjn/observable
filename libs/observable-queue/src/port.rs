@@ -1,4 +1,4 @@
-use crate::{iggy_backend, memory_backend, postgres_backend};
+use crate::{iggy_backend, memory_backend};
 use std::fmt;
 
 /// Message or consumer-offset durability guarantee for a topic.
@@ -128,12 +128,10 @@ impl QueueError {
     }
 }
 
-/// Connection configuration selecting Apache Iggy, PostgreSQL demo queue, or InMemory mock.
+/// Connection configuration selecting Apache Iggy or the InMemory mock broker.
 #[derive(Clone)]
 pub enum QueueConfig {
     Iggy { url: String, stream: String },
-    Postgres { url: String },
-    PostgresPool(sqlx::PgPool),
     InMemory(memory_backend::InMemoryBroker),
 }
 
@@ -145,11 +143,6 @@ impl fmt::Debug for QueueConfig {
                 .field("url", &"[redacted]")
                 .field("stream", stream)
                 .finish(),
-            Self::Postgres { .. } => f
-                .debug_struct("QueueConfig::Postgres")
-                .field("url", &"[redacted]")
-                .finish(),
-            Self::PostgresPool(_) => f.write_str("QueueConfig::PostgresPool(..)"),
             Self::InMemory(_) => f.write_str("QueueConfig::InMemory(..)"),
         }
     }
@@ -158,7 +151,7 @@ impl fmt::Debug for QueueConfig {
 impl QueueConfig {
     pub const DEFAULT_IGGY_STREAM: &'static str = "observable";
 
-    /// Parses a `QUEUE_URL` (`iggy://...`, `iggy+tcp://...`, `postgres://...`, `postgresql://...`).
+    /// Parses a `QUEUE_URL` (`iggy://...` or `iggy+tcp://...`).
     pub fn from_url(url: &str, stream: Option<&str>) -> Result<Self, QueueError> {
         let trimmed = url.trim();
         if trimmed.is_empty() {
@@ -175,14 +168,8 @@ impl QueueConfig {
                 stream: stream_name,
             });
         }
-        if trimmed.starts_with("postgres://") || trimmed.starts_with("postgresql://") {
-            return Ok(Self::Postgres {
-                url: trimmed.to_string(),
-            });
-        }
         Err(QueueError::Config(
-            "unsupported queue URL scheme (expected iggy://, iggy+tcp://, postgres://, or postgresql://)"
-                .to_string(),
+            "unsupported queue URL scheme (expected iggy:// or iggy+tcp://)".to_string(),
         ))
     }
 
@@ -200,16 +187,6 @@ impl QueueConfig {
     }
 }
 
-/// Shared FNV-1a key-to-partition mapper for backends without server-side key hashing.
-pub(crate) fn partition_for_key(key: &str, partitions: u32) -> u32 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in key.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    (hash % u64::from(partitions.max(1))) as u32
-}
-
 /// Unified client handle for topic management, readiness checks, producers, and consumers.
 #[derive(Clone)]
 pub struct QueueClient {
@@ -225,7 +202,6 @@ impl fmt::Debug for QueueClient {
 #[derive(Clone)]
 enum QueueClientInner {
     Iggy(iggy_backend::IggyBackendClient),
-    Postgres(postgres_backend::PostgresBackendClient),
     Memory(memory_backend::InMemoryBroker),
 }
 
@@ -235,12 +211,6 @@ impl QueueClient {
             QueueConfig::Iggy { url, stream } => QueueClientInner::Iggy(
                 iggy_backend::IggyBackendClient::connect(&url, &stream).await?,
             ),
-            QueueConfig::Postgres { url } => QueueClientInner::Postgres(
-                postgres_backend::PostgresBackendClient::connect(&url).await?,
-            ),
-            QueueConfig::PostgresPool(pool) => {
-                QueueClientInner::Postgres(postgres_backend::PostgresBackendClient::from_pool(pool))
-            }
             QueueConfig::InMemory(broker) => QueueClientInner::Memory(broker),
         };
         Ok(Self { inner })
@@ -249,7 +219,6 @@ impl QueueClient {
     pub async fn ping(&self) -> Result<(), QueueError> {
         match &self.inner {
             QueueClientInner::Iggy(c) => c.ping().await,
-            QueueClientInner::Postgres(c) => c.ping().await,
             QueueClientInner::Memory(c) => c.ping(),
         }
     }
@@ -257,7 +226,6 @@ impl QueueClient {
     pub async fn ensure_topic(&self, spec: &TopicSpec) -> Result<TopicInfo, QueueError> {
         match &self.inner {
             QueueClientInner::Iggy(c) => c.ensure_topic(spec).await,
-            QueueClientInner::Postgres(c) => c.ensure_topic(spec).await,
             QueueClientInner::Memory(c) => c.ensure_topic(spec),
         }
     }
@@ -265,7 +233,6 @@ impl QueueClient {
     pub async fn topic_info(&self, topic: &str) -> Result<Option<TopicInfo>, QueueError> {
         match &self.inner {
             QueueClientInner::Iggy(c) => c.topic_info(topic).await,
-            QueueClientInner::Postgres(c) => c.topic_info(topic).await,
             QueueClientInner::Memory(c) => Ok(c.topic_info(topic)),
         }
     }
@@ -273,7 +240,6 @@ impl QueueClient {
     pub async fn producer(&self, topic: &str) -> Result<QueueProducer, QueueError> {
         let inner = match &self.inner {
             QueueClientInner::Iggy(c) => QueueProducerInner::Iggy(c.producer(topic).await?),
-            QueueClientInner::Postgres(c) => QueueProducerInner::Postgres(c.producer(topic).await?),
             QueueClientInner::Memory(c) => QueueProducerInner::Memory(c.producer(topic)?),
         };
         Ok(QueueProducer { inner })
@@ -287,9 +253,6 @@ impl QueueClient {
         let inner = match &self.inner {
             QueueClientInner::Iggy(c) => {
                 DurableConsumerInner::Iggy(Box::new(c.durable_consumer(group, topic).await?))
-            }
-            QueueClientInner::Postgres(c) => {
-                DurableConsumerInner::Postgres(c.durable_consumer(group, topic).await?)
             }
             QueueClientInner::Memory(c) => {
                 DurableConsumerInner::Memory(c.durable_consumer(group, topic)?)
@@ -307,9 +270,6 @@ impl QueueClient {
         let inner = match &self.inner {
             QueueClientInner::Iggy(c) => {
                 BroadcastConsumerInner::Iggy(c.broadcast_consumer(subscriber, topic, start).await?)
-            }
-            QueueClientInner::Postgres(c) => {
-                BroadcastConsumerInner::Postgres(c.broadcast_consumer(topic, start).await?)
             }
             QueueClientInner::Memory(c) => {
                 BroadcastConsumerInner::Memory(c.broadcast_consumer(topic, start)?)
@@ -332,7 +292,6 @@ impl fmt::Debug for QueueProducer {
 
 enum QueueProducerInner {
     Iggy(iggy_backend::IggyBackendProducer),
-    Postgres(postgres_backend::PostgresBackendProducer),
     Memory(memory_backend::MemoryBackendProducer),
 }
 
@@ -340,7 +299,6 @@ impl QueueProducer {
     pub async fn send(&self, key: &str, payload: &[u8]) -> Result<(), QueueError> {
         match &self.inner {
             QueueProducerInner::Iggy(p) => p.send(key, payload).await,
-            QueueProducerInner::Postgres(p) => p.send(key, payload).await,
             QueueProducerInner::Memory(p) => p.send(key, payload),
         }
     }
@@ -348,7 +306,6 @@ impl QueueProducer {
     pub async fn send_batch(&self, key: &str, payloads: &[Vec<u8>]) -> Result<(), QueueError> {
         match &self.inner {
             QueueProducerInner::Iggy(p) => p.send_batch(key, payloads).await,
-            QueueProducerInner::Postgres(p) => p.send_batch(key, payloads).await,
             QueueProducerInner::Memory(p) => p.send_batch(key, payloads),
         }
     }
@@ -367,7 +324,6 @@ impl fmt::Debug for DurableConsumer {
 
 enum DurableConsumerInner {
     Iggy(Box<iggy_backend::IggyDurableConsumer>),
-    Postgres(postgres_backend::PostgresDurableConsumer),
     Memory(memory_backend::MemoryDurableConsumer),
 }
 
@@ -375,7 +331,6 @@ impl DurableConsumer {
     pub async fn recv(&mut self) -> Result<QueueMessage, QueueError> {
         match &mut self.inner {
             DurableConsumerInner::Iggy(c) => c.recv().await,
-            DurableConsumerInner::Postgres(c) => c.recv().await,
             DurableConsumerInner::Memory(c) => c.recv().await,
         }
     }
@@ -383,7 +338,6 @@ impl DurableConsumer {
     pub async fn commit(&self, checkpoint: &QueueCheckpoint) -> Result<(), QueueError> {
         match &self.inner {
             DurableConsumerInner::Iggy(c) => c.commit(checkpoint).await,
-            DurableConsumerInner::Postgres(c) => c.commit(checkpoint).await,
             DurableConsumerInner::Memory(c) => c.commit(checkpoint),
         }
     }
@@ -391,7 +345,7 @@ impl DurableConsumer {
     pub async fn shutdown(self) -> Result<(), QueueError> {
         match self.inner {
             DurableConsumerInner::Iggy(c) => c.shutdown().await,
-            DurableConsumerInner::Postgres(_) | DurableConsumerInner::Memory(_) => Ok(()),
+            DurableConsumerInner::Memory(_) => Ok(()),
         }
     }
 }
@@ -409,7 +363,6 @@ impl fmt::Debug for BroadcastConsumer {
 
 enum BroadcastConsumerInner {
     Iggy(iggy_backend::IggyBroadcastConsumer),
-    Postgres(postgres_backend::PostgresBroadcastConsumer),
     Memory(memory_backend::MemoryBroadcastConsumer),
 }
 
@@ -417,7 +370,6 @@ impl BroadcastConsumer {
     pub async fn recv(&mut self) -> Result<QueueMessage, QueueError> {
         match &mut self.inner {
             BroadcastConsumerInner::Iggy(c) => c.recv().await,
-            BroadcastConsumerInner::Postgres(c) => c.recv().await,
             BroadcastConsumerInner::Memory(c) => c.recv().await,
         }
     }
@@ -425,7 +377,7 @@ impl BroadcastConsumer {
     pub async fn shutdown(self) -> Result<(), QueueError> {
         match self.inner {
             BroadcastConsumerInner::Iggy(c) => c.shutdown().await,
-            BroadcastConsumerInner::Postgres(_) | BroadcastConsumerInner::Memory(_) => Ok(()),
+            BroadcastConsumerInner::Memory(_) => Ok(()),
         }
     }
 }

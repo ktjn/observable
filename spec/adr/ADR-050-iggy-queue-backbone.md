@@ -47,9 +47,10 @@ through the `iggy` Rust SDK behind a small internal queue port, subject to these
    unauthenticated (Redpanda currently is).
 5. **Topology.** Single node, as today. Iggy VSR clustering is out of scope until it has a production-readiness
    statement; revisit HA in a later ADR.
-6. **Single-container demo (`Dockerfile.demo`).** The single-container demo distribution uses a zero-flag adapter behind
-   the shared internal queue port (e.g., PostgreSQL or embedded) rather than Apache Iggy, because Docker's default
-   seccomp blocks `io_uring` and a container image cannot embed a seccomp profile. Docker Compose and Helm use Iggy.
+6. **Single-container demo (`Dockerfile.demo`).** The single-container demo runs Apache Iggy (same single broker
+   across Docker Compose, Helm, and `Dockerfile.demo`; no separate queue implementation). Running the demo container on
+   standard Linux Docker requires `--security-opt seccomp=<deploy/iggy/iggy-seccomp.json>` (or
+   `--security-opt seccomp=unconfined`), documented in demo runbooks and passed by `scripts/demo-smoke.sh`.
 
 **Stage 1 verification (2026-12-08):** Verified `apache/iggy:0.10.0` under `iggy-seccomp.json` (no `memlock` ulimit, no
 `SYS_NICE`) on Docker Desktop (WSL2 kernel `6.18.58.1`: `697 ms` startup, `67.97 MiB` idle RAM / `0.67%` CPU at 1 shard,
@@ -71,7 +72,8 @@ across `SIGKILL`, and standalone broadcast-from-latest `p95=1.40 ms`). See
 - Container hosts must allow io_uring via a custom seccomp profile; Kubernetes `Localhost` seccomp requires installing
   `iggy-seccomp.json` on kubelet nodes (`/var/lib/kubelet/seccomp/profiles/iggy-seccomp.json`, via `extraMounts` in
   `kind`), and some hardened managed platforms may forbid `io_uring` altogether.
-- Single-container `Dockerfile.demo` requires maintaining a separate zero-flag queue adapter behind the internal queue port.
+- Single-container `Dockerfile.demo` requires callers/scripts to pass `--security-opt seccomp=...` (or `unconfined`)
+  for `io_uring` because container images cannot embed their own seccomp profile.
 - Less mature ecosystem and tooling than Kafka; no Kafka tools work against the queue.
 - Queue HA has no proven path yet.
 
