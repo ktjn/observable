@@ -27,7 +27,43 @@ type IncidentSortBy = "newest" | "severity" | "status";
 type IncidentListRow = IncidentItem & {
   owner?: string | null;
   acknowledged_by?: string | null;
+  service?: string | null;
+  impacted_service?: string | null;
 };
+
+function readInitialIncidentFilters(): {
+  status: StatusFilter;
+  q: string;
+  service: string;
+} {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawStatus = params.get("status") ?? "";
+    const status: StatusFilter =
+      rawStatus === "triggered" ||
+      rawStatus === "acknowledged" ||
+      rawStatus === "investigating" ||
+      rawStatus === "resolved"
+        ? rawStatus
+        : "";
+    return {
+      status,
+      q: params.get("q") ?? "",
+      service: params.get("service") ?? "",
+    };
+  } catch {
+    return { status: "", q: "", service: "" };
+  }
+}
+
+function escapeCsvCell(value: unknown): string {
+  const str = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
 
 const SEVERITY_RANK: Record<string, number> = {
   critical: 0,
@@ -100,9 +136,11 @@ export function IncidentsPage() {
   const runtime = useRuntime();
   const queryClient = useQueryClient();
   const { format } = useTimeDisplay();
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("");
+  const [initialFilters] = useState(readInitialIncidentFilters);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(initialFilters.status);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialFilters.q);
+  const [serviceFilter, setServiceFilter] = useState(initialFilters.service);
   const [sortBy, setSortBy] = useState<IncidentSortBy>("newest");
   const [feedback, setFeedback] = useState<{
     status: ActionFeedbackStatus;
@@ -144,22 +182,23 @@ export function IncidentsPage() {
     (i): i is IncidentListRow & { resolved_at: string } =>
       i.status === "resolved" && typeof i.resolved_at === "string",
   );
-  const mttrMin = resolvedItems.length
-    ? Math.round(
-        resolvedItems.reduce(
-          (sum, i) => sum + (new Date(i.resolved_at).getTime() - new Date(i.triggered_at).getTime()),
-          0,
-        ) /
-          resolvedItems.length /
-          60_000,
-      )
+  const mttrMs = resolvedItems.length
+    ? resolvedItems.reduce(
+        (sum, i) => sum + Math.max(0, new Date(i.resolved_at).getTime() - new Date(i.triggered_at).getTime()),
+        0,
+      ) / resolvedItems.length
     : null;
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const svcQuery = serviceFilter.trim().toLowerCase();
     const list = items.filter((item) => {
       if (statusFilter && item.status !== statusFilter) return false;
       if (severityFilter && item.severity.toLowerCase() !== severityFilter) return false;
+      if (svcQuery) {
+        const svc = (item.service ?? item.impacted_service ?? "").toLowerCase();
+        if (svc !== svcQuery) return false;
+      }
       if (query) {
         const owner = item.owner ?? item.acknowledged_by ?? "";
         const haystack = `${item.title} ${item.incident_id} ${owner}`.toLowerCase();
@@ -179,7 +218,43 @@ export function IncidentsPage() {
       }
       return (Date.parse(b.triggered_at) || 0) - (Date.parse(a.triggered_at) || 0);
     });
-  }, [items, searchQuery, severityFilter, sortBy, statusFilter]);
+  }, [items, searchQuery, serviceFilter, severityFilter, sortBy, statusFilter]);
+
+  const hasActiveFilters = Boolean(
+    statusFilter || severityFilter || searchQuery.trim() || serviceFilter.trim(),
+  );
+
+  function clearFilters() {
+    setStatusFilter("");
+    setSeverityFilter("");
+    setSearchQuery("");
+    setServiceFilter("");
+  }
+
+  function handleExportCsv() {
+    const headers = ["incident_id", "title", "severity", "status", "owner", "triggered_at", "resolved_at"];
+    const rows = filteredItems.map((i) =>
+      [
+        i.incident_id,
+        i.title,
+        i.severity,
+        i.status,
+        i.owner ?? i.acknowledged_by ?? "",
+        i.triggered_at,
+        i.resolved_at ?? "",
+      ]
+        .map(escapeCsvCell)
+        .join(","),
+    );
+    const csv = [headers.join(","), ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "incidents.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const pillDefs: { label: string; value: StatusFilter; count: number; activeColor: string }[] = [
     { label: "All", value: "", count: items.length, activeColor: "var(--brand)" },
@@ -219,7 +294,7 @@ export function IncidentsPage() {
           tone={acknowledgedCount > 0 ? "warn" : "info"}
         />
         <MetricCard label="Resolved" value={resolvedCount} tone="good" />
-        <MetricCard label="MTTR" value={mttrMin !== null ? `${mttrMin}m` : "—"} tone="info" />
+        <MetricCard label="MTTR" value={mttrMs !== null ? formatDurationMinutes(mttrMs) : "—"} tone="info" />
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -279,6 +354,15 @@ export function IncidentsPage() {
             <SelectOption value="severity">Highest severity</SelectOption>
             <SelectOption value="status">Status priority</SelectOption>
           </Select>
+          {serviceFilter && <Badge tone="info">Service: {serviceFilter}</Badge>}
+          {hasActiveFilters && (
+            <Button variant="ghost" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          )}
+          <Button variant="secondary" onClick={handleExportCsv} disabled={filteredItems.length === 0}>
+            Export CSV
+          </Button>
         </div>
       </div>
 

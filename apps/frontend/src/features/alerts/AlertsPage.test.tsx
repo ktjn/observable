@@ -14,25 +14,39 @@ vi.mock("../../hooks/useRuntime", () => ({
   useRuntime: vi.fn(),
 }));
 
+const { mockUseSearch } = vi.hoisted(() => ({
+  mockUseSearch: vi.fn((): Record<string, unknown> => ({})),
+}));
+
 vi.mock("@tanstack/react-router", () => ({
-  useSearch: () => ({}),
+  useSearch: mockUseSearch,
   useNavigate: () => vi.fn(),
   Link: ({
     to,
     params,
+    search,
     children,
     ...rest
   }: {
     to: string;
     params?: Record<string, string>;
+    search?: Record<string, unknown>;
     children?: ReactNode;
     [k: string]: unknown;
   }) => {
     let href = to;
     if (params) {
       for (const [k, v] of Object.entries(params)) {
-        href = href.replace(`$${k}`, v);
+        href = href.replace(`$${k}`, encodeURIComponent(v));
       }
+    }
+    if (search && Object.keys(search).length > 0) {
+      const qs = new URLSearchParams(
+        Object.entries(search)
+          .filter(([, v]) => v !== undefined)
+          .map(([k, v]) => [k, String(v)]),
+      ).toString();
+      if (qs) href = `${href}?${qs}`;
     }
     return (
       <a href={href} {...rest}>
@@ -75,6 +89,7 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUseSearch.mockReturnValue({});
 });
 
 test("renders a no_data rule with a deadman condition label", async () => {
@@ -482,4 +497,127 @@ test("renders readable condition and preserves change_detection fields when clon
   expect(screen.getByLabelText("Baseline offset (seconds)")).toHaveValue(7200);
   expect(screen.getByLabelText("Threshold (%)")).toHaveValue(30);
   expect(screen.getByLabelText(/Runbook URL/i)).toHaveValue("https://runbooks.example.com/cd");
+});
+
+test("syncs URL search params, matches service_name in search with Clear filters, links service on rules/SLOs, and filters SLOs", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  vi.mocked(useRuntime).mockReturnValue({
+    alerts: {
+      list: vi.fn(
+        async (): Promise<AlertRuleListResponse> => ({
+          items: [
+            {
+              rule_id: "rule-svc-1",
+              name: "Queue Depth",
+              metric_name: "queue_depth",
+              operator: "gt",
+              threshold: 100,
+              severity: "warning",
+              silenced: false,
+              state: "active",
+              firing: true,
+              notification_channels: [],
+              auto_trigger_incident: false,
+              suppressed: false,
+              service_name: "orders-worker",
+            },
+            {
+              rule_id: "rule-svc-2",
+              name: "Cache Misses",
+              metric_name: "cache_miss_ratio",
+              operator: "gt",
+              threshold: 0.2,
+              severity: "info",
+              silenced: false,
+              state: "ok",
+              firing: false,
+              notification_channels: [],
+              auto_trigger_incident: false,
+              suppressed: false,
+              service_name: "catalog",
+            },
+          ],
+        }),
+      ),
+      create: createMock,
+    },
+    slos: {
+      list: vi.fn(async () => ({
+        items: [
+          {
+            slo_id: "slo-1",
+            service_name: "checkout",
+            environment: "prod",
+            sli_type: "availability",
+            target: 0.999,
+            window_days: 30,
+            burn_rate_fast_threshold: 14.4,
+            burn_rate_slow_threshold: 1.0,
+            description: "Checkout Availability",
+            firing: true,
+            created_at: "2026-05-20T00:00:00Z",
+            updated_at: "2026-05-20T00:00:00Z",
+          },
+          {
+            slo_id: "slo-2",
+            service_name: "search",
+            environment: "prod",
+            sli_type: "availability",
+            target: 0.995,
+            window_days: 30,
+            burn_rate_fast_threshold: 14.4,
+            burn_rate_slow_threshold: 1.0,
+            description: "Search Availability",
+            firing: false,
+            created_at: "2026-05-20T00:00:00Z",
+            updated_at: "2026-05-20T00:00:00Z",
+          },
+        ],
+      })),
+    },
+    notificationChannels: { list: vi.fn(async () => []) },
+  } as unknown as RuntimeApi);
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <AlertsPage />
+    </QueryClientProvider>,
+  );
+  await screen.findByText("Queue Depth");
+  expect(screen.getByTestId("data-freshness")).toBeInTheDocument();
+
+  const ordersLink = screen.getByRole("link", { name: "orders-worker" });
+  expect(ordersLink).toHaveAttribute("href", "/services/orders-worker");
+
+  // Service name search & Clear filters
+  fireEvent.change(screen.getByLabelText("Search alert rules"), { target: { value: "orders-worker" } });
+  expect(screen.getByText("Queue Depth")).toBeInTheDocument();
+  expect(screen.queryByText("Cache Misses")).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByText("Cache Misses")).toBeInTheDocument();
+
+  // URL search param sync updates active tab while mounted
+  mockUseSearch.mockReturnValue({ tab: "slos" });
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <AlertsPage />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText("Checkout Availability")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "checkout" })).toHaveAttribute("href", "/services/checkout");
+  expect(screen.getAllByRole("link", { name: /Reliability/i })[0]).toHaveAttribute(
+    "href",
+    "/services/checkout/reliability",
+  );
+
+  fireEvent.change(screen.getByLabelText("Search SLOs"), { target: { value: "Search" } });
+  expect(screen.queryByText("Checkout Availability")).not.toBeInTheDocument();
+  expect(screen.getByText("Search Availability")).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Search SLOs"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Filter SLOs"), { target: { value: "burning" } });
+  expect(screen.getByText("Checkout Availability")).toBeInTheDocument();
+  expect(screen.queryByText("Search Availability")).not.toBeInTheDocument();
 });

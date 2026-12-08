@@ -1,4 +1,5 @@
 import type { NlqIr, NlqResponse, VisualizationFrame } from "../../api/nlq";
+import { CopyButton } from "../../components/ui/copy-button";
 import { VisualizationPanel } from "../nlq/VisualizationPanel";
 import type { WorkbenchQueryState } from "./workbenchRuntime";
 
@@ -153,13 +154,23 @@ function FrameResult({
             <span data-testid="workbench-question">{question}</span>
           </div>
           <div>
-            <span className="font-medium">NLQ IR:</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">NLQ IR:</span>
+              <CopyButton
+                value={JSON.stringify(frame.nlq_ir, null, 2)}
+                label="Copy NLQ IR"
+                visibility="always"
+              />
+            </div>
             <pre className="mt-1 overflow-x-auto rounded bg-[var(--surface-inset)] p-2 text-[0.7rem]">
               {JSON.stringify(frame.nlq_ir, null, 2)}
             </pre>
           </div>
           <div>
-            <span className="font-medium">SQL:</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium">SQL:</span>
+              <CopyButton value={frame.source_sql} label="Copy SQL" visibility="always" />
+            </div>
             <pre className="mt-1 overflow-x-auto rounded bg-[var(--surface-inset)] p-2 text-[0.7rem]">
               {frame.source_sql}
             </pre>

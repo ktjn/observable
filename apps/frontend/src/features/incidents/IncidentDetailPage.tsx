@@ -7,10 +7,12 @@ import { ActionFeedback, type ActionFeedbackStatus } from "../../components/ui/a
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog";
+import { DataFreshness } from "../../components/ui/data-freshness";
 import { EmptyState } from "../../components/ui/empty-state";
 import { ErrorState } from "../../components/ui/error-state";
 import { Input } from "../../components/ui/input";
 import { LoadingState } from "../../components/ui/loading-state";
+import { MetricCard } from "../../components/ui/metric-card";
 import { Panel } from "../../components/ui/panel";
 import { CopyableText } from "../../components/ui/copy-button";
 import { useAccessContext } from "../../hooks/useAccessContext";
@@ -131,6 +133,21 @@ export function buildPostmortemMarkdown(data: IncidentDetailResponse): string {
 
 const LINKED_EVENT_TYPES = new Set(["alert_fired", "alert_resolved"]);
 
+function formatElapsedMs(startMs: number | undefined, endMs: number | undefined): string {
+  if (startMs === undefined || endMs === undefined || endMs < startMs) return "—";
+  const totalMinutes = Math.floor((endMs - startMs) / 60_000);
+  if (totalMinutes < 1) return "<1m";
+  if (totalMinutes < 60) return `${totalMinutes}m`;
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  if (hours < 24) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`;
+}
+
+type TimelineCategory = "all" | "notes" | "status" | "alerts";
+
 export function IncidentDetailPage() {
   const { tenantId } = useTenantContext();
   const { canMutateIncidents, isElevated, elevation } = useAccessContext();
@@ -145,6 +162,8 @@ export function IncidentDetailPage() {
   const [escalateTarget, setEscalateTarget] = useState("secondary-oncall");
   const [escalateReason, setEscalateReason] = useState("Responder escalation");
   const [confirmResolveOpen, setConfirmResolveOpen] = useState(false);
+  const [timelineCategory, setTimelineCategory] = useState<TimelineCategory>("all");
+  const [timelineNewestFirst, setTimelineNewestFirst] = useState(false);
   const [selectedTopoService, setSelectedTopoService] = useState<string | null>(null);
   const [topoEdgePopover, setTopoEdgePopover] = useState<{
     edge: TopologyEdge;
@@ -158,7 +177,7 @@ export function IncidentDetailPage() {
     retry?: () => void;
   }>({ status: "idle", message: "" });
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, dataUpdatedAt, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["incident", tenantId, incidentId],
     queryFn: () => runtime.incidents.get(tenantId, incidentId),
     retry: (failureCount, err) =>
@@ -319,6 +338,7 @@ export function IncidentDetailPage() {
     data: topologyData,
     isLoading: topoLoading,
     isError: topoError,
+    refetch: refetchTopo,
   } = useQuery({
     queryKey: ["topology-impact", tenantId, data?.impacted_service, triggeredAtMs, resolvedAtMs],
     queryFn: () => {
@@ -327,7 +347,7 @@ export function IncidentDetailPage() {
       }
       return runtime.topology.get(tenantId, {
         service: data.impacted_service,
-        from: triggeredAtMs,
+        from: Math.max(0, triggeredAtMs - 15 * 60_000),
         to: resolvedAtMs ?? Date.now(),
       });
     },
@@ -370,6 +390,25 @@ export function IncidentDetailPage() {
   }
 
   const returnTo = readReturnContext();
+  const trigMs = parseTimestampMs(data.triggered_at);
+  const ackMs = parseTimestampMs(data.acknowledged_at);
+  const resMs = parseTimestampMs(data.resolved_at);
+  const durationLabel = formatElapsedMs(trigMs, resMs ?? (trigMs !== undefined ? Date.now() : undefined));
+  const ttaLabel = formatElapsedMs(trigMs, ackMs);
+  const ttrLabel = formatElapsedMs(trigMs, resMs);
+
+  const visibleTimeline = [...data.timeline]
+    .filter((ev) => {
+      if (timelineCategory === "all") return true;
+      if (timelineCategory === "notes") return ev.event_type === "comment";
+      if (timelineCategory === "alerts") return LINKED_EVENT_TYPES.has(ev.event_type);
+      return ev.event_type !== "comment" && !LINKED_EVENT_TYPES.has(ev.event_type);
+    })
+    .sort((a, b) => {
+      const dt = (Date.parse(a.event_time) - Date.parse(b.event_time)) * (timelineNewestFirst ? -1 : 1);
+      if (dt !== 0) return dt;
+      return a.event_type.localeCompare(b.event_type) || a.actor.localeCompare(b.actor);
+    });
 
   return (
     <section className="page-stack">
@@ -401,6 +440,7 @@ export function IncidentDetailPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <DataFreshness dataUpdatedAt={dataUpdatedAt} viewMode="live" />
           {canMutateIncidents && data.status === "triggered" && (
             <Button
               variant="secondary"
@@ -551,6 +591,17 @@ export function IncidentDetailPage() {
         onCancel={() => setConfirmResolveOpen(false)}
       />
 
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Incident response summary">
+        <MetricCard label="Duration" value={durationLabel} tone="info" />
+        <MetricCard label="Time to Acknowledge" value={ttaLabel} tone="info" />
+        <MetricCard
+          label="Time to Resolve"
+          value={ttrLabel}
+          tone={resMs !== undefined ? "good" : "neutral"}
+        />
+        <MetricCard label="Timeline Events" value={data.timeline.length} tone="info" />
+      </section>
+
       <Panel>
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
@@ -693,12 +744,62 @@ export function IncidentDetailPage() {
               )}
             </div>
           </div>
+          {data.triggered_by_rule_id && (
+            <div className="col-span-2">
+              <div className="field-label">Triggered by rule</div>
+              <div className="mt-1">
+                <Link
+                  to="/alerts/$ruleId"
+                  params={{ ruleId: data.triggered_by_rule_id }}
+                  className="text-[var(--brand)] hover:underline"
+                >
+                  {data.rule_name ?? data.triggered_by_rule_id}
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </Panel>
 
       <Panel>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold">Timeline</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold m-0">Timeline</h3>
+            <fieldset
+              className="m-0 min-w-0 border-0 p-0 flex flex-wrap items-center gap-1"
+              aria-label="Filter timeline events"
+            >
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "notes", label: "Notes" },
+                  { id: "status", label: "Status" },
+                  { id: "alerts", label: "Alerts" },
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => setTimelineCategory(cat.id)}
+                  className={[
+                    "px-2 py-0.5 text-xs border rounded transition-colors",
+                    timelineCategory === cat.id
+                      ? "border-[var(--brand)] text-[var(--brand)] font-semibold"
+                      : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]",
+                  ].join(" ")}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </fieldset>
+            <Button
+              variant="ghost"
+              className="h-6 px-2 text-xs"
+              onClick={() => setTimelineNewestFirst((prev) => !prev)}
+            >
+              {timelineNewestFirst ? "Newest first" : "Oldest first"}
+            </Button>
+          </div>
           {/* OBS-19-05: reviewers in different zones see which zone the times are shown in. */}
           <span className="text-xs text-[var(--muted)]" data-testid="timeline-time-zone">
             Times in {displayZone(format)}
@@ -733,58 +834,52 @@ export function IncidentDetailPage() {
           </form>
         )}
         <div className="space-y-3">
-          {[...data.timeline]
-            .sort((a, b) => {
-              const dt = Date.parse(a.event_time) - Date.parse(b.event_time);
-              if (dt !== 0) return dt;
-              return a.event_type.localeCompare(b.event_type) || a.actor.localeCompare(b.actor);
-            })
-            .map((event: IncidentEventItem & { clock_uncertain?: boolean }) => {
-              const showLink = LINKED_EVENT_TYPES.has(event.event_type) && data.triggered_by_rule_id !== null;
-              const parsedEventMs = Date.parse(event.event_time);
-              const isoEventTime = Number.isFinite(parsedEventMs)
-                ? new Date(parsedEventMs).toISOString()
-                : undefined;
-              const isClockUncertain =
-                Boolean(event.clock_uncertain) ||
-                (Number.isFinite(parsedEventMs) && parsedEventMs > Date.now() + 60_000);
-              return (
-                <div key={`${event.event_time}-${event.event_type}-${event.actor}`} className="flex gap-3">
-                  <div className="font-mono text-base leading-none text-[var(--muted)] w-4 flex-shrink-0">
-                    {eventGlyph(event.event_type)}
+          {visibleTimeline.map((event: IncidentEventItem & { clock_uncertain?: boolean }) => {
+            const showLink = LINKED_EVENT_TYPES.has(event.event_type) && data.triggered_by_rule_id !== null;
+            const parsedEventMs = Date.parse(event.event_time);
+            const isoEventTime = Number.isFinite(parsedEventMs)
+              ? new Date(parsedEventMs).toISOString()
+              : undefined;
+            const isClockUncertain =
+              Boolean(event.clock_uncertain) ||
+              (Number.isFinite(parsedEventMs) && parsedEventMs > Date.now() + 60_000);
+            return (
+              <div key={`${event.event_time}-${event.event_type}-${event.actor}`} className="flex gap-3">
+                <div className="font-mono text-base leading-none text-[var(--muted)] w-4 flex-shrink-0">
+                  {eventGlyph(event.event_type)}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium capitalize">
+                      {event.event_type.replace(/_/g, " ")}
+                    </span>
+                    <time
+                      className="text-xs text-[var(--muted)]"
+                      dateTime={isoEventTime}
+                      title={isoEventTime ?? event.event_time}
+                    >
+                      {safeFormatTimestamp(event.event_time, format)}
+                    </time>
+                    {isClockUncertain && <Badge tone="warn">Clock uncertain</Badge>}
                   </div>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium capitalize">
-                        {event.event_type.replace(/_/g, " ")}
-                      </span>
-                      <time
-                        className="text-xs text-[var(--muted)]"
-                        dateTime={isoEventTime}
-                        title={isoEventTime ?? event.event_time}
+                  {event.message && <p className="text-sm text-[var(--muted)] mt-0.5">{event.message}</p>}
+                  <div className="flex items-center gap-3">
+                    <p className="text-xs text-[var(--muted)]">by {event.actor}</p>
+                    {showLink && data.triggered_by_rule_id && (
+                      <Link
+                        to="/alerts/$ruleId"
+                        params={{ ruleId: data.triggered_by_rule_id }}
+                        className="text-xs text-[var(--brand)] hover:underline"
                       >
-                        {safeFormatTimestamp(event.event_time, format)}
-                      </time>
-                      {isClockUncertain && <Badge tone="warn">Clock uncertain</Badge>}
-                    </div>
-                    {event.message && <p className="text-sm text-[var(--muted)] mt-0.5">{event.message}</p>}
-                    <div className="flex items-center gap-3">
-                      <p className="text-xs text-[var(--muted)]">by {event.actor}</p>
-                      {showLink && data.triggered_by_rule_id && (
-                        <Link
-                          to="/alerts/$ruleId"
-                          params={{ ruleId: data.triggered_by_rule_id }}
-                          className="text-xs text-[var(--brand)] hover:underline"
-                        >
-                          → View rule
-                        </Link>
-                      )}
-                    </div>
+                        → View rule
+                      </Link>
+                    )}
                   </div>
                 </div>
-              );
-            })}
-          {data.timeline.length === 0 && <p className="text-sm text-[var(--muted)]">No timeline events.</p>}
+              </div>
+            );
+          })}
+          {visibleTimeline.length === 0 && <p className="text-sm text-[var(--muted)]">No timeline events.</p>}
         </div>
       </Panel>
 
@@ -940,7 +1035,12 @@ export function IncidentDetailPage() {
           {topoLoading ? (
             <LoadingState>Loading topology…</LoadingState>
           ) : topoError ? (
-            <p className="text-sm text-[var(--muted)]">Could not load topology data.</p>
+            <div className="flex items-center gap-3 text-sm text-[var(--muted)]">
+              <span>Could not load topology data.</span>
+              <Button variant="secondary" onClick={() => void refetchTopo()}>
+                Retry
+              </Button>
+            </div>
           ) : (
             <div className="relative" style={{ height: 320 }}>
               {topoEdgePopover && (

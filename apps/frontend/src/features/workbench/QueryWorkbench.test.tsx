@@ -41,9 +41,12 @@ vi.mock("../../api/nlq", () => ({
   completeNlqQuery: vi.fn(),
 }));
 
-const { mockGetConfig, mockCreateDashboard } = vi.hoisted(() => ({
+const { mockGetConfig, mockCreateDashboard, mockUseTenantContext } = vi.hoisted(() => ({
   mockGetConfig: vi.fn(),
   mockCreateDashboard: vi.fn(),
+  mockUseTenantContext: vi.fn((): { tenantId: string; environment?: string } => ({
+    tenantId: "test-tenant",
+  })),
 }));
 
 vi.mock("../../hooks/useRuntime", () => ({
@@ -77,7 +80,7 @@ vi.mock("../../hooks/useGlobalDateRange", () => ({
 }));
 
 vi.mock("../../hooks/useTenantContext", () => ({
-  useTenantContext: () => ({ tenantId: "test-tenant" }),
+  useTenantContext: mockUseTenantContext,
   TenantContextProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
@@ -160,6 +163,7 @@ const REMOTE_CONFIG = {
 };
 
 beforeEach(() => {
+  mockUseTenantContext.mockReturnValue({ tenantId: "test-tenant" });
   mockGetConfig.mockResolvedValue(REMOTE_CONFIG);
 });
 
@@ -448,5 +452,89 @@ describe("QueryWorkbench", () => {
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm Reset" }));
     expect(screen.getByTestId("workbench-block-list").children).toHaveLength(3);
+  });
+
+  test("threads environment filter per ADR-031, records duration and row count, renders markdown preview, copy buttons, duplicate, share link, export/import, and clear results", async () => {
+    mockUseTenantContext.mockReturnValue({ tenantId: "test-tenant", environment: "prod" });
+    mockSubmit.mockResolvedValue(FRAME_RESPONSE);
+
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:wb");
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    renderWorkbench();
+
+    // Execute metrics block with environment="prod" threaded into baseIr.filters
+    const metricsBlock = screen.getByTestId("workbench-block-metrics");
+    fireEvent.change(within(metricsBlock).getByRole("textbox"), { target: { value: "p95 latency" } });
+    fireEvent.click(within(metricsBlock).getByTestId("workbench-run-metrics"));
+    await waitFor(() =>
+      expect(within(metricsBlock).getByTestId("workbench-results-frame")).toBeInTheDocument(),
+    );
+
+    expect(mockSubmit).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({
+        base_ir: expect.objectContaining({
+          filters: expect.arrayContaining([{ field: "environment", op: "=", value: "prod" }]),
+        }),
+      }),
+    );
+
+    // Duration & row count metadata badges + Export JSON on block + Copy NLQ IR & SQL buttons
+    expect(within(metricsBlock).getByText("1 row")).toBeInTheDocument();
+    expect(within(metricsBlock).getByText(/\d+ms/)).toBeInTheDocument();
+
+    fireEvent.click(within(metricsBlock).getByText("Show query details"));
+    expect(within(metricsBlock).getByRole("button", { name: "Copy NLQ IR" })).toBeInTheDocument();
+    expect(within(metricsBlock).getByRole("button", { name: "Copy SQL" })).toBeInTheDocument();
+
+    fireEvent.click(within(metricsBlock).getByRole("button", { name: "Export JSON" }));
+    expect(createObjectUrlSpy).toHaveBeenCalledWith(expect.any(Blob));
+
+    // Duplicate block inserts a copy right below
+    fireEvent.click(within(metricsBlock).getByRole("button", { name: "Duplicate" }));
+    expect(screen.getByTestId("workbench-block-list").children).toHaveLength(4);
+
+    // Markdown block renders MarkdownContent preview (headings & lists)
+    fireEvent.click(screen.getByRole("button", { name: "+ Markdown" }));
+    const mdNotes = screen.getByLabelText("Markdown note");
+    fireEvent.change(mdNotes, { target: { value: "## Incident Hypothesis\n- Check **timeout**" } });
+    expect(screen.getByRole("heading", { level: 3, name: "Incident Hypothesis" })).toBeInTheDocument();
+    expect(screen.getByText("timeout").tagName).toBe("STRONG");
+
+    // Copy share link
+    fireEvent.click(screen.getByRole("button", { name: "Copy share link" }));
+    await waitFor(() => expect(writeTextMock).toHaveBeenCalledWith(window.location.href));
+    expect(screen.getByRole("button", { name: /Copied/i })).toBeInTheDocument();
+
+    // Clear results resets block results to idle
+    fireEvent.click(screen.getByRole("button", { name: "Clear results" }));
+    expect(within(metricsBlock).queryByTestId("workbench-results-frame")).not.toBeInTheDocument();
+
+    // Toolbar Export JSON + Import JSON
+    fireEvent.click(screen.getByRole("button", { name: "Export notebook JSON" }));
+    expect(createObjectUrlSpy).toHaveBeenCalledTimes(2);
+
+    const importedNotebook = {
+      version: 1,
+      title: "Imported Notebook",
+      activeBlockId: "logs-imp",
+      blocks: [{ id: "logs-imp", signal: "logs", mode: "nlq", draft: "errors", collapsed: false }],
+    };
+    const goodFile = new File([JSON.stringify(importedNotebook)], "nb.json", { type: "application/json" });
+    const importInput = screen.getByLabelText("Import notebook JSON") as HTMLInputElement;
+    Object.defineProperty(importInput, "files", { value: [goodFile], configurable: true });
+    fireEvent.change(importInput);
+    expect(await screen.findByRole("heading", { name: "Imported Notebook" })).toBeInTheDocument();
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+    clickSpy.mockRestore();
   });
 });

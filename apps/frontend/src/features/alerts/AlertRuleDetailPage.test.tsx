@@ -232,3 +232,51 @@ test("renders Back to alerts link, firing trend chart, small-rate precision, and
   expect(screen.getByText(/checkout-oncall/)).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "Firing trend chart" })).toBeInTheDocument();
 });
+
+test("handles warn severity, renders service/channels/auto-trigger/pivots, chart axis & legend, and validates runbook URL", async () => {
+  mockRule({
+    ...sampleRule,
+    severity: "warn",
+    service_name: "checkout",
+    notification_channels: ["PagerDuty", "Slack #ops"],
+    auto_trigger_incident: true,
+  } as AlertRuleDetailResponse);
+
+  renderPage();
+  await waitFor(() => screen.getByRole("heading", { level: 1, name: "High CPU Alert" }));
+
+  // Service link & metadata
+  expect(screen.getByRole("link", { name: "checkout" })).toHaveAttribute("href", "/services/checkout");
+  expect(screen.getByText("PagerDuty, Slack #ops")).toBeInTheDocument();
+  expect(screen.getByText("Enabled")).toBeInTheDocument();
+
+  // Cross-signal quick links
+  expect(screen.getByRole("link", { name: /View metric/i })).toHaveAttribute(
+    "href",
+    expect.stringContaining("/metrics?"),
+  );
+  expect(screen.getByRole("link", { name: /View logs/i })).toHaveAttribute(
+    "href",
+    expect.stringContaining("/logs?"),
+  );
+  expect(screen.getByRole("link", { name: /View traces/i })).toHaveAttribute(
+    "href",
+    expect.stringContaining("/traces?"),
+  );
+
+  // Firing trend chart legend & axis labels
+  expect(screen.getByText("Threshold")).toBeInTheDocument();
+  expect(screen.getByText("Active")).toBeInTheDocument();
+  expect(screen.getByText("Resolved")).toBeInTheDocument();
+
+  // Runbook validation rejects javascript: URL
+  fireEvent.click(screen.getByRole("button", { name: "Edit runbook URL" }));
+  const input = screen.getByLabelText("Runbook URL");
+  fireEvent.change(input, { target: { value: "javascript:alert(1)" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/valid http\(s\) URL/i);
+
+  // Escape cancels runbook editing
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.queryByLabelText("Runbook URL")).not.toBeInTheDocument();
+});

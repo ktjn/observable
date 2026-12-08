@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, test, vi, beforeEach } from "vitest";
 import type * as dashboardsApi from "../api/dashboards";
@@ -291,4 +291,84 @@ test("supports search, visibility filter, clone, clickable heading link, ErrorSt
 
   fireEvent.click(screen.getByRole("button", { name: "Export" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(/Export failed/i);
+});
+
+test("renders dashboard summary strip, DataFreshness, signal-kind badges, template creation, and clone feedback", async () => {
+  const richDashboard: dashboardsApi.Dashboard = {
+    ...sampleDashboard,
+    dashboard_id: "dash-rich",
+    name: "Service Overview",
+    visibility: "public",
+    panels: [
+      sampleDashboard.panels[0],
+      {
+        panel_id: "panel-2",
+        title: "Latency P95",
+        panel_kind: "query",
+        query_kind: "metrics",
+        service: "checkout",
+        filters: {},
+        query_text: "p95 latency",
+        layout: { x: 6, y: 0, w: 6, h: 4 },
+        time_range: { mode: "preset", preset: "1h" },
+      },
+      {
+        panel_id: "panel-3",
+        title: "Runbook",
+        panel_kind: "text",
+        filters: {},
+        content: "## Notes",
+        layout: { x: 0, y: 4, w: 12, h: 2 },
+        time_range: { mode: "global" },
+      },
+    ],
+  };
+
+  listMock.mockResolvedValue({ items: [sampleDashboard, richDashboard] });
+  createMock.mockResolvedValue({
+    ...richDashboard,
+    dashboard_id: "dash-red",
+    name: "Checkout RED",
+  });
+
+  renderPage();
+
+  await screen.findByText("Service Overview");
+  expect(screen.getByTestId("data-freshness")).toBeInTheDocument();
+
+  const summary = screen.getByRole("region", { name: "Dashboard summary" });
+  expect(within(summary).getByText("Total Dashboards")).toBeInTheDocument();
+  expect(within(summary).getByText("2")).toBeInTheDocument();
+  expect(within(summary).getByText("Total Panels")).toBeInTheDocument();
+  expect(within(summary).getByText("4")).toBeInTheDocument();
+  expect(within(summary).getByText("Public")).toBeInTheDocument();
+  expect(within(summary).getByText("Private")).toBeInTheDocument();
+
+  expect(screen.getAllByText("logs").length).toBeGreaterThanOrEqual(1);
+  expect(screen.getByText("metrics")).toBeInTheDocument();
+  expect(screen.getByText("text")).toBeInTheDocument();
+
+  fireEvent.click(screen.getAllByRole("button", { name: "Clone" })[0]);
+  expect(await screen.findByText(/Cloned dashboard/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "New dashboard" }));
+  fireEvent.change(screen.getByLabelText("Dashboard template"), { target: { value: "service-red" } });
+  fireEvent.change(screen.getByRole("textbox", { name: "New dashboard name" }), {
+    target: { value: "Checkout RED" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+  await waitFor(() =>
+    expect(createMock).toHaveBeenCalledWith(
+      "test-tenant",
+      expect.objectContaining({
+        name: "Checkout RED",
+        panels: expect.arrayContaining([
+          expect.objectContaining({ query_kind: "metrics" }),
+          expect.objectContaining({ query_kind: "logs" }),
+          expect.objectContaining({ query_kind: "traces" }),
+        ]),
+      }),
+    ),
+  );
 });

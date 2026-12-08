@@ -1,3 +1,5 @@
+import { MarkdownContent } from "../../components/shared/MarkdownContent";
+import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Panel } from "../../components/ui/panel";
 import { downloadCsv } from "../../utils/csv";
@@ -23,6 +25,7 @@ interface Props {
   onToggleCollapsed: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  onDuplicate?: () => void;
   onRemove?: () => void;
   onPromote?: () => void;
   onRun: () => void;
@@ -66,6 +69,7 @@ export function NotebookBlock({
   onToggleCollapsed,
   onMoveUp,
   onMoveDown,
+  onDuplicate,
   onRemove,
   onPromote,
   onRun,
@@ -73,6 +77,7 @@ export function NotebookBlock({
   const isMarkdown = signal === "markdown";
   const frameResult =
     runtime.status === "result" && runtime.response.type === "frame" ? runtime.response.frame : null;
+  const rowCount = frameResult && Array.isArray(frameResult.data) ? frameResult.data.length : 0;
 
   function handleExportCsv() {
     if (!frameResult || !Array.isArray(frameResult.data) || frameResult.data.length === 0) return;
@@ -80,6 +85,17 @@ export function NotebookBlock({
     const headers = Object.keys(rows[0]);
     const csvRows = rows.map((row) => headers.map((h) => String(row[h] ?? "")));
     downloadCsv(`workbench-${id}.csv`, headers, csvRows);
+  }
+
+  function handleExportJson() {
+    if (!frameResult || !Array.isArray(frameResult.data)) return;
+    const blob = new Blob([JSON.stringify(frameResult.data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `workbench-${id}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -131,6 +147,11 @@ export function NotebookBlock({
           <Button variant="secondary" className="min-h-8 px-2 text-xs" onClick={onToggleCollapsed}>
             {collapsed ? "Expand" : "Collapse"}
           </Button>
+          {onDuplicate && (
+            <Button variant="ghost" className="min-h-7 px-2 text-xs" onClick={onDuplicate}>
+              Duplicate
+            </Button>
+          )}
           {canRemove && onRemove && (
             <Button variant="ghost" className="min-h-7 px-2 text-xs text-[var(--bad)]" onClick={onRemove}>
               Remove
@@ -154,8 +175,8 @@ export function NotebookBlock({
             className="min-h-[84px] w-full resize-y border border-[var(--border)] bg-[var(--surface-1)] p-2 font-mono text-xs text-[var(--text)]"
           />
           {draft.trim() && (
-            <div className="whitespace-pre-wrap rounded border border-[var(--border)] bg-[var(--surface-inset)] p-2 text-xs text-[var(--text)]">
-              {draft}
+            <div className="rounded border border-[var(--border)] bg-[var(--surface-inset)] p-2">
+              <MarkdownContent content={draft} emptyText="Empty markdown block." />
             </div>
           )}
         </div>
@@ -207,9 +228,18 @@ export function NotebookBlock({
               </Button>
             )}
             {frameResult && (
-              <Button variant="secondary" className="min-h-7 px-2 text-xs" onClick={handleExportCsv}>
-                Export CSV
-              </Button>
+              <>
+                <Button variant="secondary" className="min-h-7 px-2 text-xs" onClick={handleExportCsv}>
+                  Export CSV
+                </Button>
+                <Button variant="secondary" className="min-h-7 px-2 text-xs" onClick={handleExportJson}>
+                  Export JSON
+                </Button>
+                <Badge tone="neutral">{rowCount === 1 ? "1 row" : `${rowCount} rows`}</Badge>
+                {runtime.status === "result" && typeof runtime.durationMs === "number" && (
+                  <Badge tone="neutral">{runtime.durationMs}ms</Badge>
+                )}
+              </>
             )}
           </div>
           <NotebookResults runtime={runtime} />

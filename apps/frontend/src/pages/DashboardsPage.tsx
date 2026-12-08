@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import type {
+  CreateDashboardRequest,
   Dashboard,
   DashboardExport,
   DashboardPanelTimeRange,
@@ -11,14 +12,96 @@ import type { Preset } from "../router";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
+import { DataFreshness } from "../components/ui/data-freshness";
 import { EmptyState } from "../components/ui/empty-state";
 import { ErrorState } from "../components/ui/error-state";
 import { LoadingState } from "../components/ui/loading-state";
+import { MetricCard } from "../components/ui/metric-card";
 import { Select, SelectOption } from "../components/ui/select";
 import { useTenantContext } from "../hooks/useTenantContext";
 import { useRuntime } from "../hooks/useRuntime";
 import { useOptionalTimeDisplay } from "../lib/timeDisplay";
 import { formatTimestamp, isoToNs } from "../utils/formatTimestamp";
+
+type DashboardStarterTemplate = "blank" | "service-red" | "error-triage";
+
+function starterPanelsForTemplate(template: DashboardStarterTemplate): CreateDashboardRequest["panels"] {
+  if (template === "service-red") {
+    return [
+      {
+        title: "Latency & Throughput",
+        panel_kind: "query",
+        query_kind: "metrics",
+        query_text: "request latency p95 and request rate by service",
+        filters: {},
+        preset: "1h",
+        layout: { x: 0, y: 0, w: 6, h: 4 },
+        time_range: { mode: "preset", preset: "1h" },
+      },
+      {
+        title: "Error Logs",
+        panel_kind: "query",
+        query_kind: "logs",
+        query_text: "error logs over time",
+        filters: { status_filter: "error" },
+        preset: "1h",
+        layout: { x: 6, y: 0, w: 6, h: 4 },
+        time_range: { mode: "preset", preset: "1h" },
+      },
+      {
+        title: "Slow Error Traces",
+        panel_kind: "query",
+        query_kind: "traces",
+        query_text: "slow or error traces",
+        filters: { status_filter: "error" },
+        preset: "1h",
+        layout: { x: 0, y: 4, w: 12, h: 4 },
+        time_range: { mode: "preset", preset: "1h" },
+      },
+    ];
+  }
+  if (template === "error-triage") {
+    return [
+      {
+        title: "Recent Error Logs",
+        panel_kind: "query",
+        query_kind: "logs",
+        query_text: "recent error logs",
+        filters: { status_filter: "error" },
+        preset: "1h",
+        layout: { x: 0, y: 0, w: 6, h: 4 },
+        time_range: { mode: "preset", preset: "1h" },
+      },
+      {
+        title: "Failed Traces",
+        panel_kind: "query",
+        query_kind: "traces",
+        query_text: "failed traces",
+        filters: { status_filter: "error" },
+        preset: "1h",
+        layout: { x: 6, y: 0, w: 6, h: 4 },
+        time_range: { mode: "preset", preset: "1h" },
+      },
+      {
+        title: "Triage Notes",
+        panel_kind: "text",
+        content: "## Triage Checklist\n- Verify recent deployments\n- Inspect failing endpoints",
+        filters: {},
+        preset: null,
+        layout: { x: 0, y: 4, w: 12, h: 3 },
+      },
+    ];
+  }
+  return [
+    {
+      title: "Notes",
+      panel_kind: "text",
+      content: "Add a chart or notes to get started.",
+      filters: {},
+      preset: null,
+    },
+  ];
+}
 
 export default function DashboardsPage() {
   const { tenantId } = useTenantContext();
@@ -28,6 +111,7 @@ export default function DashboardsPage() {
   const { format } = useOptionalTimeDisplay();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
   const [searchText, setSearchText] = useState("");
   const [visibilityFilter, setVisibilityFilter] = useState<"all" | "private" | "public">("all");
   const [sortBy, setSortBy] = useState<"newest" | "name" | "panels">("newest");
@@ -35,10 +119,11 @@ export default function DashboardsPage() {
   // Create affordance state
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
+  const [createTemplate, setCreateTemplate] = useState<DashboardStarterTemplate>("blank");
   const [createSubmitting, setCreateSubmitting] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, dataUpdatedAt, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["dashboards", tenantId],
     queryFn: () => runtime.dashboards.list(tenantId),
   });
@@ -74,11 +159,13 @@ export default function DashboardsPage() {
           time_range: p.time_range as DashboardPanelTimeRange,
         })),
       }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       setActionError(null);
+      setActionStatus(`Cloned dashboard as "${created.name}".`);
       queryClient.invalidateQueries({ queryKey: ["dashboards", tenantId] });
     },
     onError: (err) => {
+      setActionStatus(null);
       setActionError(err instanceof Error ? err.message : "Clone failed");
     },
   });
@@ -90,20 +177,13 @@ export default function DashboardsPage() {
     try {
       const created = await runtime.dashboards.create(tenantId, {
         name: newName.trim(),
-        panels: [
-          {
-            title: "Notes",
-            panel_kind: "text",
-            content: "Add a chart or notes to get started.",
-            filters: {},
-            preset: null,
-          },
-        ],
+        panels: starterPanelsForTemplate(createTemplate),
       });
       await queryClient.invalidateQueries({ queryKey: ["dashboards", tenantId] });
       router.navigate({ to: `/dashboards/${created.dashboard_id}` });
       setCreating(false);
       setNewName("");
+      setCreateTemplate("blank");
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : "Create failed");
     } finally {
@@ -114,6 +194,7 @@ export default function DashboardsPage() {
   function handleCancelCreate() {
     setCreating(false);
     setNewName("");
+    setCreateTemplate("blank");
     setCreateError(null);
   }
 
@@ -135,13 +216,15 @@ export default function DashboardsPage() {
 
   async function handleImportFile(e: React.ChangeEvent<HTMLInputElement>) {
     setActionError(null);
+    setActionStatus(null);
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
       const payload: DashboardExport = JSON.parse(text);
-      await runtime.dashboards.import(tenantId, payload);
+      const imported = await runtime.dashboards.import(tenantId, payload);
       await queryClient.invalidateQueries({ queryKey: ["dashboards", tenantId] });
+      setActionStatus(`Imported dashboard "${imported.name}".`);
     } catch (err) {
       setActionError(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -149,9 +232,14 @@ export default function DashboardsPage() {
     }
   }
 
+  const allDashboards = data?.items ?? [];
+  const totalPanels = allDashboards.reduce((sum, d) => sum + d.panels.length, 0);
+  const publicCount = allDashboards.filter((d) => d.visibility === "public").length;
+  const privateCount = allDashboards.filter((d) => d.visibility !== "public").length;
+
   const visibleDashboards = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    const list = (data?.items ?? []).filter((d) => {
+    const list = allDashboards.filter((d) => {
       if (visibilityFilter !== "all" && d.visibility !== visibilityFilter) return false;
       if (q && !d.name.toLowerCase().includes(q)) return false;
       return true;
@@ -161,16 +249,19 @@ export default function DashboardsPage() {
       if (sortBy === "panels") return b.panels.length - a.panels.length;
       return Date.parse(b.created_at) - Date.parse(a.created_at);
     });
-  }, [data?.items, searchText, visibilityFilter, sortBy]);
+  }, [allDashboards, searchText, visibilityFilter, sortBy]);
 
   return (
     <section className="page-stack">
       <div className="page-header">
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Saved Views</div>
-          <h1>Dashboards</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1>Dashboards</h1>
+            <DataFreshness dataUpdatedAt={dataUpdatedAt} />
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {creating ? (
             <>
               <input
@@ -184,6 +275,16 @@ export default function DashboardsPage() {
                 // biome-ignore lint/a11y/noAutofocus: revealed on demand by "New dashboard", so moving focus here is the expected behaviour rather than a surprise on page load
                 autoFocus
               />
+              <Select
+                aria-label="Dashboard template"
+                value={createTemplate}
+                onChange={(e) => setCreateTemplate(e.target.value as DashboardStarterTemplate)}
+                className="max-w-[150px]"
+              >
+                <SelectOption value="blank">Blank</SelectOption>
+                <SelectOption value="service-red">Service RED</SelectOption>
+                <SelectOption value="error-triage">Error Triage</SelectOption>
+              </Select>
               <Button onClick={handleCreate} disabled={createSubmitting}>
                 {createSubmitting ? "Creating…" : "Create"}
               </Button>
@@ -215,6 +316,31 @@ export default function DashboardsPage() {
         <p role="alert" className="text-sm text-[var(--bad)]">
           {actionError}
         </p>
+      )}
+      {actionStatus && (
+        <div
+          role="status"
+          className="flex items-center justify-between border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--good)]"
+        >
+          <span>{actionStatus}</span>
+          <button
+            type="button"
+            onClick={() => setActionStatus(null)}
+            aria-label="Dismiss status"
+            className="text-[var(--muted)] hover:text-[var(--text)]"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {allDashboards.length > 0 && (
+        <section aria-label="Dashboard summary" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <MetricCard label="Total Dashboards" value={allDashboards.length} />
+          <MetricCard label="Total Panels" value={totalPanels} />
+          <MetricCard label="Public" value={publicCount} tone={publicCount > 0 ? "info" : "neutral"} />
+          <MetricCard label="Private" value={privateCount} />
+        </section>
       )}
 
       {(data?.items.length ?? 0) > 0 && (
@@ -321,17 +447,25 @@ function DashboardCard({
   clonePending: boolean;
 }) {
   const panelCount = dashboard.panels.length;
+  const signalKinds = Array.from(
+    new Set(dashboard.panels.map((p) => (p.panel_kind === "text" ? "text" : (p.query_kind ?? "query")))),
+  );
   const formattedDate = new Date(dashboard.created_at).toLocaleDateString();
   const formattedExact = formatTimestamp(isoToNs(dashboard.created_at), format);
 
   return (
     <div className="flex flex-col border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="mb-1">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase text-[var(--muted)]">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase text-[var(--muted)]">
           <span>
             {panelCount} {panelCount === 1 ? "panel" : "panels"}
           </span>
           <Badge tone="info">{dashboard.visibility}</Badge>
+          {signalKinds.map((kind) => (
+            <Badge key={kind} tone="neutral">
+              {kind}
+            </Badge>
+          ))}
         </div>
         <h2 className="m-0 text-base font-bold text-[var(--text-strong)]">
           <Link
