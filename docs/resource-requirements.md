@@ -29,6 +29,8 @@ With no active ingestion, the platform consumes approximately:
 | Frontend (nginx) | <10m | ~30 MB |
 | **Total idle** | **~500m** | **~1.95 GB** |
 
+> **Apache Iggy (ADR-050 Stage 1 baseline, before Stage 3 Compose cutover):** Under `iggy-seccomp.json` on Docker Desktop (WSL2), `apache/iggy:0.10.0` measured `~68 MiB` idle RAM (`67.97 MiB`, `0.67%` CPU, `697 ms` startup) at `IGGY_SHARDS=1` and `~190 MiB` (`190.3 MiB`, `2.49%` CPU, `717 ms` startup) at default 8 shards, compared to `147.4 MiB` (`0.17%` CPU, `2102 ms` healthy) for `redpanda:v26.3.1` (`--smp=1 --memory=512M`). Redpanda remains the active Compose/Helm runtime until ADR-050 Stage 3.
+
 ## Kubernetes (Helm)
 
 The Helm chart sets resource requests and limits for each service.

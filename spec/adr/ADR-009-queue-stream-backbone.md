@@ -5,7 +5,7 @@
 **Authors:** Gemini CLI  
 **Deciders:** Project Stakeholders  
 **Review date:** 2026-04-15  
-**Proposed replacement:** [ADR-050](ADR-050-iggy-queue-backbone.md) would replace the Redpanda/Kafka technology choice (Proposed, 2026-12-08)  
+**Superseded (technology choice):** [ADR-050](ADR-050-iggy-queue-backbone.md) replaces the Redpanda/Kafka technology choice with Apache Iggy (Accepted, 2026-12-08); ADR-009's architectural queue boundary remains in force.  
 
 ## Context
 
