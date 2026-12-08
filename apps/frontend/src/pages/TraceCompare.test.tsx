@@ -272,3 +272,41 @@ test("computes envelope duration, avoids keystroke fetches, renders ErrorState o
   fireEvent.submit(screen.getByRole("button", { name: "Compare" }).closest("form") as HTMLFormElement);
   expect(await screen.findByRole("alert")).toHaveTextContent(/Trace comparison unavailable/i);
 });
+
+test("shows percentage delta, error span details, and expands diff lists beyond 4 items", async () => {
+  const manyRightTrace: TraceResponse = {
+    trace_id: "trace-right-many",
+    events: [],
+    spans: [
+      rightTrace.spans[0],
+      ...Array.from({ length: 6 }, (_, i) => ({
+        ...rightTrace.spans[1],
+        span_id: `extra-${i}`,
+        parent_span_id: "right-root",
+        operation_name: `OP_${i + 1}`,
+        status_code: i === 0 ? ("ERROR" as const) : ("OK" as const),
+        status_message: i === 0 ? "gateway timeout" : "",
+      })),
+    ],
+  };
+
+  vi.mocked(useRuntime).mockReturnValue({
+    traces: {
+      get: vi.fn(async (_tenantId: string, traceId: string) =>
+        traceId === "trace-left" ? leftTrace : manyRightTrace,
+      ),
+    },
+  } as unknown as RuntimeApi);
+
+  render(<TraceCompare initialLeftTraceId="trace-left" initialRightTraceId="trace-right-many" />, {
+    wrapper,
+  });
+
+  await screen.findByText("Comparison summary");
+  expect(screen.getByText(/gateway timeout/)).toBeInTheDocument();
+  const expandBtn = screen.getByRole("button", { name: /\+2 more/i });
+  fireEvent.click(expandBtn);
+  expect(screen.getAllByText(/OP_6/).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getByRole("button", { name: /Show less/i })).toBeInTheDocument();
+  expect(screen.getAllByText(/\+50\.0%\)/).length).toBeGreaterThanOrEqual(1);
+});

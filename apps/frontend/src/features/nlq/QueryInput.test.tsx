@@ -217,4 +217,16 @@ describe("QueryInput", () => {
     await waitFor(() => expect(mockPrepare).toHaveBeenCalled());
     expect(mockSubmit).not.toHaveBeenCalled();
   });
+
+  test("syncs displayed text when controlled value prop changes externally", () => {
+    const { rerender } = render(<QueryInput baseIr={SERVICES_BASE_IR} value="status:ERROR" />, { wrapper });
+    const input = screen.getByRole("textbox", { name: "Query current view input" }) as HTMLInputElement;
+    expect(input.value).toBe("status:ERROR");
+
+    rerender(<QueryInput baseIr={SERVICES_BASE_IR} value="service:checkout" />);
+    expect(input.value).toBe("service:checkout");
+
+    rerender(<QueryInput baseIr={SERVICES_BASE_IR} value="" />);
+    expect(input.value).toBe("");
+  });
 });

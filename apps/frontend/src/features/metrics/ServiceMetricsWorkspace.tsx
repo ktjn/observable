@@ -69,9 +69,13 @@ export function ServiceMetricsWorkspace({
   const { fromMs, toMs, preset, setPreset, setCustomRange, clearCustomRange } = useGlobalDateRange();
   const { tenantId, environment: globalEnvironment } = useTenantContext();
   const runtime = useRuntime();
-  const [serviceName, setServiceName] = useState(initialService);
+  const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const urlService = !initialService ? (urlParams?.get("service") ?? "") : "";
+  const urlMetric = urlParams?.get("metric") ?? "";
+  const [serviceName, setServiceName] = useState(initialService || urlService);
+  const [nlqText, setNlqText] = useState("");
   const [filters, setFilters] = useState<FilterState>({
-    name: "",
+    name: urlMetric,
     type: "all",
     environment: "all",
     service: "all",
@@ -88,11 +92,24 @@ export function ServiceMetricsWorkspace({
   const hasAutoSelectedRef = useRef(false);
   const queryClient = useQueryClient();
 
-  useEffect(() => {
-    setServiceName(initialService);
-  }, [initialService]);
+  const hasAppliedUrlRangeRef = useRef(false);
 
-  const { data, isLoading, error, dataUpdatedAt } = useQuery({
+  useEffect(() => {
+    if (hasAppliedUrlRangeRef.current || typeof window === "undefined") return;
+    hasAppliedUrlRangeRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const fromParam = Number(params.get("from"));
+    const toParam = Number(params.get("to"));
+    if (Number.isFinite(fromParam) && Number.isFinite(toParam) && toParam > fromParam) {
+      setCustomRange(fromParam, toParam);
+    }
+  }, [setCustomRange]);
+
+  useEffect(() => {
+    setServiceName(initialService || urlService);
+  }, [initialService, urlService]);
+
+  const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ["service", tenantId, serviceName, "metrics"],
     queryFn: () => runtime.metrics.list(tenantId, { service: serviceName || undefined }),
     enabled: true,
@@ -247,7 +264,8 @@ export function ServiceMetricsWorkspace({
       return {
         queryKey: ["metric-group-points", tenantId, id, windowKey] as const,
         queryFn: () => runtime.metrics.points(tenantId, metric, { fromMs, toMs }),
-        refetchInterval: preset !== null ? LIVE_VIEW_REFRESH_INTERVAL_MS : false,
+        refetchInterval:
+          preset !== null && subscription.status !== "live" ? LIVE_VIEW_REFRESH_INTERVAL_MS : false,
         refetchIntervalInBackground: false,
       };
     }),
@@ -305,6 +323,7 @@ export function ServiceMetricsWorkspace({
 
   const hasActiveFilter = Boolean(
     (!lockedService && serviceName) ||
+      nlqText ||
       filters.name ||
       filters.type !== "all" ||
       filters.environment !== "all" ||
@@ -313,6 +332,7 @@ export function ServiceMetricsWorkspace({
 
   function handleClearFilters() {
     if (!lockedService) setServiceName("");
+    setNlqText("");
     setFilters({ name: "", type: "all", environment: "all", service: "all" });
   }
 
@@ -326,9 +346,10 @@ export function ServiceMetricsWorkspace({
   }
 
   function handleTogglePin(id: string) {
+    if (id === selectedMetricId) return;
     setPinnedMetricIds((prev) => {
       if (prev.includes(id)) return prev.filter((item) => item !== id);
-      if (prev.length + (selectedMetricId && selectedMetricId !== id ? 1 : 0) >= MAX_COMPARED_METRICS) {
+      if (prev.length + (selectedMetricId ? 1 : 0) >= MAX_COMPARED_METRICS) {
         return prev;
       }
       return [...prev, id];
@@ -379,11 +400,22 @@ export function ServiceMetricsWorkspace({
     }
   };
 
+  const serializedFilters = useMemo(() => {
+    const out: Array<{ field: string; op: string; value: string }> = [];
+    if (filters.name) out.push({ field: "metric_name", op: "contains", value: filters.name });
+    if (filters.type !== "all") out.push({ field: "metric_type", op: "=", value: filters.type });
+    if (filters.environment !== "all")
+      out.push({ field: "environment", op: "=", value: filters.environment });
+    if (filters.service !== "all") out.push({ field: "service_name", op: "=", value: filters.service });
+    return out;
+  }, [filters]);
+
   const currentViewConfig: MetricViewConfig = {
     service: serviceName,
     selected_metric: selectedMetricId,
     pinned_metrics: pinnedMetricIds,
     aggregation,
+    ...(serializedFilters.length > 0 ? { filters: serializedFilters } : {}),
     time_range:
       preset != null ? { mode: "preset", preset } : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
   };
@@ -394,6 +426,18 @@ export function ServiceMetricsWorkspace({
     }
     setSelectedMetricId(config.selected_metric);
     setPinnedMetricIds(Array.isArray(config.pinned_metrics) ? config.pinned_metrics : []);
+    if (Array.isArray(config.filters)) {
+      const nextFilters: FilterState = { name: "", type: "all", environment: "all", service: "all" };
+      for (const f of config.filters) {
+        if (f.field === "metric_name") nextFilters.name = f.value;
+        else if (f.field === "metric_type") nextFilters.type = f.value;
+        else if (f.field === "environment") nextFilters.environment = f.value;
+        else if (f.field === "service_name") nextFilters.service = f.value;
+      }
+      setFilters(nextFilters);
+    } else {
+      setFilters({ name: "", type: "all", environment: "all", service: "all" });
+    }
     if (
       config.aggregation === "auto" ||
       config.aggregation === "raw" ||
@@ -417,7 +461,11 @@ export function ServiceMetricsWorkspace({
   };
 
   if (isLoading) return <LoadingState>Loading service metrics…</LoadingState>;
-  if (error) return <ErrorState title="Failed to load metrics" description={String(error)} />;
+  if (error) {
+    return (
+      <ErrorState title="Failed to load metrics" description={String(error)} onRetry={() => void refetch()} />
+    );
+  }
 
   const autoAggLabel = selectedMetric
     ? resolveAggregation("auto", selectedMetric, primaryEntry?.transformed.inWindowCount ?? 2)
@@ -491,7 +539,15 @@ export function ServiceMetricsWorkspace({
           <QueryInput
             baseIr={METRICS_BASE_IR}
             serviceName={serviceName}
+            value={nlqText}
             placeholder='Filter metric series, e.g. "histogram latency metrics in prod"'
+            onSubmit={(rawText) => {
+              setNlqText(rawText);
+              if (!rawText) {
+                setFilters({ name: "", type: "all", environment: "all", service: "all" });
+                if (!lockedService) setServiceName("");
+              }
+            }}
             onIr={(ir) => {
               const next = deriveViewFiltersFromIr(ir, "metrics");
               setFilters((prev) => ({
@@ -1261,7 +1317,7 @@ function MetricDetailSidebar({
             <>
               <Link
                 to="/services/$serviceId"
-                params={{ serviceId: encodeURIComponent(metric.service_name) }}
+                params={{ serviceId: metric.service_name }}
                 className="text-[var(--brand)] hover:underline"
               >
                 Service
@@ -1289,7 +1345,11 @@ function MetricDetailSidebar({
           >
             Workbench
           </Link>
-          <Link to="/alerts" className="text-[var(--brand)] hover:underline">
+          <Link
+            to="/alerts"
+            search={{ q: metric.metric_name }}
+            className="text-[var(--brand)] hover:underline"
+          >
             Alerts
           </Link>
         </div>

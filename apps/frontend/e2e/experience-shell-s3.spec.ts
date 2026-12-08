@@ -184,7 +184,7 @@ test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
     // Authorized facet refinement preserves time range.
     const facets = page.getByRole("complementary", { name: "Trace facets" });
     await expect(facets).toContainText("channel");
-    await facets.getByRole("button", { name: /web/ }).click();
+    await facets.getByRole("button", { name: /^web \d+/ }).click();
     await expect(page.getByTestId("trace-evidence-disclosure")).toContainText("Channel: web");
 
     // Unauthorized contributing evidence is explicitly stated as withheld.
@@ -200,7 +200,7 @@ test.describe("Phase 3 S3: Visual exploration & baseline comparison", () => {
     await page.goto("/traces");
 
     const facets = page.getByRole("complementary", { name: "Trace facets" });
-    const webFacet = facets.getByRole("button", { name: /web/ });
+    const webFacet = facets.getByRole("button", { name: /^web \d+/ });
     await webFacet.focus();
     await expect(webFacet).toBeFocused();
     await page.keyboard.press("Enter");

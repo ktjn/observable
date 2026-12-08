@@ -147,7 +147,7 @@ export function SavedViewsControl<T extends AnyViewConfig = AnyViewConfig>({
       {isOpen && (
         <div
           id={listId}
-          className="absolute z-10 mt-1 w-80 border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg"
+          className="absolute right-0 z-10 mt-1 w-80 border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg"
         >
           {isError && (
             <div role="alert" className="mb-2 text-xs text-[var(--bad)]">

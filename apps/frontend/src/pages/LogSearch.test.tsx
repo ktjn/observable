@@ -605,3 +605,56 @@ test("renders left facet sidebar, include/exclude attribute chips, surrounding l
   fireEvent.click(screen.getByRole("button", { name: "Start tail mode" }));
   expect(screen.getByRole("button", { name: "Pause tail" })).toBeInTheDocument();
 });
+
+test("pushes severity filter into IR, supports pattern drilldown, sort toggle, wrap toggle, Export JSON, and buffered tail count", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  renderLogSearch();
+  await screen.findByText("checkout completed");
+
+  // Severity pill triggers IR filter push
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Filter by severity" })).getByRole("button", {
+      name: /^Error/i,
+    }),
+  );
+  await waitFor(() => {
+    expect(vi.mocked(submitNlqQuery)).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        base_ir: expect.objectContaining({
+          filters: expect.arrayContaining([
+            expect.objectContaining({ field: "severity_number", value: "17" }),
+          ]),
+        }),
+      }),
+    );
+  });
+
+  // Reset severity back to All
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Filter by severity" })).getByRole("button", { name: /^All/i }),
+  );
+  await screen.findByText("checkout completed");
+
+  // Export JSON & Wrap toggle & Sort order
+  expect(screen.getByRole("button", { name: /Export JSON/i })).toBeInTheDocument();
+  const wrapBtn = screen.getByRole("button", { name: /Wrap lines/i });
+  fireEvent.click(wrapBtn);
+  expect(wrapBtn).toHaveAttribute("aria-pressed", "true");
+
+  fireEvent.change(screen.getByLabelText("Sort logs"), { target: { value: "time_asc" } });
+
+  // Pattern drilldown switches back to Logs list and filters rows
+  fireEvent.click(screen.getByRole("button", { name: "Patterns" }));
+  const patternsTable = screen.getByTestId("log-patterns-view");
+  fireEvent.click(within(patternsTable).getByRole("button", { name: /payment failed/i }));
+  await waitFor(() => {
+    expect(screen.queryByTestId("log-patterns-view")).not.toBeInTheDocument();
+  });
+  expect(screen.getByText("payment failed")).toBeInTheDocument();
+  expect(screen.queryByText("checkout completed")).not.toBeInTheDocument();
+
+  // Clear filters resets everything
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  await waitFor(() => expect(screen.getByText("checkout completed")).toBeInTheDocument());
+});

@@ -427,3 +427,69 @@ test("renders left facet sidebar, P50/P95/P99 latency summary, sort control, Exp
     expect.stringMatching(/\/traces\/compare\?/),
   );
 });
+
+test("pushes status_code != ERROR for OK filter, shows compare Clear button, and adds pivot links in TraceContextSidebar", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  vi.mocked(submitNlqQuery).mockResolvedValue(
+    nlqFrameWith([
+      {
+        ...nlqTraceRows[0],
+        trace_id: "trace-ok-1",
+        root_service: "checkout",
+        root_operation: "GET /checkout",
+        status_code: "OK",
+        duration_ms: 15,
+      },
+      {
+        ...nlqTraceRows[0],
+        trace_id: "trace-err-1",
+        root_service: "payments",
+        root_operation: "POST /pay",
+        status_code: "ERROR",
+        duration_ms: 45,
+      },
+    ]),
+  );
+
+  renderTraceSearch();
+  await screen.findByText("trace-ok-1");
+
+  // Selecting single compare trace shows 1/2 badge + Clear button
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select trace-ok-1 for compare" }));
+  expect(screen.getByText(/1\/2 selected/i)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Clear compare selection/i }));
+  expect(screen.queryByText(/1\/2 selected/i)).not.toBeInTheDocument();
+
+  // Clicking OK pill pushes status_code != ERROR filter to NLQ execute
+  fireEvent.click(
+    within(screen.getByRole("group", { name: "Filter by status" })).getByRole("button", { name: /^OK/ }),
+  );
+  await waitFor(() => {
+    expect(vi.mocked(submitNlqQuery)).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        base_ir: expect.objectContaining({
+          filters: expect.arrayContaining([
+            expect.objectContaining({ field: "status_code", op: "!=", value: "ERROR" }),
+          ]),
+        }),
+      }),
+    );
+  });
+
+  // Selecting a trace opens TraceContextSidebar with pivot links
+  fireEvent.click(screen.getByText("trace-ok-1").closest("tr") as HTMLElement);
+  const sidebar = screen.getByRole("complementary", { name: "Selected trace context" });
+  expect(within(sidebar).getByRole("link", { name: /Correlated logs/i })).toHaveAttribute(
+    "href",
+    expect.stringMatching(/\/logs/),
+  );
+  expect(within(sidebar).getByRole("link", { name: /Service metrics/i })).toHaveAttribute(
+    "href",
+    expect.stringMatching(/\/metrics/),
+  );
+  expect(within(sidebar).getByRole("link", { name: /Service detail/i })).toHaveAttribute(
+    "href",
+    "/services/checkout",
+  );
+});

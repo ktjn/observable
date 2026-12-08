@@ -60,6 +60,7 @@ const levelBarClasses: Record<OTelLevel, string> = {
 const ROW_LIMIT = 500;
 
 type SeverityFilter = "all" | "error" | "warn" | "info" | "debug";
+type LogSortOrder = "time_desc" | "time_asc";
 
 const SEVERITY_PILLS: { key: SeverityFilter; label: string; test: (sev: number) => boolean }[] = [
   { key: "all", label: "All", test: () => true },
@@ -173,27 +174,47 @@ export function LogExplorer({
 
   // userQuery is the raw text (NLQ or raw IR JSON) submitted by the user.
   // When serviceName is provided, initialise with a pre-set service filter IR.
+  const urlParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+  const urlService = !initialService ? (urlParams?.get("service") ?? "") : "";
+  const urlQuery = !serviceName ? urlParams?.get("q") : null;
   const initialQuery = serviceName
     ? JSON.stringify({
         ...LOG_BASE_IR,
         filters: [{ field: "service_name", op: "=", value: serviceName }],
       })
-    : null;
+    : urlQuery || null;
 
   const [userQuery, setUserQuery] = useState<string | null>(initialQuery);
-  const [service, setService] = useState(initialService);
+  const [service, setService] = useState(initialService || urlService);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [attrFilters, setAttrFilters] = useState<LogAttrFilter[]>([]);
+  const [patternFilter, setPatternFilter] = useState<LogPatternCluster | null>(null);
+  const [sortOrder, setSortOrder] = useState<LogSortOrder>("time_desc");
+  const [wrapLines, setWrapLines] = useState(false);
   const [viewMode, setViewMode] = useState<"list" | "patterns">("list");
 
+  const hasAppliedUrlRangeRef = useRef(false);
+
   useEffect(() => {
-    setService(initialService);
-  }, [initialService]);
+    if (hasAppliedUrlRangeRef.current || typeof window === "undefined") return;
+    hasAppliedUrlRangeRef.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const fromParam = Number(params.get("from"));
+    const toParam = Number(params.get("to"));
+    if (Number.isFinite(fromParam) && Number.isFinite(toParam) && toParam > fromParam) {
+      setCustomRange(fromParam, toParam);
+    }
+  }, [setCustomRange]);
+
+  useEffect(() => {
+    setService(initialService || urlService);
+  }, [initialService, urlService]);
 
   const from = String(BigInt(Math.floor(fromMs)) * 1_000_000n);
   const to = String(BigInt(Math.floor(toMs)) * 1_000_000n);
   const [bucketCount, setBucketCount] = useState(60);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const [savedDashboardId, setSavedDashboardId] = useState<string | undefined>(undefined);
   const [isLive, setIsLive] = useState(false);
   const [isTailPaused, setIsTailPaused] = useState(false);
   const [pausedTailLogs, setPausedTailLogs] = useState<LogRecord[] | null>(null);
@@ -231,11 +252,31 @@ export function LogExplorer({
 
   const queryClient = useQueryClient();
   const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({
-    queryKey: ["logs", "nlq", tenantId, environment ?? "all", service, userQuery, fromMs, toMs],
+    queryKey: [
+      "logs",
+      "nlq",
+      tenantId,
+      environment ?? "all",
+      service,
+      severityFilter,
+      userQuery,
+      fromMs,
+      toMs,
+    ],
     queryFn: async () => {
       const filters: NlqIrLike["filters"] = [];
       if (service) filters.push({ field: "service_name", op: "=", value: service });
       if (environment) filters.push({ field: "environment", op: "=", value: environment });
+      if (severityFilter === "error") filters.push({ field: "severity_number", op: ">=", value: "17" });
+      else if (severityFilter === "warn") {
+        filters.push({ field: "severity_number", op: ">=", value: "13" });
+        filters.push({ field: "severity_number", op: "<", value: "17" });
+      } else if (severityFilter === "info") {
+        filters.push({ field: "severity_number", op: ">=", value: "9" });
+        filters.push({ field: "severity_number", op: "<", value: "13" });
+      } else if (severityFilter === "debug") {
+        filters.push({ field: "severity_number", op: "<", value: "9" });
+      }
       const response = await runtime.nlq.execute(tenantId, {
         base_ir: {
           ...LOG_BASE_IR,
@@ -328,6 +369,7 @@ export function LogExplorer({
   const liveTail = useLiveTail({
     tenantId,
     service: service || undefined,
+    environment: environment || undefined,
     severityMin: SEVERITY_MIN[severityFilter],
     enabled: isLive,
     pushActive: subscription.status === "live",
@@ -399,10 +441,42 @@ export function LogExplorer({
     if (attrFilters.length > 0) {
       list = list.filter((log) => attrFilters.every((f) => matchesLogAttrFilter(log, f, format)));
     }
+    if (patternFilter) {
+      list = list.filter((log) => {
+        if (patternFilter.fingerprint !== null && patternFilter.fingerprint !== undefined) {
+          return log.fingerprint === patternFilter.fingerprint;
+        }
+        return normalizeBodyPattern(formatLogMessage(log.body)) === patternFilter.pattern;
+      });
+    }
+    if (sortOrder === "time_asc") {
+      return [...list].sort((a, b) => Number(a.timestamp_unix_nano) - Number(b.timestamp_unix_nano));
+    }
     return list;
-  }, [logs, severityFilter, attrFilters, format]);
+  }, [logs, severityFilter, attrFilters, patternFilter, sortOrder, format]);
+
+  const filteredSeverityCounts = useMemo(() => {
+    const counts: Record<SeverityFilter, number> = {
+      all: displayedLogs.length,
+      error: 0,
+      warn: 0,
+      info: 0,
+      debug: 0,
+    };
+    for (const log of displayedLogs) {
+      for (const pill of SEVERITY_PILLS) {
+        if (pill.key !== "all" && pill.test(log.severity_number)) {
+          counts[pill.key]++;
+          break;
+        }
+      }
+    }
+    return counts;
+  }, [displayedLogs]);
 
   const patternClusters = useMemo(() => clusterLogPatterns(displayedLogs), [displayedLogs]);
+  const bufferedTailCount =
+    isLive && isTailPaused && pausedTailLogs ? Math.max(0, liveTail.logs.length - pausedTailLogs.length) : 0;
 
   function addAttrFilter(field: string, value: string, exclude: boolean) {
     setAttrFilters((prev) => {
@@ -423,6 +497,16 @@ export function LogExplorer({
     downloadCsv("logs.csv", cols, rows);
   }
 
+  function handleExportJson() {
+    const blob = new Blob([JSON.stringify(displayedLogs, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "logs.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   function jumpToLatestTail() {
     setIsTailPaused(false);
     setPausedTailLogs(null);
@@ -432,18 +516,24 @@ export function LogExplorer({
     if (el) el.scrollTop = el.scrollHeight;
   }
 
+  const isFilteredView =
+    severityFilter !== "all" ||
+    attrFilters.length > 0 ||
+    Boolean(userQuery && !serviceName) ||
+    Boolean(patternFilter);
+
   const histogram = useMemo(
     () =>
-      histogramData?.buckets?.length
+      !isFilteredView && histogramData?.buckets?.length
         ? histogramFromApi(histogramData.buckets)
-        : buildLogHistogram([], fromMs, toMs),
-    [histogramData, fromMs, toMs],
+        : buildLogHistogram(isFilteredView ? displayedLogs : [], fromMs, toMs),
+    [isFilteredView, histogramData, displayedLogs, fromMs, toMs],
   );
 
   const handlePromote = async () => {
     setSaveStatus("saving");
     try {
-      await runtime.dashboards.create(tenantId, {
+      const created = await runtime.dashboards.create(tenantId, {
         name: service ? `Logs for ${service}` : "Promoted log query",
         panels: [
           {
@@ -451,10 +541,15 @@ export function LogExplorer({
             query_kind: "logs",
             service: service || undefined,
             preset: null,
-            filters: { facets: ["service_name", "severity_number", "environment", "host_id"] },
+            filters: {
+              facets: ["service_name", "severity_number", "environment", "host_id"],
+              ...(userQuery ? { query: userQuery } : {}),
+              ...(severityFilter !== "all" ? { severity_filter: severityFilter } : {}),
+            },
           },
         ],
       });
+      setSavedDashboardId(created.dashboard_id);
       setSaveStatus("saved");
     } catch {
       setSaveStatus("error");
@@ -464,6 +559,9 @@ export function LogExplorer({
   const currentViewConfig: LogViewConfig = {
     query: userQuery,
     severity_filter: severityFilter,
+    service: service || null,
+    sort_by: sortOrder,
+    view_mode: viewMode,
     time_range:
       preset != null ? { mode: "preset", preset } : { mode: "absolute", from_ms: fromMs, to_ms: toMs },
     visible_columns: visibleColumns,
@@ -471,8 +569,10 @@ export function LogExplorer({
 
   const handleLoadView = (config: LogViewConfig) => {
     setUserQuery(config.query);
-    setService("");
+    if (!lockedService) setService(config.service ?? "");
     setSeverityFilter(config.severity_filter as SeverityFilter);
+    if (config.sort_by === "time_asc" || config.sort_by === "time_desc") setSortOrder(config.sort_by);
+    if (config.view_mode === "list" || config.view_mode === "patterns") setViewMode(config.view_mode);
     if (config.time_range.mode === "preset") {
       setPreset(config.time_range.preset as Parameters<typeof setPreset>[0]);
     } else {
@@ -480,6 +580,34 @@ export function LogExplorer({
     }
     applyColumns(normalizeLogColumnKeys(config.visible_columns));
   };
+
+  const hasActiveFilters = Boolean(
+    (!lockedService && service) ||
+      (userQuery && !serviceName) ||
+      severityFilter !== "all" ||
+      attrFilters.length > 0 ||
+      patternFilter,
+  );
+
+  const handleClearFilters = () => {
+    if (!lockedService) setService("");
+    setUserQuery(serviceName ? initialQuery : null);
+    setSeverityFilter("all");
+    setAttrFilters([]);
+    setPatternFilter(null);
+  };
+
+  const activeFacets = useMemo<Record<string, string[]>>(() => {
+    const out: Record<string, string[]> = {};
+    if (service) out.service = [service];
+    if (severityFilter !== "all") out.level = [severityFilter.toUpperCase()];
+    for (const f of attrFilters) {
+      if (!f.exclude) {
+        out[f.field] = [...(out[f.field] ?? []), f.value];
+      }
+    }
+    return out;
+  }, [service, severityFilter, attrFilters]);
 
   return (
     <SignalExplorer
@@ -492,11 +620,15 @@ export function LogExplorer({
       showHeader={showHeader}
       showPromote={showPromote}
       baseIr={LOG_BASE_IR}
+      queryValue={userQuery && !userQuery.startsWith("{") ? userQuery : ""}
+      hasActiveFilters={hasActiveFilters}
+      onClearFilters={handleClearFilters}
       onQuerySubmit={(text) => {
         setUserQuery(text || null);
-        setService("");
+        if (!lockedService && !text) setService("");
       }}
       saveStatus={saveStatus}
+      savedDashboardId={savedDashboardId}
       onPromote={handlePromote}
       headerExtra={
         <DataFreshness
@@ -541,18 +673,30 @@ export function LogExplorer({
         showFacets ? (
           <FacetSidebar
             facets={authorizedFacets}
+            activeFacets={activeFacets}
             onFacetClick={(field, value) => {
               if (field === "service") {
-                setService(value);
+                setService((prev) => (prev === value ? "" : value));
               } else if (field === "level") {
                 const lower = value.toLowerCase();
-                if (lower === "error" || lower === "fatal") setSeverityFilter("error");
-                else if (lower === "warn") setSeverityFilter("warn");
-                else if (lower === "info") setSeverityFilter("info");
-                else setSeverityFilter("debug");
+                const target: SeverityFilter =
+                  lower === "error" || lower === "fatal"
+                    ? "error"
+                    : lower === "warn"
+                      ? "warn"
+                      : lower === "info"
+                        ? "info"
+                        : "debug";
+                setSeverityFilter((prev) => (prev === target ? "all" : target));
               } else {
                 addAttrFilter(field, value, false);
               }
+            }}
+            onFacetExclude={(field, value) => {
+              if (field === "service" && service === value) setService("");
+              const mapped =
+                field === "service" ? "service.name" : field === "level" ? "severity_number" : field;
+              addAttrFilter(mapped, value, true);
             }}
             onCustomAttributeFilter={(field, value) => addAttrFilter(field, value, false)}
             ariaLabel="Log facets"
@@ -566,23 +710,36 @@ export function LogExplorer({
             style={{ gridTemplateColumns: "repeat(4, minmax(100px, 1fr))" }}
             aria-label="Log summary"
           >
-            <MetricCard label="Total Logs" value={String(severityCounts.all)} tone="info" />
+            <MetricCard label="Total Logs" value={String(filteredSeverityCounts.all)} tone="info" />
             <MetricCard
               label="Errors"
-              value={String(severityCounts.error)}
-              tone={severityCounts.error > 0 ? "bad" : "good"}
+              value={String(filteredSeverityCounts.error)}
+              tone={filteredSeverityCounts.error > 0 ? "bad" : "good"}
             />
             <MetricCard
               label="Warnings"
-              value={String(severityCounts.warn)}
-              tone={severityCounts.warn > 0 ? "warn" : "good"}
+              value={String(filteredSeverityCounts.warn)}
+              tone={filteredSeverityCounts.warn > 0 ? "warn" : "good"}
             />
-            <MetricCard label="Info" value={String(severityCounts.info)} tone="info" />
+            <MetricCard label="Info" value={String(filteredSeverityCounts.info)} tone="info" />
           </section>
 
-          {attrFilters.length > 0 && (
+          {(attrFilters.length > 0 || patternFilter) && (
             <div data-testid="log-attr-filter-chips" className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="text-[var(--muted)]">Attribute filters:</span>
+              {patternFilter && (
+                <span className="inline-flex items-center gap-1 rounded border border-[var(--brand)] bg-[var(--surface-1)] px-2 py-0.5">
+                  <span>pattern={patternFilter.pattern}</span>
+                  <button
+                    type="button"
+                    aria-label="Remove pattern filter"
+                    onClick={() => setPatternFilter(null)}
+                    className="text-[var(--muted)] hover:text-[var(--text)]"
+                  >
+                    ×
+                  </button>
+                </span>
+              )}
               {attrFilters.map((f, idx) => (
                 <span
                   key={`${f.exclude ? "not" : "eq"}-${f.field}-${f.value}`}
@@ -653,7 +810,11 @@ export function LogExplorer({
                     }
                   }}
                 >
-                  {isTailPaused ? "Resume tail" : "Pause tail"}
+                  {isTailPaused
+                    ? bufferedTailCount > 0
+                      ? `Resume tail (+${bufferedTailCount} new)`
+                      : "Resume tail"
+                    : "Pause tail"}
                 </Button>
               )}
               {isLive && (isTailPaused || scrolledAway) && (
@@ -663,6 +824,22 @@ export function LogExplorer({
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <select
+                aria-label="Sort logs"
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value as LogSortOrder)}
+                className="context-pill themed-select"
+              >
+                <option value="time_desc">Newest first</option>
+                <option value="time_asc">Oldest first</option>
+              </select>
+              <Button
+                variant={wrapLines ? "primary" : "secondary"}
+                aria-pressed={wrapLines}
+                onClick={() => setWrapLines((v) => !v)}
+              >
+                Wrap lines
+              </Button>
               <Button
                 variant={viewMode === "list" ? "primary" : "secondary"}
                 aria-pressed={viewMode === "list"}
@@ -679,6 +856,9 @@ export function LogExplorer({
               </Button>
               <Button variant="secondary" onClick={handleExportCsv} disabled={displayedLogs.length === 0}>
                 Export CSV
+              </Button>
+              <Button variant="secondary" onClick={handleExportJson} disabled={displayedLogs.length === 0}>
+                Export JSON
               </Button>
             </div>
           </div>
@@ -728,7 +908,18 @@ export function LogExplorer({
                           <td className="tabular-nums font-mono">{cluster.count}</td>
                           <td className="tabular-nums font-mono">{cluster.percentage.toFixed(1)}%</td>
                           <td>{otelSeverity(cluster.severityNumber).label}</td>
-                          <td className="font-mono text-xs">{cluster.pattern}</td>
+                          <td className="font-mono text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPatternFilter(cluster);
+                                setViewMode("list");
+                              }}
+                              className="text-left text-[var(--brand)] hover:underline"
+                            >
+                              {cluster.pattern}
+                            </button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -742,6 +933,7 @@ export function LogExplorer({
                     onSelectLog={(id) => onSelect(id)}
                     timeFormat={format}
                     visibleColumns={visibleColumns}
+                    wrapLines={wrapLines}
                     ariaLabel={tableAriaLabel}
                   />
                   {isCapped && (
@@ -920,7 +1112,7 @@ export function buildLogHistogram(
   toMs: number,
 ): HistogramBucket<OTelLevel>[] {
   const bucketCount = 30;
-  const rangeMs = toMs - fromMs;
+  const rangeMs = Math.max(1, toMs - fromMs);
   const bucketMs = rangeMs / bucketCount;
   const buckets = Array.from({ length: bucketCount }, (_, i) => ({
     startMs: fromMs + i * bucketMs,

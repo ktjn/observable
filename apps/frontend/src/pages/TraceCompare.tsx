@@ -51,11 +51,16 @@ export interface OperationDiffRow {
 }
 
 function sortedSpans(trace: TraceResponse): Span[] {
-  return [...trace.spans].sort(
-    (a, b) =>
+  const ids = new Set(trace.spans.map((s) => s.span_id));
+  return [...trace.spans].sort((a, b) => {
+    const aIsRoot = !a.parent_span_id || !ids.has(a.parent_span_id) ? 0 : 1;
+    const bIsRoot = !b.parent_span_id || !ids.has(b.parent_span_id) ? 0 : 1;
+    return (
+      aIsRoot - bIsRoot ||
       Number(a.start_time_unix_nano) - Number(b.start_time_unix_nano) ||
-      Number(a.end_time_unix_nano) - Number(b.end_time_unix_nano),
-  );
+      Number(a.end_time_unix_nano) - Number(b.end_time_unix_nano)
+    );
+  });
 }
 
 function spanSignature(span: Span): string {
@@ -152,17 +157,54 @@ export function compareTracePaths(left: TraceResponse, right: TraceResponse): Tr
   };
 }
 
-function formatSignedDuration(deltaMs: number): string {
+function formatSignedDuration(deltaMs: number, baselineMs?: number): string {
   const sign = deltaMs > 0 ? "+" : "";
-  return `${sign}${deltaMs.toFixed(2)}ms`;
+  const base = `${sign}${deltaMs.toFixed(2)}ms`;
+  if (baselineMs === undefined || baselineMs <= 0) return base;
+  const pct = (deltaMs / baselineMs) * 100;
+  return `${base} (${pct > 0 ? "+" : ""}${pct.toFixed(1)}%)`;
 }
 
 function compareStatus(left: string, right: string): string {
   return left === right ? left : `${left} -> ${right}`;
 }
 
-function diffListLabel(items: string[]): string {
-  return items.length === 0 ? "None" : items.slice(0, 4).join(", ");
+function DiffPathList({ items }: { items: string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  if (items.length === 0) {
+    return <p className="m-0 text-xs text-[var(--text)]">None</p>;
+  }
+  const visible = expanded ? items : items.slice(0, 4);
+  const hidden = items.length - visible.length;
+  return (
+    <p className="m-0 text-xs text-[var(--text)]">
+      {visible.join(", ")}
+      {hidden > 0 && (
+        <>
+          {" "}
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            className="text-[var(--brand)] hover:underline"
+          >
+            +{hidden} more
+          </button>
+        </>
+      )}
+      {expanded && items.length > 4 && (
+        <>
+          {" "}
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            className="text-[var(--brand)] hover:underline"
+          >
+            Show less
+          </button>
+        </>
+      )}
+    </p>
+  );
 }
 
 export default function TraceCompare({
@@ -306,6 +348,7 @@ export default function TraceCompare({
                 label="Duration delta"
                 value={formatSignedDuration(
                   rightSummary && leftSummary ? rightSummary.durationMs - leftSummary.durationMs : 0,
+                  leftSummary?.durationMs,
                 )}
                 tone="info"
               />
@@ -331,15 +374,15 @@ export default function TraceCompare({
             <div className="mt-4 grid gap-3 md:grid-cols-3">
               <div className="rounded border border-[var(--border)] bg-[var(--surface-inset)] p-3">
                 <div className="field-label mb-1">Shared path</div>
-                <p className="m-0 text-xs text-[var(--text)]">{diffListLabel(comparison?.shared ?? [])}</p>
+                <DiffPathList items={comparison?.shared ?? []} />
               </div>
               <div className="rounded border border-[var(--border)] bg-[var(--surface-inset)] p-3">
                 <div className="field-label mb-1">Left only</div>
-                <p className="m-0 text-xs text-[var(--text)]">{diffListLabel(comparison?.leftOnly ?? [])}</p>
+                <DiffPathList items={comparison?.leftOnly ?? []} />
               </div>
               <div className="rounded border border-[var(--border)] bg-[var(--surface-inset)] p-3">
                 <div className="field-label mb-1">Right only</div>
-                <p className="m-0 text-xs text-[var(--text)]">{diffListLabel(comparison?.rightOnly ?? [])}</p>
+                <DiffPathList items={comparison?.rightOnly ?? []} />
               </div>
             </div>
             {operationDiff.length > 0 && (
@@ -373,7 +416,7 @@ export default function TraceCompare({
                                 : "text-[var(--muted)]"
                           }`}
                         >
-                          {formatSignedDuration(row.deltaMs)}
+                          {formatSignedDuration(row.deltaMs, row.leftTotalMs)}
                         </td>
                       </tr>
                     ))}
@@ -410,7 +453,8 @@ function TraceSummaryPanel({
   tone: "info" | "good" | "bad" | "warn";
 }) {
   const summary = summarizeTrace(trace);
-  const root = trace.spans[0];
+  const root = sortedSpans(trace)[0];
+  const errorSpans = trace.spans.filter((s) => s.status_code === "ERROR");
 
   return (
     <Panel
@@ -456,6 +500,21 @@ function TraceSummaryPanel({
           {trace.trace_id}
         </DlRow>
       </dl>
+      {errorSpans.length > 0 && (
+        <div className="mt-3 rounded border border-[var(--bad)] bg-[var(--surface-inset)] p-2.5 text-xs">
+          <div className="field-label mb-1 text-[var(--bad)]">Error spans</div>
+          <ul className="m-0 space-y-1 pl-4">
+            {errorSpans.slice(0, 4).map((span) => (
+              <li key={span.span_id}>
+                <span className="font-mono font-semibold">
+                  {span.service_name} · {span.operation_name}
+                </span>
+                {span.status_message ? `: ${span.status_message}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Panel>
   );
 }

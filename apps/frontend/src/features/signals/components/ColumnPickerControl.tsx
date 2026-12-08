@@ -81,7 +81,7 @@ export function ColumnPickerControl<T extends string>({
       {isOpen && (
         <div
           id={listId}
-          className="absolute z-10 mt-1 w-48 border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg"
+          className="absolute right-0 z-10 mt-1 w-48 border border-[var(--border)] bg-[var(--surface)] p-2 shadow-lg"
         >
           {columns.map(({ key, label }, index) => (
             // biome-ignore lint/a11y/noStaticElementInteractions: HTML5 drag-and-drop reordering has no native keyboard equivalent; see the keyboard-reorder gap noted in the PR

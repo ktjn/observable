@@ -110,3 +110,28 @@ test("renders an accessible state when no columns are selected", () => {
   expect(screen.getByRole("columnheader", { name: "No columns selected" })).toBeInTheDocument();
   expect(screen.getByRole("cell", { name: "No columns selected" })).toBeInTheDocument();
 });
+
+test("prevents default scroll on Space and toggles wrapLines message truncation", () => {
+  const onSelect = vi.fn();
+  const { rerender } = render(
+    <LogResultsTable logs={logs} selectedLogId={undefined} onSelectLog={onSelect} timeFormat="iso-utc-ms" />,
+  );
+  const row = screen.getByRole("row", { name: "Open log context for checkout completed" });
+  const notPrevented = fireEvent.keyDown(row, { key: " " });
+  expect(notPrevented).toBe(false);
+  expect(onSelect).toHaveBeenCalledWith("log-1");
+
+  const msgSpan = screen.getByText("checkout completed");
+  expect(msgSpan.className).toContain("truncate");
+
+  rerender(
+    <LogResultsTable
+      logs={logs}
+      selectedLogId={undefined}
+      onSelectLog={onSelect}
+      timeFormat="iso-utc-ms"
+      wrapLines
+    />,
+  );
+  expect(screen.getByText("checkout completed").className).toContain("break-words");
+});

@@ -199,3 +199,12 @@ test("keeps heterogeneous rows aligned when a dynamic field is missing", () => {
   expect(within(rows[2]).getAllByRole("cell")[1]).toHaveTextContent("");
   expect(within(rows[2]).getAllByRole("cell")[2]).toHaveTextContent("GET /checkout");
 });
+
+test("prevents default page scroll when pressing Space to select a trace row", () => {
+  const onSelect = vi.fn();
+  render(<TraceResultsTable traces={traces} selectedTraceId={undefined} onSelectTrace={onSelect} />);
+  const row = screen.getByRole("row", { name: "Select trace trace-abc-1234567890" });
+  const notPrevented = fireEvent.keyDown(row, { key: " " });
+  expect(notPrevented).toBe(false);
+  expect(onSelect).toHaveBeenCalledWith("trace-abc-1234567890");
+});

@@ -197,3 +197,14 @@ test("closes popover on Escape or outside click, surfaces load error, and confir
   fireEvent.click(buttons[buttons.length - 1]);
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/Saved views unavailable/));
 });
+
+test("anchors popover to right-0 so right-aligned toolbars do not clip", async () => {
+  mockRuntime();
+  render(<SavedViewsControl tenantId="tenant-1" currentConfig={baseConfig} onLoad={vi.fn()} />, { wrapper });
+
+  const trigger = screen.getByRole("button", { name: /saved views/i });
+  fireEvent.click(trigger);
+  const popoverId = trigger.getAttribute("aria-controls") as string;
+  const popover = document.getElementById(popoverId);
+  expect(popover?.className).toContain("right-0");
+});

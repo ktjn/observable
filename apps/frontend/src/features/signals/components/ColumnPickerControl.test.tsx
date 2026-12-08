@@ -125,3 +125,18 @@ test("closes column picker on Escape key and outside click", () => {
   fireEvent.mouseDown(screen.getByRole("button", { name: "Outside" }));
   expect(screen.queryByLabelText("Level")).not.toBeInTheDocument();
 });
+
+test("anchors column picker popover to right-0", () => {
+  render(
+    <ColumnPickerControl
+      columns={LOG_COLUMNS}
+      visibleColumns={["level", "service"]}
+      onToggle={vi.fn()}
+      onReorder={vi.fn()}
+    />,
+  );
+  const trigger = screen.getByRole("button", { name: /columns/i });
+  fireEvent.click(trigger);
+  const popover = document.getElementById(trigger.getAttribute("aria-controls") as string);
+  expect(popover?.className).toContain("right-0");
+});

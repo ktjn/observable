@@ -377,6 +377,7 @@ export function executeLogsContext(params: {
  */
 export function executeLogsTail(params: {
   service?: string;
+  environment?: string;
   severity?: number;
   sinceUnixNano?: string;
   limit: number;

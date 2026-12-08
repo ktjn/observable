@@ -50,15 +50,129 @@ export function findRestrictedFilterParam(
 
 interface FacetSidebarProps {
   facets?: Facets;
+  activeFacets?: Record<string, string[]>;
   onFacetClick: (field: string, value: string) => void;
+  onFacetExclude?: (field: string, value: string) => void;
   onCustomAttributeFilter?: (field: string, value: string) => void;
   restrictedAttributes?: Set<string>;
   ariaLabel?: string;
 }
 
+const DEFAULT_FACET_VISIBLE_COUNT = 6;
+
+function FacetGroup({
+  field,
+  values,
+  activeValues,
+  onFacetClick,
+  onFacetExclude,
+}: {
+  field: string;
+  values: { value: string; count: number }[];
+  activeValues: string[];
+  onFacetClick: (field: string, value: string) => void;
+  onFacetExclude?: (field: string, value: string) => void;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const label = field.replaceAll("_", " ");
+  const needle = searchTerm.trim().toLowerCase();
+  const filteredValues = needle ? values.filter((v) => v.value.toLowerCase().includes(needle)) : values;
+  const hiddenCount =
+    !needle && !expanded && filteredValues.length > DEFAULT_FACET_VISIBLE_COUNT
+      ? filteredValues.length - DEFAULT_FACET_VISIBLE_COUNT
+      : 0;
+  const visibleValues =
+    hiddenCount > 0 ? filteredValues.slice(0, DEFAULT_FACET_VISIBLE_COUNT) : filteredValues;
+
+  return (
+    <div className="facet-group">
+      <h2 className="facet-title">
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          aria-expanded={!collapsed}
+          className="flex w-full items-center justify-between bg-transparent p-0 text-left font-inherit uppercase text-inherit"
+        >
+          <span>{label}</span>
+          <span aria-hidden="true" className="text-[10px]">
+            {collapsed ? "+" : "−"}
+          </span>
+        </button>
+      </h2>
+      {!collapsed && (
+        <>
+          {values.length > 5 && (
+            <input
+              type="text"
+              aria-label={`Filter ${label} values`}
+              placeholder="Filter values..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="mb-1.5 w-full rounded border border-[var(--border)] bg-[var(--surface-1)] px-2 py-1 text-xs"
+            />
+          )}
+          <div className="facet-list">
+            {visibleValues.map((v) => {
+              const isActive = activeValues.includes(v.value);
+              return (
+                <div key={v.value} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`${v.value} ${v.count}`}
+                    aria-pressed={isActive ? true : undefined}
+                    onClick={() => onFacetClick(field, v.value)}
+                    className={`facet-item flex-1 border-0 text-left ${isActive ? "bg-[var(--surface-2)] font-semibold text-[var(--brand)]" : ""}`}
+                  >
+                    <span className="facet-value">{v.value}</span>
+                    <span className="facet-count">{v.count}</span>
+                  </button>
+                  {onFacetExclude && (
+                    <button
+                      type="button"
+                      aria-label={`Exclude ${field} ${v.value}`}
+                      title={`Exclude ${v.value}`}
+                      onClick={() => onFacetExclude(field, v.value)}
+                      className="rounded px-1.5 py-0.5 text-xs text-[var(--muted)] hover:bg-[var(--surface-2)] hover:text-[var(--bad)]"
+                    >
+                      −
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="mt-1 text-xs text-[var(--brand)] hover:underline"
+            >
+              Show more ({hiddenCount})
+            </button>
+          )}
+          {expanded && !needle && filteredValues.length > DEFAULT_FACET_VISIBLE_COUNT && (
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="mt-1 text-xs text-[var(--brand)] hover:underline"
+            >
+              Show less
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function FacetSidebar({
   facets,
+  activeFacets,
   onFacetClick,
+  onFacetExclude,
   onCustomAttributeFilter,
   restrictedAttributes = RESTRICTED_ATTRIBUTE_NAMES,
   ariaLabel = "Facets",
@@ -90,23 +204,14 @@ export function FacetSidebar({
       <div className="field-label mb-4">Facets</div>
       {facets &&
         Object.entries(facets).map(([field, values]) => (
-          <div key={field} className="facet-group">
-            <h2 className="facet-title">{field.replace("_", " ")}</h2>
-            <div className="facet-list">
-              {values.map((v) => (
-                <button
-                  key={v.value}
-                  type="button"
-                  aria-label={`${v.value} ${v.count}`}
-                  onClick={() => onFacetClick(field, v.value)}
-                  className="facet-item w-full border-0 text-left"
-                >
-                  <span className="facet-value">{v.value}</span>
-                  <span className="facet-count">{v.count}</span>
-                </button>
-              ))}
-            </div>
-          </div>
+          <FacetGroup
+            key={field}
+            field={field}
+            values={values}
+            activeValues={activeFacets?.[field] ?? []}
+            onFacetClick={onFacetClick}
+            onFacetExclude={onFacetExclude}
+          />
         ))}
       {onCustomAttributeFilter && (
         <form

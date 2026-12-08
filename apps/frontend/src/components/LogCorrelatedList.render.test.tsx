@@ -194,4 +194,18 @@ test("trace-level log renders trace link with trace aria-label", async () => {
   await waitFor(() =>
     expect(screen.getByRole("link", { name: `View trace ${traceLog.trace_id}` })).toBeInTheDocument(),
   );
+  expect(screen.getByRole("link", { name: /Open in Logs Explorer/i })).toHaveAttribute(
+    "href",
+    "/logs?q=trace_id%3Atrace-abc",
+  );
+});
+
+test("renders ErrorState with Retry when correlated log fetch fails", async () => {
+  mockLogs({
+    search: Promise.reject(new Error("log store down")),
+  });
+
+  render(<LogCorrelatedList traceId="trace-abc" />, { wrapper });
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Failed to load correlated logs/i);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 });

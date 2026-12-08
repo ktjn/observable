@@ -87,6 +87,7 @@ export interface LogSearchParams {
 
 export interface LogTailParams {
   service?: string;
+  environment?: string;
   severity?: number;
   since_unix_nano?: string;
   limit?: number;

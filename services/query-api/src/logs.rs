@@ -31,9 +31,36 @@ pub use query_core::LogSearchParams;
 #[derive(Deserialize)]
 pub struct LogTailParams {
     pub service: Option<String>,
+    pub environment: Option<String>,
     pub severity: Option<i32>,
     pub since_unix_nano: Option<u64>,
     pub limit: Option<u32>,
+}
+
+fn normalized_tail_environment(params: &LogTailParams) -> Option<&str> {
+    params
+        .environment
+        .as_deref()
+        .map(str::trim)
+        .filter(|env| !env.is_empty() && *env != "all")
+}
+
+pub(crate) fn build_tail_logs_sql(params: &LogTailParams) -> String {
+    let mut query = "SELECT ?fields FROM observable.logs WHERE tenant_id = ?".to_string();
+    if params.service.is_some() {
+        query.push_str(" AND service_name = ?");
+    }
+    if normalized_tail_environment(params).is_some() {
+        query.push_str(" AND environment = ?");
+    }
+    if params.severity.is_some() {
+        query.push_str(" AND severity_number >= ?");
+    }
+    if params.since_unix_nano.is_some() {
+        query.push_str(" AND timestamp_unix_nano > ?");
+    }
+    query.push_str(" ORDER BY timestamp_unix_nano ASC LIMIT ?");
+    query
 }
 
 pub async fn search_logs(
@@ -171,23 +198,16 @@ pub async fn tail_logs(
     Query(params): Query<LogTailParams>,
 ) -> Result<Json<LogListResponse>, StatusCode> {
     let limit = params.limit.unwrap_or(100).min(500);
-
-    let mut query = "SELECT ?fields FROM observable.logs WHERE tenant_id = ?".to_string();
-    if params.service.is_some() {
-        query.push_str(" AND service_name = ?");
-    }
-    if params.severity.is_some() {
-        query.push_str(" AND severity_number >= ?");
-    }
-    if params.since_unix_nano.is_some() {
-        query.push_str(" AND timestamp_unix_nano > ?");
-    }
-    query.push_str(" ORDER BY timestamp_unix_nano ASC LIMIT ?");
+    let environment = normalized_tail_environment(&params);
+    let query = build_tail_logs_sql(&params);
 
     let mut ch_query = state.ch.query(&query).bind(ctx.tenant_id);
 
     if let Some(service) = &params.service {
         ch_query = ch_query.bind(service);
+    }
+    if let Some(environment) = environment {
+        ch_query = ch_query.bind(environment);
     }
     if let Some(severity) = params.severity {
         ch_query = ch_query.bind(severity);
@@ -562,14 +582,40 @@ mod tests {
     fn log_tail_params_accept_cursor_and_filters() {
         let params = LogTailParams {
             service: Some("checkout".into()),
+            environment: Some("production".into()),
             severity: Some(9),
             since_unix_nano: Some(42),
             limit: Some(25),
         };
 
         assert_eq!(params.service.as_deref(), Some("checkout"));
+        assert_eq!(params.environment.as_deref(), Some("production"));
         assert_eq!(params.severity, Some(9));
         assert_eq!(params.since_unix_nano, Some(42));
         assert_eq!(params.limit, Some(25));
+    }
+
+    #[test]
+    fn build_tail_logs_sql_includes_environment_when_present() {
+        let with_env = build_tail_logs_sql(&LogTailParams {
+            service: Some("checkout".into()),
+            environment: Some("production".into()),
+            severity: Some(9),
+            since_unix_nano: Some(42),
+            limit: Some(25),
+        });
+        assert!(with_env.contains("AND service_name = ?"));
+        assert!(with_env.contains("AND environment = ?"));
+        assert!(with_env.contains("AND severity_number >= ?"));
+        assert!(with_env.contains("AND timestamp_unix_nano > ?"));
+
+        let without_env = build_tail_logs_sql(&LogTailParams {
+            service: None,
+            environment: None,
+            severity: None,
+            since_unix_nano: None,
+            limit: None,
+        });
+        assert!(!without_env.contains("AND environment = ?"));
     }
 }

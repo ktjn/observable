@@ -75,6 +75,7 @@ export async function tailLogs(
   _tenantId: string,
   params: {
     service?: string;
+    environment?: string;
     severity?: number;
     since_unix_nano?: string;
     limit?: number;
@@ -85,6 +86,7 @@ export async function tailLogs(
     path: "/v1/logs/tail",
     query: {
       service: params.service,
+      environment: params.environment,
       severity: params.severity,
       since_unix_nano: params.since_unix_nano,
       limit: params.limit,

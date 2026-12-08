@@ -16,18 +16,25 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
       children,
       to,
       params,
+      search,
       ...props
     }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
       to?: string;
       params?: Record<string, string>;
+      search?: Record<string, unknown>;
       children?: React.ReactNode;
     }) => {
       const resolvedTo = Object.entries(params ?? {}).reduce(
         (href, [key, value]) => href.replace(`$${key}`, value),
         to ?? "",
       );
+      const entries = Object.entries(search ?? {}).filter(([, v]) => v !== undefined && v !== null) as [
+        string,
+        string,
+      ][];
+      const qs = entries.length > 0 ? `?${new URLSearchParams(entries).toString()}` : "";
       return (
-        <a href={resolvedTo} {...props}>
+        <a href={`${resolvedTo}${qs}`} {...props}>
           {children}
         </a>
       );
@@ -215,5 +222,74 @@ describe("ChangeEventsPage", () => {
     fireEvent.change(screen.getByLabelText("Search change events"), { target: { value: "" } });
     fireEvent.click(screen.getByLabelText("Include deployments"));
     await waitFor(() => expect(screen.getByText(/Deploy v2\.4\.0/)).toBeInTheDocument());
+  });
+
+  it("debounces serviceFilter, supports deployment filter, keyboard row selection, investigate +-15m links, and deployment error warning", async () => {
+    listMock.mockResolvedValue({
+      items: [
+        {
+          change_event_id: "ce-key",
+          tenant_id: "tenant-1",
+          project_id: null,
+          event_type: "config_change",
+          service_name: "checkout",
+          environment: "production",
+          title: "Bump worker pool",
+          description: null,
+          occurred_at: new Date(1_000_000).toISOString(),
+          source: "argocd",
+          created_by: "alice",
+          metadata: null,
+        },
+      ],
+    });
+
+    renderPage();
+    await screen.findByText("Bump worker pool");
+
+    // Keyboard row selection with Space prevents scroll & opens drawer with Investigate +-15m links
+    const row = screen.getByText("Bump worker pool").closest("tr") as HTMLTableRowElement;
+    expect(row).toHaveAttribute("tabindex", "0");
+    const notPrevented = fireEvent.keyDown(row, { key: " " });
+    expect(notPrevented).toBe(false);
+    expect(row).toHaveAttribute("aria-selected", "true");
+
+    const drawer = screen.getByRole("complementary", { name: "Selected change event" });
+    expect(drawer).toHaveTextContent(/Investigate ±15m/i);
+    expect(drawer.querySelector('a[href^="/traces?"]')).toHaveAttribute(
+      "href",
+      "/traces?service=checkout&from=100000&to=1900000",
+    );
+    expect(drawer.querySelector('a[href^="/logs?"]')).toHaveAttribute(
+      "href",
+      "/logs?service=checkout&from=100000&to=1900000",
+    );
+    expect(drawer.querySelector('a[href^="/metrics?"]')).toHaveAttribute(
+      "href",
+      "/metrics?service=checkout&from=100000&to=1900000",
+    );
+
+    // Filter by event type includes deployment
+    const typeSelect = screen.getByLabelText("Filter by event type");
+    expect(typeSelect.querySelector('option[value="deployment"]')).toBeInTheDocument();
+
+    // Debounced service filter does not trigger immediate listMock refetch
+    const callsBeforeType = listMock.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("Filter by service"), { target: { value: "checkout" } });
+    expect(listMock.mock.calls.length).toBe(callsBeforeType);
+    await waitFor(
+      () => {
+        expect(listMock).toHaveBeenLastCalledWith(
+          "tenant-1",
+          expect.objectContaining({ service_name: "checkout" }),
+        );
+      },
+      { timeout: 1000 },
+    );
+
+    // Deployment fetch failure surfaces inline warning
+    deployListMock.mockRejectedValueOnce(new Error("deployments backend unreachable"));
+    fireEvent.click(screen.getByLabelText("Include deployments"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/deployments/i);
   });
 });

@@ -17,6 +17,7 @@ export function appendAndTrim<T>(prev: T[], next: T[], maxRows: number): T[] {
 export interface UseLiveTailOptions {
   tenantId: string;
   service?: string;
+  environment?: string;
   severityMin?: number;
   enabled: boolean;
   pollIntervalMs?: number | false;
@@ -39,11 +40,13 @@ export function useLiveTail(opts: UseLiveTailOptions): UseLiveTailResult {
   const {
     tenantId,
     service,
+    environment,
     severityMin,
     enabled,
     pollIntervalMs = LIVE_VIEW_REFRESH_INTERVAL_MS,
     pushActive = false,
   } = opts;
+  const normalizedEnvironment = environment && environment !== "all" ? environment : undefined;
   const runtime = useRuntime();
   const [logs, setLogs] = useState<LogRecord[]>([]);
   const [error, setError] = useState<Error | null>(null);
@@ -64,13 +67,14 @@ export function useLiveTail(opts: UseLiveTailOptions): UseLiveTailResult {
       return;
     }
 
-    cursorRef.current = String(Date.now() * 1_000_000);
+    cursorRef.current = (BigInt(Date.now()) * 1_000_000n).toString();
     let aborted = false;
 
     const tick = async () => {
       try {
         const res = await runtime.logs.tail(tenantId, {
           service,
+          environment: normalizedEnvironment,
           severity: severityMin,
           since_unix_nano: cursorRef.current,
           limit: 100,
@@ -97,7 +101,7 @@ export function useLiveTail(opts: UseLiveTailOptions): UseLiveTailResult {
       aborted = true;
       tickRef.current = async () => {};
     };
-  }, [enabled, tenantId, service, severityMin]);
+  }, [enabled, tenantId, service, normalizedEnvironment, severityMin]);
 
   // Owns only the interval timer. A push source (SSE delta calling
   // refresh()) suppresses this; it is the fallback for when nothing else is

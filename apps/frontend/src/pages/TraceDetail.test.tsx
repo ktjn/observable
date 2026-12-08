@@ -403,3 +403,51 @@ test("supports span search, collapse/expand, flamegraph, critical path, OTel v1.
   expect(childBtn.className).toContain("ring-[var(--warn)]");
   expect(childBtn).toHaveAttribute("aria-pressed", "true");
 });
+
+test("supports Span list view, Service Time Breakdown, Jump to first error, Export JSON, and SpanContextPanel metrics", () => {
+  const epochBase = 1_777_822_609_000_000_000;
+  const root: Span = {
+    ...baseSpan,
+    span_id: "root-err",
+    service_name: "gateway",
+    operation_name: "GET /checkout",
+    start_time_unix_nano: epochBase,
+    end_time_unix_nano: epochBase + 100_000_000,
+    duration_ns: 100_000_000,
+    status_code: "OK",
+  };
+  const errChild: Span = {
+    ...baseSpan,
+    span_id: "child-err",
+    parent_span_id: "root-err",
+    service_name: "payments",
+    operation_name: "POST /charge",
+    start_time_unix_nano: epochBase + 20_000_000,
+    end_time_unix_nano: epochBase + 85_000_000,
+    duration_ns: 65_000_000,
+    status_code: "ERROR",
+    status_message: "card declined",
+  };
+
+  render(<TraceDetail traceId="trace-epoch" spans={[root, errChild]} />, { wrapper });
+
+  // Export JSON & Jump to first error buttons present
+  expect(screen.getByRole("button", { name: /Export JSON/i })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Jump to first error/i }));
+
+  const panel = screen.getByRole("complementary", { name: "Selected span context" });
+  expect(panel).toHaveTextContent("card declined");
+  expect(panel).toHaveTextContent("+20.00ms");
+  expect(panel).toHaveTextContent("65.0%");
+  expect(panel.querySelector('a[href="/services/payments"]')).toBeInTheDocument();
+
+  // Service time breakdown
+  fireEvent.click(screen.getByRole("button", { name: /Service Time Breakdown/i }));
+  const breakdown = screen.getByTestId("service-time-breakdown");
+  expect(breakdown).toHaveTextContent("gateway");
+  expect(breakdown).toHaveTextContent("payments");
+
+  // Span list view
+  fireEvent.click(screen.getByRole("button", { name: "Span list" }));
+  expect(screen.getByRole("table", { name: "Span list" })).toHaveTextContent("POST /charge");
+});

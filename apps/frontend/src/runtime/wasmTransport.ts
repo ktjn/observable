@@ -217,6 +217,7 @@ registerWasmRoute("GET", "/v1/logs/tail", async (_params, route) => {
   const query = route.query ?? {};
   const { logs } = await executeLogsTail({
     service: query.service as string | undefined,
+    environment: query.environment as string | undefined,
     severity: typeof query.severity === "number" ? query.severity : undefined,
     sinceUnixNano: query.since_unix_nano as string | undefined,
     limit: typeof query.limit === "number" ? query.limit : 100,

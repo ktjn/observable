@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { Button } from "../ui/button";
 import { QueryInput } from "../../features/nlq/QueryInput";
@@ -23,7 +24,11 @@ export interface SignalExplorerProps {
    * Required when `baseIr` is provided.
    */
   onQuerySubmit?: (text: string) => void;
+  queryValue?: string;
+  hasActiveFilters?: boolean;
+  onClearFilters?: () => void;
   saveStatus: SaveStatus;
+  savedDashboardId?: string;
   onPromote: () => void;
   savedViewsControl?: ReactNode;
   headerExtra?: ReactNode;
@@ -46,7 +51,11 @@ export function SignalExplorer({
   showPromote = true,
   baseIr,
   onQuerySubmit,
+  queryValue,
+  hasActiveFilters,
+  onClearFilters,
   saveStatus,
+  savedDashboardId,
   onPromote,
   savedViewsControl,
   headerExtra,
@@ -82,13 +91,17 @@ export function SignalExplorer({
   }
 
   function handleClear() {
+    if (onClearFilters) {
+      onClearFilters();
+      return;
+    }
     if (!lockedService) {
       handleServiceChange("");
     }
     onQuerySubmit?.("");
   }
 
-  const hasActiveFilter = !!service;
+  const hasActiveFilter = hasActiveFilters ?? !!service;
 
   return (
     <div className="flex flex-col gap-3 h-full">
@@ -107,6 +120,7 @@ export function SignalExplorer({
           <QueryInput
             baseIr={baseIr}
             serviceName={lockedService ? service : undefined}
+            value={queryValue}
             placeholder={`Filter ${title.toLowerCase()}, e.g. "checkout errors in prod"`}
             onSubmit={onQuerySubmit}
           />
@@ -120,7 +134,7 @@ export function SignalExplorer({
             {sidebarOpen ? `Hide ${sidebarLabel}` : `Show ${sidebarLabel}`}
           </Button>
         )}
-        {hasActiveFilter && !lockedService && (
+        {hasActiveFilter && (!lockedService || hasActiveFilters) && (
           <Button variant="secondary" onClick={handleClear}>
             Clear filters
           </Button>
@@ -132,7 +146,18 @@ export function SignalExplorer({
               Promote to dashboard
             </Button>
             {saveStatus === "saved" && (
-              <span className="text-sm font-semibold text-[var(--good)]">Saved to dashboard</span>
+              <>
+                <span className="text-sm font-semibold text-[var(--good)]">Saved to dashboard</span>
+                {savedDashboardId && (
+                  <Link
+                    to="/dashboards/$dashboardId"
+                    params={{ dashboardId: savedDashboardId }}
+                    className="text-sm font-semibold text-[var(--brand)] hover:underline"
+                  >
+                    Open dashboard
+                  </Link>
+                )}
+              </>
             )}
             {saveStatus === "error" && (
               <span className="text-sm font-semibold text-[var(--bad)]">Dashboard save failed</span>
