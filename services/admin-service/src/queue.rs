@@ -5,37 +5,33 @@
 // change-marker views without polling Postgres directly.
 
 use domain::{ChangeMarkerEvent, DeploymentMarkerEvent};
-use rdkafka::ClientConfig;
-use rdkafka::producer::{FutureProducer, FutureRecord};
-use std::time::Duration;
+use observable_queue::{QueueClient, QueueProducer, TopicSpec};
 
 pub struct DeploymentEventProducer {
-    producer: FutureProducer,
-    topic: String,
+    producer: QueueProducer,
 }
 
 impl DeploymentEventProducer {
-    pub fn new(brokers: &str, topic: &str) -> anyhow::Result<Self> {
-        let producer: FutureProducer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("message.timeout.ms", "5000")
-            .create()?;
-        Ok(Self {
-            producer,
-            topic: topic.into(),
-        })
+    pub async fn connect(
+        queue_url: &str,
+        stream: Option<&str>,
+        topic: &str,
+    ) -> anyhow::Result<Self> {
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client
+            .ensure_topic(&TopicSpec::replicated(topic, 1))
+            .await?;
+        let producer = client.producer(topic).await?;
+        Ok(Self { producer })
     }
 
     pub async fn publish(&self, event: &DeploymentMarkerEvent) -> anyhow::Result<()> {
         let payload = serde_json::to_vec(event)?;
         let key = event.tenant_id.to_string();
         self.producer
-            .send(
-                FutureRecord::to(&self.topic).key(&key).payload(&payload),
-                Duration::from_secs(5),
-            )
+            .send(&key, &payload)
             .await
-            .map_err(|(e, _)| anyhow::anyhow!("kafka send error: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("queue send error: {e}"))?;
         Ok(())
     }
 }
@@ -45,32 +41,30 @@ impl DeploymentEventProducer {
 /// is kept as a distinct producer/topic since change markers and deployment
 /// markers are different domain events with different consumers.
 pub struct ChangeEventProducer {
-    producer: FutureProducer,
-    topic: String,
+    producer: QueueProducer,
 }
 
 impl ChangeEventProducer {
-    pub fn new(brokers: &str, topic: &str) -> anyhow::Result<Self> {
-        let producer: FutureProducer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("message.timeout.ms", "5000")
-            .create()?;
-        Ok(Self {
-            producer,
-            topic: topic.into(),
-        })
+    pub async fn connect(
+        queue_url: &str,
+        stream: Option<&str>,
+        topic: &str,
+    ) -> anyhow::Result<Self> {
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client
+            .ensure_topic(&TopicSpec::replicated(topic, 1))
+            .await?;
+        let producer = client.producer(topic).await?;
+        Ok(Self { producer })
     }
 
     pub async fn publish(&self, event: &ChangeMarkerEvent) -> anyhow::Result<()> {
         let payload = serde_json::to_vec(event)?;
         let key = event.tenant_id.to_string();
         self.producer
-            .send(
-                FutureRecord::to(&self.topic).key(&key).payload(&payload),
-                Duration::from_secs(5),
-            )
+            .send(&key, &payload)
             .await
-            .map_err(|(e, _)| anyhow::anyhow!("kafka send error: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("queue send error: {e}"))?;
         Ok(())
     }
 }

@@ -1,6 +1,6 @@
 pub mod alerts;
-pub mod assurance;
 pub mod asset_governance;
+pub mod assurance;
 pub mod catalog_owner;
 pub mod catalog_sync;
 pub mod evaluator;
@@ -27,7 +27,7 @@ use std::sync::Arc;
 /// `auth_service_url` and `http_client` are used by `middleware::auth::require_tenant`
 /// to validate credentials against auth-service for the alert-rule CRUD routes.
 ///
-/// `producer` is `None` when `REDPANDA_BROKERS`/`ALERTING_STATE_TOPIC` aren't configured
+/// `producer` is `None` when `QUEUE_URL`/`ALERTING_STATE_TOPIC` aren't configured
 /// (e.g. in tests) -- `incidents.rs`'s status-transition handlers treat a missing producer
 /// as a soft failure (log a warning, still return success) rather than failing the write,
 /// since publishing `alerting.state.v1` (PUSH-013) is a freshness signal for the read-only

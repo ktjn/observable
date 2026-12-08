@@ -133,7 +133,8 @@ async fn main() -> anyhow::Result<()> {
     // serves authorized snapshots without push updates.
     let subscription_hub = subscriptions::hub::SubscriptionHub::from_env(
         subscriptions::hub::SubscriptionConfig::default(),
-    );
+    )
+    .await;
     let app = Router::new()
         .route("/v1/traces", get(traces::search_traces))
         .route("/v1/traces/histogram", get(traces::trace_histogram))

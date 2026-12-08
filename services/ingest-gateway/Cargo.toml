@@ -31,7 +31,7 @@ snap               = "1"
 prost              = { workspace = true }
 tonic              = { workspace = true }
 opentelemetry-proto = { version = "0.33", features = ["gen-tonic", "trace", "logs", "metrics"] }
-rdkafka            = { workspace = true }
+observable-queue = { path = "../../libs/observable-queue" }
 config             = { workspace = true }
 reqwest            = { workspace = true }
 governor           = { workspace = true }

@@ -1,8 +1,5 @@
 use domain::TelemetryEnvelope;
-use rdkafka::{
-    ClientConfig, Message, Offset, TopicPartitionList,
-    consumer::{CommitMode, Consumer, StreamConsumer},
-};
+use observable_queue::{DurableConsumer, QueueCheckpoint, QueueClient, TopicSpec};
 use std::collections::HashMap;
 use std::future::Future;
 use std::time::Duration;
@@ -13,63 +10,32 @@ const INITIAL_RETRY_BACKOFF: Duration = Duration::from_millis(500);
 /// at a fixed interval rather than growing unbounded.
 const MAX_RETRY_BACKOFF: Duration = Duration::from_secs(30);
 
-/// librdkafka reconnects after these nonfatal transport events. They do not consume a
-/// record, so neither buffered envelopes nor partition watermarks may advance.
-fn retryable_receive_error(error: &rdkafka::error::KafkaError) -> bool {
-    use rdkafka::error::{KafkaError, RDKafkaErrorCode};
-    matches!(
-        error,
-        KafkaError::MessageConsumption(
-            RDKafkaErrorCode::BrokerTransportFailure
-                | RDKafkaErrorCode::AllBrokersDown
-                | RDKafkaErrorCode::Resolve
-        )
-    )
-}
-
 pub struct QueueConsumer {
-    consumer: StreamConsumer,
-    topic: String,
+    consumer: DurableConsumer,
 }
 
 impl QueueConsumer {
-    pub fn new(brokers: &str, group_id: &str, topic: &str) -> anyhow::Result<Self> {
-        let consumer: StreamConsumer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("group.id", group_id)
-            .set("auto.offset.reset", "earliest")
-            // Commit is driven manually, only after a batch's handler succeeds
-            // (see run_batch), so a storage/downstream outage backpressures
-            // instead of silently advancing past unprocessed messages.
-            .set("enable.auto.commit", "false")
-            .create()?;
-        consumer.subscribe(&[topic])?;
-        Ok(Self {
-            consumer,
-            topic: topic.to_string(),
-        })
+    pub async fn connect(
+        queue_url: &str,
+        stream: Option<&str>,
+        group_id: &str,
+        topic: &str,
+    ) -> anyhow::Result<Self> {
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client.ensure_topic(&TopicSpec::persisted(topic, 1)).await?;
+        let consumer = client.durable_consumer(group_id, topic).await?;
+        Ok(Self { consumer })
     }
 
-    /// Commits the highest offset seen per partition since the last commit.
-    /// Uses `CommitMode::Async`: the request is enqueued and this call
-    /// returns immediately rather than blocking the async loop on a broker
-    /// round-trip (`CommitMode::Sync` blocks the calling thread -- see
-    /// rdkafka's `CommitMode` docs). A lost async commit is harmless here:
-    /// the next successful flush commits a newer, superseding offset.
-    fn commit(&self, watermark: &HashMap<i32, i64>) -> anyhow::Result<()> {
-        if watermark.is_empty() {
-            return Ok(());
+    async fn commit(&self, watermark: &HashMap<u32, QueueCheckpoint>) -> anyhow::Result<()> {
+        for checkpoint in watermark.values() {
+            self.consumer.commit(checkpoint).await?;
         }
-        let mut tpl = TopicPartitionList::new();
-        for (&partition, &offset) in watermark {
-            tpl.add_partition_offset(&self.topic, partition, Offset::Offset(offset + 1))?;
-        }
-        self.consumer.commit(&tpl, CommitMode::Async)?;
         Ok(())
     }
 
     pub async fn run_batch<F, Fut>(
-        &self,
+        &mut self,
         max_size: usize,
         max_wait: Duration,
         mut handler: F,
@@ -79,43 +45,37 @@ impl QueueConsumer {
         Fut: Future<Output = anyhow::Result<()>>,
     {
         let mut buf: Vec<TelemetryEnvelope> = Vec::with_capacity(max_size);
-        // Highest offset consumed per partition since the last commit. Updated
-        // for every message pulled off the topic, including ones that fail to
-        // deserialise (those can never succeed on retry, so they must not
-        // block the watermark from advancing).
-        let mut watermark: HashMap<i32, i64> = HashMap::new();
+        let mut watermark: HashMap<u32, QueueCheckpoint> = HashMap::new();
         let mut interval = tokio::time::interval(max_wait);
-        interval.tick().await; // consume the immediate first tick
+        interval.tick().await;
         loop {
             tokio::select! {
                 result = self.consumer.recv() => {
                     let msg = match result {
                         Ok(msg) => msg,
-                        Err(error) if retryable_receive_error(&error) => {
-                            tracing::warn!(error = %error, "transient broker receive error; waiting for reconnect");
+                        Err(error) if error.is_retryable() => {
+                            tracing::warn!(error = %error, "transient queue receive error; retrying");
                             tokio::time::sleep(INITIAL_RETRY_BACKOFF).await;
                             continue;
                         }
                         Err(error) => return Err(error.into()),
                     };
-                    watermark.insert(msg.partition(), msg.offset());
-                    if let Some(payload) = msg.payload() {
-                        match serde_json::from_slice::<TelemetryEnvelope>(payload) {
-                            Ok(env) => {
-                                buf.push(env);
-                                if buf.len() >= max_size {
-                                    let batch = std::mem::replace(
-                                        &mut buf,
-                                        Vec::with_capacity(max_size),
-                                    );
-                                    flush_with_retry(&mut handler, batch).await;
-                                    self.commit(&watermark)?;
-                                    watermark.clear();
-                                    interval.reset();
-                                }
+                    watermark.insert(msg.partition_id, msg.checkpoint().clone());
+                    match serde_json::from_slice::<TelemetryEnvelope>(&msg.payload) {
+                        Ok(env) => {
+                            buf.push(env);
+                            if buf.len() >= max_size {
+                                let batch = std::mem::replace(
+                                    &mut buf,
+                                    Vec::with_capacity(max_size),
+                                );
+                                flush_with_retry(&mut handler, batch).await;
+                                self.commit(&watermark).await?;
+                                watermark.clear();
+                                interval.reset();
                             }
-                            Err(e) => tracing::warn!(error = %e, "envelope deserialise failed"),
                         }
+                        Err(e) => tracing::warn!(error = %e, "envelope deserialise failed"),
                     }
                 }
                 _ = interval.tick() => {
@@ -126,7 +86,7 @@ impl QueueConsumer {
                         );
                         flush_with_retry(&mut handler, batch).await;
                     }
-                    self.commit(&watermark)?;
+                    self.commit(&watermark).await?;
                     watermark.clear();
                 }
             }
@@ -223,29 +183,16 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
-    fn retries_only_nonfatal_broker_transport_receive_errors() {
-        use rdkafka::error::{KafkaError, RDKafkaErrorCode};
-        for code in [
-            RDKafkaErrorCode::BrokerTransportFailure,
-            RDKafkaErrorCode::AllBrokersDown,
-            RDKafkaErrorCode::Resolve,
-        ] {
-            assert!(retryable_receive_error(&KafkaError::MessageConsumption(
-                code
-            )));
-        }
+    fn retries_only_transient_queue_errors() {
+        use observable_queue::QueueError;
+        assert!(QueueError::Transient("disconnected".into()).is_retryable());
         for error in [
-            KafkaError::MessageConsumptionFatal(RDKafkaErrorCode::BrokerTransportFailure),
-            KafkaError::MessageConsumption(RDKafkaErrorCode::SaslAuthenticationFailed),
-            KafkaError::MessageConsumption(RDKafkaErrorCode::TopicAuthorizationFailed),
-            KafkaError::MessageConsumption(RDKafkaErrorCode::InvalidMessage),
-            KafkaError::ConsumerCommit(RDKafkaErrorCode::BrokerTransportFailure),
-            KafkaError::Subscription("invalid subscription".into()),
+            QueueError::Config("unauthorized".into()),
+            QueueError::NotFound("topic missing".into()),
+            QueueError::Protocol("invalid command".into()),
+            QueueError::Other("unexpected".into()),
         ] {
-            assert!(
-                !retryable_receive_error(&error),
-                "must propagate: {error:?}"
-            );
+            assert!(!error.is_retryable(), "must propagate: {error:?}");
         }
     }
 

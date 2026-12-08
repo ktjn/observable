@@ -234,7 +234,9 @@ impl GuidanceSources {
             } => {
                 let b: Body = Self::get_json(
                     client,
-                    format!("{control_url}/internal/cost/totals?tenant_id={tenant}&period={period}"),
+                    format!(
+                        "{control_url}/internal/cost/totals?tenant_id={tenant}&period={period}"
+                    ),
                     token,
                 )
                 .await?;

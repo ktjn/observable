@@ -16,7 +16,7 @@ The platform will use a **Kubernetes-first deployment model**.
 - All services will be packaged as containers.
 - **Helm v3** is the chosen configuration and deployment management tool (Kustomize deferred — see ADR-020).
 - We will target standard Kubernetes environments (e.g., EKS, GKE, AKS, and bare-metal distributions like RKE2).
-- Operators (e.g., ClickHouse Operator, Strimzi/Redpanda Operator) will be used to manage complex stateful components in production; **kind** is used for local Kubernetes integration testing (see ADR-020).
+- Operators (e.g., ClickHouse Operator, Apache Iggy StatefulSet/Operator per ADR-050) will be used to manage complex stateful components in production; **kind** is used for local Kubernetes integration testing (see ADR-020).
 - Docker Compose remains the canonical local development environment; Helm targets CI/staging/production environments.
 
 ## Demo Distribution Exception (2026-12-06)

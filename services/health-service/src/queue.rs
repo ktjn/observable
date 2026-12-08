@@ -8,10 +8,8 @@
 //! `health.rule`/`health.evidence`) -- only the tenant/service/class-scoped state and
 //! evidence status that `GET /v1/health/services/{id}` already discloses once authorized.
 
-use rdkafka::ClientConfig;
-use rdkafka::producer::{FutureProducer, FutureRecord};
+use observable_queue::{QueueClient, QueueProducer, TopicSpec};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 use uuid::Uuid;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -27,32 +25,30 @@ pub struct HealthTransitionEvent {
 }
 
 pub struct HealthEventProducer {
-    producer: FutureProducer,
-    topic: String,
+    producer: QueueProducer,
 }
 
 impl HealthEventProducer {
-    pub fn new(brokers: &str, topic: &str) -> anyhow::Result<Self> {
-        let producer: FutureProducer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("message.timeout.ms", "5000")
-            .create()?;
-        Ok(Self {
-            producer,
-            topic: topic.into(),
-        })
+    pub async fn connect(
+        queue_url: &str,
+        stream: Option<&str>,
+        topic: &str,
+    ) -> anyhow::Result<Self> {
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client
+            .ensure_topic(&TopicSpec::replicated(topic, 1))
+            .await?;
+        let producer = client.producer(topic).await?;
+        Ok(Self { producer })
     }
 
     pub async fn publish(&self, event: &HealthTransitionEvent) -> anyhow::Result<()> {
         let payload = serde_json::to_vec(event)?;
         let key = event.tenant_id.to_string();
         self.producer
-            .send(
-                FutureRecord::to(&self.topic).key(&key).payload(&payload),
-                Duration::from_secs(5),
-            )
+            .send(&key, &payload)
             .await
-            .map_err(|(e, _)| anyhow::anyhow!("kafka send error: {e}"))?;
+            .map_err(|e| anyhow::anyhow!("queue send error: {e}"))?;
         Ok(())
     }
 }

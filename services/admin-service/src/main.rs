@@ -45,17 +45,26 @@ async fn main() -> anyhow::Result<()> {
     let auth_service_url = observable_config::require_env("AUTH_SERVICE_URL")?;
     let http_client = reqwest::Client::new();
 
-    let brokers = observable_config::require_env("REDPANDA_BROKERS")?;
+    let queue_url = observable_config::require_env("QUEUE_URL")?;
+    let iggy_stream = std::env::var("IGGY_STREAM").ok();
     let deployment_markers_topic = observable_config::require_env("DEPLOYMENT_MARKERS_TOPIC")?;
-    let producer = Arc::new(admin_service::queue::DeploymentEventProducer::new(
-        &brokers,
-        &deployment_markers_topic,
-    )?);
+    let producer = Arc::new(
+        admin_service::queue::DeploymentEventProducer::connect(
+            &queue_url,
+            iggy_stream.as_deref(),
+            &deployment_markers_topic,
+        )
+        .await?,
+    );
     let change_markers_topic = observable_config::require_env("CHANGE_MARKERS_TOPIC")?;
-    let change_producer = Arc::new(admin_service::queue::ChangeEventProducer::new(
-        &brokers,
-        &change_markers_topic,
-    )?);
+    let change_producer = Arc::new(
+        admin_service::queue::ChangeEventProducer::connect(
+            &queue_url,
+            iggy_stream.as_deref(),
+            &change_markers_topic,
+        )
+        .await?,
+    );
     let internal_service_token = observable_config::require_env("INTERNAL_SERVICE_TOKEN")?;
 
     // observable-response (migration 085): own login, own pool.

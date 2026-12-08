@@ -1043,7 +1043,12 @@ pub async fn period_attainment(
         return Err(error(StatusCode::CONFLICT, "objective_not_approved"));
     }
     let identities = catalog
-        .scope(ctx, headers, objective.service_id, &objective.environment_class)
+        .scope(
+            ctx,
+            headers,
+            objective.service_id,
+            &objective.environment_class,
+        )
         .await
         .map_err(catalog_error)?;
     let ns = |t: DateTime<Utc>| t.timestamp_nanos_opt().unwrap_or(0).max(0) as u64;

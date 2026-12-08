@@ -1,21 +1,13 @@
 //! PUSH-016 (`publish-telemetry-readonly-changes`): coalesces a durably flushed
 //! ClickHouse batch of spans, logs, or metric points into at most one
 //! `TelemetryWatermarkEvent` (`telemetry.watermarks.v1`) per `(tenant_id, signal)`
-//! and publishes it best-effort to Redpanda/Kafka only after the ClickHouse
-//! insert succeeds.
-//!
-//! Coalescing at the flush boundary guarantees that a burst of raw telemetry
-//! records produces a single visibility-watermark hint per tenant and signal
-//! rather than per-record events, keeping downstream subscription refreshes
-//! bounded by query count rather than record count (PUSH-016-C1/C2).
+//! and publishes it best-effort to the queue only after the ClickHouse insert succeeds.
 
 use domain::{LogRecord, MetricPoint, MetricSeries, Span, TelemetryWatermarkEvent};
-use rdkafka::ClientConfig;
-use rdkafka::producer::{FutureProducer, FutureRecord};
+use observable_queue::{QueueClient, QueueProducer, TopicSpec};
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
-use std::time::Duration;
 use uuid::Uuid;
 
 /// Upper bound on distinct service names carried in a single watermark hint so
@@ -30,20 +22,21 @@ pub trait WatermarkPublisher: Send + Sync {
 }
 
 pub struct TelemetryWatermarkProducer {
-    producer: FutureProducer,
-    topic: String,
+    producer: QueueProducer,
 }
 
 impl TelemetryWatermarkProducer {
-    pub fn new(brokers: &str, topic: &str) -> anyhow::Result<Self> {
-        let producer: FutureProducer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("message.timeout.ms", "5000")
-            .create()?;
-        Ok(Self {
-            producer,
-            topic: topic.to_string(),
-        })
+    pub async fn connect(
+        queue_url: &str,
+        stream: Option<&str>,
+        topic: &str,
+    ) -> anyhow::Result<Self> {
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client
+            .ensure_topic(&TopicSpec::replicated(topic, 1))
+            .await?;
+        let producer = client.producer(topic).await?;
+        Ok(Self { producer })
     }
 }
 
@@ -56,12 +49,9 @@ impl WatermarkPublisher for TelemetryWatermarkProducer {
             let payload = serde_json::to_vec(event)?;
             let key = event.tenant_id.to_string();
             self.producer
-                .send(
-                    FutureRecord::to(&self.topic).key(&key).payload(&payload),
-                    Duration::from_secs(5),
-                )
+                .send(&key, &payload)
                 .await
-                .map_err(|(e, _)| anyhow::anyhow!("kafka watermark produce failed: {e}"))?;
+                .map_err(|e| anyhow::anyhow!("queue watermark produce failed: {e}"))?;
             Ok(())
         })
     }

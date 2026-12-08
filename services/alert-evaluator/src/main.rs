@@ -1,8 +1,8 @@
 use alert_evaluator::middleware::auth::InternalServiceToken;
 use alert_evaluator::{
-    AppState, alerts, asset_governance, assurance, catalog_owner, catalog_sync, evaluator, guidance,
-    incidents, internal, middleware, notifications, objectives, observability, procedures, readyz,
-    slos,
+    AppState, alerts, asset_governance, assurance, catalog_owner, catalog_sync, evaluator,
+    guidance, incidents, internal, middleware, notifications, objectives, observability,
+    procedures, readyz, slos,
 };
 use axum::{
     Extension, Router, middleware as axum_middleware,
@@ -56,10 +56,16 @@ async fn main() -> anyhow::Result<()> {
 
     // Publishes `alerting.state.v1` for the read-only SSE subscription
     // facade (PUSH-013). Best-effort -- see AppState's `producer` doc comment.
-    let brokers = observable_config::require_env("REDPANDA_BROKERS")?;
+    let queue_url = observable_config::require_env("QUEUE_URL")?;
+    let iggy_stream = std::env::var("IGGY_STREAM").ok();
     let alerting_state_topic = observable_config::require_env("ALERTING_STATE_TOPIC")?;
     let producer: Arc<dyn alert_evaluator::queue::AlertEventPublisher> = Arc::new(
-        alert_evaluator::queue::AlertStateEventProducer::new(&brokers, &alerting_state_topic)?,
+        alert_evaluator::queue::AlertStateEventProducer::connect(
+            &queue_url,
+            iggy_stream.as_deref(),
+            &alerting_state_topic,
+        )
+        .await?,
     );
 
     let eval_status = alert_evaluator::self_status::EvalStatus::new();
@@ -333,7 +339,10 @@ async fn main() -> anyhow::Result<()> {
             "/v1/objectives/{id}/sla-review",
             get(objectives::handle_sla_review),
         )
-        .route("/v1/incidents/{incident_id}/cause", put(assurance::handle_put_cause))
+        .route(
+            "/v1/incidents/{incident_id}/cause",
+            put(assurance::handle_put_cause),
+        )
         .route(
             "/v1/incidents/{incident_id}/similar",
             get(assurance::handle_similar),

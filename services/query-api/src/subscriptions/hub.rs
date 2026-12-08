@@ -29,9 +29,7 @@
 use super::ack::AckRegistry;
 use super::events::{ProviderEvent, ProviderTopic};
 use super::replay::ReplayStore;
-use rdkafka::ClientConfig;
-use rdkafka::consumer::{Consumer, StreamConsumer};
-use rdkafka::message::Message;
+use observable_queue::{QueueClient, StartPosition, TopicSpec};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Semaphore, broadcast};
@@ -97,21 +95,25 @@ impl SubscriptionHub {
 
     /// Builds a hub from the environment, spawning one consumer task per
     /// configured topic. Topic variables are read individually, so a deployment
-    /// may subscribe to only some providers. Absent `REDPANDA_BROKERS` yields a
+    /// may subscribe to only some providers. Absent `QUEUE_URL` yields a
     /// consumer-less hub rather than a startup failure.
-    pub fn from_env(config: SubscriptionConfig) -> Self {
+    pub async fn from_env(config: SubscriptionConfig) -> Self {
         let hub = Self::new(config);
-        let Some(brokers) = std::env::var("REDPANDA_BROKERS")
+        let Some(queue_url) = std::env::var("QUEUE_URL")
             .ok()
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
         else {
             tracing::info!(
-                "REDPANDA_BROKERS not set -- read-only view subscriptions will serve snapshots \
+                "QUEUE_URL not set -- read-only view subscriptions will serve snapshots \
                  without provider push updates"
             );
             return hub;
         };
+        let stream = std::env::var("IGGY_STREAM")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
 
         let topics = [
             (ProviderTopic::DeploymentMarkers, "DEPLOYMENT_MARKERS_TOPIC"),
@@ -132,7 +134,10 @@ impl SubscriptionHub {
                 tracing::info!(%env_var, "topic not configured -- skipping provider subscription");
                 continue;
             };
-            match hub.spawn_consumer(&brokers, topic, &name) {
+            match hub
+                .spawn_consumer(&queue_url, stream.as_deref(), topic, &name)
+                .await
+            {
                 Ok(()) => {
                     tracing::info!(topic = %name, kind = topic.as_str(), "subscribed to provider topic")
                 }
@@ -147,24 +152,24 @@ impl SubscriptionHub {
     }
 
     /// Spawns a background task consuming one provider topic into the fan-out.
-    pub fn spawn_consumer(
+    pub async fn spawn_consumer(
         &self,
-        brokers: &str,
+        queue_url: &str,
+        stream: Option<&str>,
         topic: ProviderTopic,
         topic_name: &str,
     ) -> anyhow::Result<()> {
-        // A unique group per process: every replica must observe every event,
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client
+            .ensure_topic(&TopicSpec::replicated(topic_name, 1))
+            .await?;
+        // A unique subscriber per process: every replica must observe every event,
         // because any replica may be holding the connection that cares about it.
-        let group_id = format!("query-api-sse-{}", Uuid::new_v4());
-        let consumer: StreamConsumer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("group.id", &group_id)
-            // History is already covered by each connection's authorized snapshot.
-            .set("auto.offset.reset", "latest")
-            // Nothing durable is tracked, so there is no offset to commit.
-            .set("enable.auto.commit", "false")
-            .create()?;
-        consumer.subscribe(&[topic_name])?;
+        // History is already covered by each connection's authorized snapshot.
+        let subscriber = format!("query-api-sse-{}", Uuid::new_v4());
+        let mut consumer = client
+            .broadcast_consumer(&subscriber, topic_name, StartPosition::Latest)
+            .await?;
 
         let events = self.events.clone();
         let topic_name = topic_name.to_string();
@@ -172,10 +177,7 @@ impl SubscriptionHub {
             loop {
                 match consumer.recv().await {
                     Ok(message) => {
-                        let Some(payload) = message.payload() else {
-                            continue;
-                        };
-                        match topic.parse_payload(payload) {
+                        match topic.parse_payload(&message.payload) {
                             // A send error only means no connection is currently
                             // subscribed, which is the common idle case.
                             Ok(event) => {
@@ -189,8 +191,13 @@ impl SubscriptionHub {
                         }
                     }
                     Err(e) => {
-                        tracing::warn!(error = %e, topic = %topic_name, "provider topic receive error");
-                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        if e.is_retryable() {
+                            tracing::warn!(error = %e, topic = %topic_name, "provider topic receive error");
+                            tokio::time::sleep(Duration::from_millis(500)).await;
+                        } else {
+                            tracing::error!(error = %e, topic = %topic_name, "fatal provider topic receive error");
+                            break;
+                        }
                     }
                 }
             }
@@ -297,7 +304,7 @@ mod tests {
 
     #[test]
     fn a_hub_without_brokers_configured_still_serves() {
-        // No REDPANDA_BROKERS in the test environment: the hub is consumer-less
+        // No QUEUE_URL in the test environment: the hub is consumer-less
         // but fully usable for authorized snapshots.
         let hub = SubscriptionHub::new(SubscriptionConfig::default());
         assert_eq!(hub.config().queue_capacity, 64);

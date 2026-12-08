@@ -224,7 +224,7 @@ mod tests {
     fn platform_server() -> TestServer {
         let state = AppState::with_stub_auth(TENANT);
         let probe = IngestGatewayProbeState {
-            brokers: "127.0.0.1:1".to_string(),
+            queue_url: "iggy://iggy:iggy@127.0.0.1:1".to_string(),
             metrics_registry: None,
         };
         TestServer::new(build_platform_router(state, probe))
@@ -284,7 +284,7 @@ mod tests {
     async fn rate_limit_exceeded_returns_429() {
         let state = AppState::with_stub_auth_and_rate_limit(TENANT, 1);
         let probe = IngestGatewayProbeState {
-            brokers: "127.0.0.1:1".to_string(),
+            queue_url: "iggy://iggy:iggy@127.0.0.1:1".to_string(),
             metrics_registry: None,
         };
         let server = TestServer::new(build_platform_router(state, probe));
@@ -311,7 +311,7 @@ mod tests {
     async fn cardinality_budget_exceeded_returns_429() {
         let state = AppState::with_stub_auth_and_enforced_metric_budget(TENANT, 0);
         let probe = IngestGatewayProbeState {
-            brokers: "127.0.0.1:1".to_string(),
+            queue_url: "iggy://iggy:iggy@127.0.0.1:1".to_string(),
             metrics_registry: None,
         };
         let server = TestServer::new(build_platform_router(state, probe));
@@ -367,7 +367,7 @@ mod tests {
     async fn platform_metrics_endpoint_exposes_prometheus_text() {
         let state = AppState::with_stub_auth_and_rate_limit(TENANT, 1);
         let probe = IngestGatewayProbeState {
-            brokers: "127.0.0.1:1".to_string(),
+            queue_url: "iggy://iggy:iggy@127.0.0.1:1".to_string(),
             metrics_registry: Some(std::sync::Arc::new(state.metrics.registry.clone())),
         };
         let server = TestServer::new(build_platform_router(state, probe));

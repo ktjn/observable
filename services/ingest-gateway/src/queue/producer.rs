@@ -1,21 +1,22 @@
 use domain::chunk::{MAX_QUEUE_MESSAGE_BYTES, serialize_chunked};
 use domain::{EnvelopePayload, TelemetryEnvelope};
-use rdkafka::ClientConfig;
-use rdkafka::producer::{FutureProducer, FutureRecord};
-use std::time::Duration;
+use observable_queue::{QueueClient, TopicSpec};
 use uuid::Uuid;
 
 pub struct QueueProducer {
-    producer: FutureProducer,
+    producer: observable_queue::QueueProducer,
     topic: String,
 }
 
 impl QueueProducer {
-    pub fn new(brokers: &str, topic: &str) -> anyhow::Result<Self> {
-        let producer: FutureProducer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("message.timeout.ms", "5000")
-            .create()?;
+    pub async fn connect(
+        queue_url: &str,
+        stream: Option<&str>,
+        topic: &str,
+    ) -> anyhow::Result<Self> {
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client.ensure_topic(&TopicSpec::persisted(topic, 1)).await?;
+        let producer = client.producer(topic).await?;
         Ok(Self {
             producer,
             topic: topic.into(),
@@ -31,16 +32,10 @@ impl QueueProducer {
             |e| tracing::error!(error = %e, topic = %self.topic, "envelope chunking failed"),
         )?;
         for payload in &chunks {
-            self.producer
-                .send(
-                    FutureRecord::to(&self.topic).key(&key).payload(payload),
-                    Duration::from_secs(5),
-                )
-                .await
-                .map_err(|(e, _)| {
-                    tracing::error!(error = %e, topic = %self.topic, bytes = payload.len(), "kafka send failed");
-                    anyhow::anyhow!("kafka send error: {e}")
-                })?;
+            self.producer.send(&key, payload).await.map_err(|e| {
+                tracing::error!(error = %e, topic = %self.topic, bytes = payload.len(), "queue send failed");
+                anyhow::anyhow!("queue send error: {e}")
+            })?;
         }
         Ok(())
     }
