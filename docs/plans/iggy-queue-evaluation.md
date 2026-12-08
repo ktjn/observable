@@ -1,44 +1,37 @@
 # Evaluation: Apache Iggy as a replacement for Redpanda
 
 **Date:** 2026-12-08
-**Status:** Investigation (no decision; no code, spec or ADR change)
+**Status:** Investigation and proposed plan (no code, spec or ADR change yet; adoption needs approval)
 **Scope:** queue/stream backbone of ADR-009 (`telemetry.raw.v1`, `telemetry.normalized.v1` and the event topics)
 
-Given (Tommy, 2026-12-08): Kafka wire compatibility is **not** a requirement. Nothing outside our own services
-speaks Kafka to the broker, so the only Kafka coupling is our own `rdkafka` code, which a replacement rewrites anyway.
-No finding below depends on Kafka compatibility.
+Requirements given by Tommy (2026-12-08):
 
-Given (Tommy, 2026-12-08): the broker must not run on a garbage-collected runtime (JVM, Go, .NET, ...). Redpanda
-(C++/Seastar) and Iggy (Rust) both satisfy this **[F]**; it rules out Apache Kafka, NATS JetStream, Pulsar and
-similar. It does not change the recommendation.
+- **R1** Kafka wire compatibility is **not** required. Nothing outside our own services speaks Kafka to the broker, so
+  the only Kafka coupling is our own `rdkafka` code, which a replacement rewrites anyway.
+- **R2** The broker must not run on a garbage-collected runtime. Redpanda (C++/Seastar) and Iggy (Rust) satisfy this;
+  Apache Kafka, Pulsar (JVM) and NATS JetStream (Go) are excluded **[F]**.
+- **R3** The Redpanda licence is unacceptable. Licensing is a first-class criterion: the broker must be under an
+  OSI-approved permissive licence compatible with shipping it alongside MIT-licensed Observable.
 
 Labels: **[F]** fact verified in this repository or a primary source, **[A]** assumption, **[I]** inference.
 
 ## Recommendation
 
-Do not replace Redpanda now. Revisit when Iggy ships 1.0 (stable on-disk format, rolling upgrades) and after a
-time-boxed spike produces measured numbers for this workload. Reasons, in severity order:
+With R3, Redpanda is disqualified and **Apache Iggy is the only candidate that meets R1-R3 with an active, governed
+project** (see [Licensing](#licensing) and [Alternatives](#alternatives-considered)). Recommendation: **adopt Iggy,
+staged and gated** (see [Staged plan](#staged-adoption-plan)), not as a one-shot swap. The earlier objections do not
+go away; they become adoption requirements:
 
-1. **Durability default would silently break the RPO 0 claim.** Iggy's default topic durability `replicated` acks
-   before any stable-storage barrier; on a single node an acked message can sit in process memory until 1024 messages
-   or 1 MiB accumulate, with no periodic flush **[F]**. `docs/capacity-recovery.md` promises RPO 0 for a broker outage.
-   Fixable by creating every durable topic with `durability=persisted` and `consumer_offset_durability=persisted`
-   (both create-only) **[F]**, but that removes the configuration that Iggy's headline latency numbers use **[I]**.
-2. **Pre-1.0 upgrade model.** 0.9 and 0.10 each required a fresh data directory and lockstep client/server upgrades;
-   0.10 clients refuse older servers and "rolling upgrades don't work" **[F]**. With Renovate bumping images and crates,
-   every Iggy minor becomes a coordinated drain-and-wipe across 7 services, compose, Helm and the demo image **[I]**.
-3. **io_uring and seccomp.** The server needs Linux ≥ 5.19 and the documented container setup is
-   `seccomp:unconfined` plus `memlock: -1` and `SYS_NICE`/`IPC_LOCK` **[F]**. That weakens container isolation for
-   the queue (io_uring is a known kernel attack surface **[I]**), and Kubernetes `RuntimeDefault` seccomp profiles or
-   hardened node images may block it **[A, unverified per platform]**. The single-container demo (`docker run`) would
-   need users to pass extra security flags **[I]**.
-4. **Gains are unmeasured.** No primary source gives an idle memory figure for Iggy; throughput/latency claims are
-   vendor-published and partly compare Iggy with itself **[F]**. Observable's queue load is modest (single partition,
-   single replica, 512 MiB Redpanda) **[F]**, so throughput is not the bottleneck being solved **[I]**.
+| Earlier objection | Status under R3 | Adoption requirement |
+|---|---|---|
+| Default `replicated` durability acks before fsync; can break RPO 0 **[F]** | Stands; fully mitigable | Create raw/normalized topics with `durability=persisted` and `consumer_offset_durability=persisted` (create-only), enforced by a provisioning check and an integration test. Event topics may stay `replicated`. |
+| Pre-1.0: fresh data dir and lockstep client/server per minor **[F]** | Stands; manageable because the queue holds only in-flight data | Pin server image and `iggy` crate together; Renovate groups them and never automerges; upgrade runbook = stop ingest, drain consumers to lag 0, wipe, recreate topics, upgrade, restart. |
+| io_uring needs kernel ≥ 5.19 and `seccomp:unconfined` in documented Docker setup **[F]** | Stands; the main residual risk | Ship a custom seccomp profile allowing only the io_uring syscalls instead of `unconfined`; verify on Docker Desktop (WSL2), kind, and the target managed Kubernetes before switching defaults. If a target blocks io_uring, that target cannot run Iggy. |
+| Benefits unmeasured **[F]** | No longer decisive (licence decides), but sizing still needed | Measure in Stage 1; update `docs/resource-requirements.md` with real numbers. |
 
-The only material gain that is near-certain is removing `rdkafka` (`cmake-build` compiles librdkafka from C and needs
-`libcurl4-openssl-dev` in the cloud container) in favour of a pure-Rust client **[F for the current cost, I for the
-gain size]**.
+What R3 does **not** change: Iggy clustering has no production-readiness statement and its Helm chart is
+single-replica **[F]**. Today's Redpanda deployment is also single-replica **[F]**, so this is parity, not a regression,
+but HA for the queue stays out of scope until Iggy clustering matures.
 
 ## How observable uses Redpanda today **[F]**
 
@@ -69,6 +62,19 @@ gain size]**.
 
 Parity target is therefore **a single-node, at-least-once, keyed, consumer-group log with manual commits**, not a
 replicated Kafka cluster. That lowers the bar Iggy has to clear on clustering.
+
+## Licensing
+
+| Broker | Licence | Effect on Observable (MIT) |
+|---|---|---|
+| Redpanda core | Business Source License 1.1, Licensor Redpanda Data; Additional Use Grant: "you may not use the Licensed Work for a Streaming or Queuing Service"; each release converts to Apache-2.0 four years after release **[F]** | Not OSI open source. Every shipped topology (compose, Helm, `Dockerfile.demo` which copies the Redpanda binaries into our image) bundles a source-available component, so the distribution as a whole is not permissively licensed **[I]**. |
+| Redpanda enterprise features | Redpanda Community Edition / Enterprise terms; 30-day trial licence on every new cluster; after expiry enterprise features are disabled or restricted and "Redpanda refuses upgrades to new feature releases until you add a valid license" **[F]** | We use no enterprise features today **[F]**. But from 26.3 "a cluster without a valid license that runs more than 50 cores counts as using an enterprise feature", counted across the operator's whole organisation **[F]**. A large self-hosted Observable user would hit a licence gate in the queue tier **[I]**. |
+| Apache Iggy | Apache-2.0, ASF top-level project **[F]** | No restriction; redistribution needs only NOTICE/licence files. |
+| Fluvio | Apache-2.0 **[F]** | Licence fine; see maturity in Alternatives. |
+
+The "Streaming or Queuing Service" clause targets offering the broker itself to third parties; an observability product
+that uses it internally is probably outside it **[A, not legal advice]**. The 50-core gate and non-OSI status apply
+regardless, which is enough to fail R3.
 
 ## Apache Iggy status (as of 2026-12-08) **[F]**
 
@@ -112,12 +118,12 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 | Memory / startup | Unknown. Plausibly lower than Redpanda's 512 MiB reservation **[A]**; must be measured. |
 | Latency | Irrelevant at our load once `persisted` is set; storage-writer batching and ClickHouse dominate **[I]**. |
 | Local CI | Possible faster container start **[A]**; seccomp-unconfined Testcontainers needed. |
-| License | Gain: Apache-2.0 vs Redpanda Community License (no offering as a managed streaming service; 50-core limit) **[F]**. Matters only if Observable is offered as SaaS with the broker, or exceeds 50 cores. |
+| License | Decisive gain (R3): Apache-2.0 vs BSL 1.1 core plus enterprise licence gating (50-core rule from 26.3). See [Licensing](#licensing). |
 | Ecosystem | Not weighed: Kafka compatibility is not required. Remaining operational difference is tooling maturity (Iggy CLI/Web UI vs `rpk`), and ADR-010's mention of a Strimzi/Redpanda operator would need rewording. |
 | HA path | Loss of a proven one: Redpanda Raft replication is mature; Iggy VSR is months old with no readiness statement and a single-replica Helm chart **[F]**. Today's Helm posture is single-replica anyway **[F]**. |
 | Stability | Loss: pre-1.0 wipe-on-upgrade and protocol lockstep **[F]**. |
 
-## Risks if adopted (by severity)
+## Risks if adopted (by severity, before mitigation)
 
 1. **High** – Acked data loss if any topic is created with default durability, or if poll auto-commit is used on the
    durable consumers. Mitigation: provisioning test asserting `persisted` on raw/normalized topics and offsets; forbid
@@ -132,22 +138,27 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 
 ## Alternatives considered
 
-| Option | Verdict |
-|---|---|
-| **Stay on Redpanda** (recommended now) | Mature, fits the Kafka-shaped code, fsyncs on `acks=all` unless write caching is enabled (write caching is opt-in, introduced in 24.1 **[F]**). Cost: 512 MiB, BSL-style community licence, C client build. |
-| Iggy now | Rejected for the reasons above. |
-| NATS JetStream, Apache Kafka, Pulsar | Excluded: garbage-collected runtimes (Go, JVM). |
-| Fluvio (Rust) | Non-GC alternative not assessed here; maturity, durability defaults and Rust client fit would need the same primary-source check before it could enter a spike **[A]**. |
-| Pure-Rust Kafka client on Redpanda (e.g. `rskafka`) | Would remove librdkafka without changing the broker, but `rskafka` has no consumer-group support **[A, verify]**; likely not a fit for stream-processor/storage-writer. |
+| Option | R1-R3 | Verdict |
+|---|---|---|
+| **Apache Iggy** | Meets all | Recommended, staged. |
+| Stay on Redpanda | Fails R3 | Rejected by requirement. Technically the lowest-risk option. |
+| Fluvio (Rust, Apache-2.0) | Meets all | Not recommended: repository moved to `fluvio-community` after InfinyOn with a stated "transitioning" build/release process; last push seen 2025-12-16 in an aggregator snapshot **[F, snapshot date unknown]**. Maintenance continuity is the risk; Iggy has ASF governance and active releases (0.9 Sep, 0.10 Nov 2026) **[F]**. |
+| Apache Kafka, Pulsar, NATS JetStream | Fail R2 | Excluded. |
+| No broker: durable queue in PostgreSQL (e.g. `SKIP LOCKED` tables) | Meets all | Fallback only. Licence-clean and already deployed, but moves telemetry write volume into the metadata database that ADR-009 deliberately kept out; needs its own capacity proof **[I]**. Consider only if Iggy fails Stage 1 on io_uring/seccomp. |
+| Pure-Rust Kafka client on Redpanda | Fails R3 | Irrelevant once Redpanda is excluded. |
 
-## If you want to keep the option open
+## Staged adoption plan
 
-1. Optional, cheap and reversible: extract a small queue port (publish keyed, consume-group-with-manual-commit,
-   broadcast-from-latest, ping) used by the ~10 queue modules. Only worth doing if a spike is planned.
-2. Spike (local, no CI steps): run Iggy 0.10 with `persisted` topics in compose next to Redpanda; measure idle RSS,
-   startup time, p99 ingest-to-ClickHouse latency at demo load, and `dependency-failure-test.sh` RPO behaviour.
-   Decide adopt/reject on those numbers.
-3. Re-evaluate at Iggy 1.0.
+Each stage is a PR slice; breaking changes are allowed, so no dual-write or data migration. No CI steps are added;
+verification runs through `scripts/local-ci.sh` and local scripts.
+
+| Stage | Content | Exit gate |
+|---|---|---|
+| 0. Decision | ADR-009 amendment (or new ADR superseding it): Iggy as backbone, R1-R3, durability policy, upgrade policy, seccomp policy. Update `spec/system.yaml` wording ("Kafka offsets" → "consumer offsets"), ADR-010/025, AGENTS.md. Run `--impact` and list invalidated evidence. | Approved ADR; spec gate passes. |
+| 1. Spike (throwaway branch, local only) | Iggy 0.10 in compose next to Redpanda with a custom seccomp profile; port stream-processor and storage-writer consumers behind a feature flag; measure idle RSS, startup, ingest-to-ClickHouse p99 at demo load; run `dependency-failure-test.sh` kill/restart with `persisted` topics and check RPO 0. Verify io_uring on Docker Desktop (WSL2) and kind. | Numbers recorded in this doc; RPO 0 shown; io_uring works on all target runtimes. If io_uring fails, stop and revisit the PostgreSQL fallback. |
+| 2. Queue port + Iggy client | Small internal queue port (keyed publish, group consume with manual commit, broadcast-from-latest, ping) in a shared lib; Iggy implementation; Testcontainers `GenericImage` fixture with seccomp profile; replace `test-support/kafka.rs`. Remove `rdkafka`. | All queue integration tests (10 files) pass on Iggy, incl. offset-gap, redelivery and tenant-preservation tests mapped in `formal/tla/README.md`. |
+| 3. Topologies | compose, `local-stack.sh`, Helm infra chart (StatefulSet, topic provisioning with `persisted`, root credentials via Secret, per-service users), `Dockerfile.demo` + supervisor, kind drills, `dependency-failure-test.sh`, `demo-smoke.sh`. | `local-ci.sh` full lane green; kind drills pass; demo image boots without extra user-supplied security flags. |
+| 4. Docs, evidence and cleanup | Runbooks, capacity formulas, resource numbers from Stage 1, renamed evidence provenances, Renovate grouping rule, upgrade runbook. Remove all Redpanda references. | Spec gate passes; no Redpanda/rdkafka references outside archive. |
 
 ## Unrelated findings (not acted on)
 
@@ -170,5 +181,8 @@ Overall: roughly 4–6 PR slices; the code surface is small because every use go
 - Rust high-level SDK: <https://iggy.apache.org/docs/sdk/rust/high-level-sdk.md>
 - Independent comparison (SoftwareMill, 2026-09-02): <https://softwaremill.com/apache-kafka-vs-apache-iggy-same-log-different-engine/>
 - Redpanda licensing: <https://docs.redpanda.com/current/get-started/licensing/overview>
+- Redpanda BSL text: <https://github.com/redpanda-data/redpanda/blob/dev/licenses/bsl.md>
+- Redpanda Community/Enterprise licence text (ScanCode copy): <https://scancode-licensedb.aboutcode.org/redpanda-community-la.html>
+- Fluvio repository metadata: <https://awesome.ecosyste.ms/projects/github.com%2Ffluvio-community%2Ffluvio>
 - Redpanda modes / write caching: <https://docs.redpanda.com/streaming/26.1/reference/rpk/rpk-redpanda/rpk-redpanda-mode.md>,
   <https://redpanda.com/blog/redpanda-24-1-general-availability-write-caching>
