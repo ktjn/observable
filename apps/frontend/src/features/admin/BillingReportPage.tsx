@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { DataFreshness } from "../../components/ui/data-freshness";
 import { MetricCard } from "../../components/ui/metric-card";
 import { LoadingState } from "../../components/ui/loading-state";
 import { ErrorState } from "../../components/ui/error-state";
@@ -16,7 +17,14 @@ import { useRuntime } from "../../hooks/useRuntime";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { useTimeDisplay } from "../../lib/timeDisplay";
 import { AdminSurfaceNav } from "./AdminSurfaceNav";
-import { buildUsageReportCsv, formatCompactCount, formatInterval, roleLabel, roleTone } from "./admin-utils";
+import {
+  buildUsageReportCsv,
+  formatCompactCount,
+  formatInterval,
+  isTenantAdminRole,
+  roleLabel,
+  roleTone,
+} from "./admin-utils";
 
 type BillingPeriodOption = "global" | "24h" | "7d" | "30d" | "mtd";
 
@@ -63,7 +71,7 @@ export function BillingReportPage() {
   const environments = environmentsData?.environments ?? [];
   const usageTenantId = currentMembership?.tenant_id ?? tenantId;
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, dataUpdatedAt, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ["tenant-usage-report", usageTenantId, periodFromMs, periodToMs],
     queryFn: () => runtime.usage.report(usageTenantId, { from: periodFromMs, to: periodToMs }),
     enabled: !!meData,
@@ -97,7 +105,10 @@ export function BillingReportPage() {
       <div className="page-header flex-wrap gap-3">
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Administration</div>
-          <h1>Admin Console</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1>Admin Console</h1>
+            <DataFreshness dataUpdatedAt={dataUpdatedAt} />
+          </div>
           <p className="mt-2 max-w-3xl text-sm text-[var(--muted)]">
             Read-only tenant context, RBAC scope, and usage summary for the selected workspace. Selected
             environment: {environment ?? "All envs"}. Billing interval:{" "}
@@ -120,6 +131,9 @@ export function BillingReportPage() {
             <SelectOption value="30d">Last 30d</SelectOption>
             <SelectOption value="mtd">Month to date</SelectOption>
           </Select>
+          <Button variant="secondary" disabled={isFetching} onClick={() => void refetch()}>
+            {isFetching ? "Refreshing…" : "Refresh"}
+          </Button>
           <Button variant="secondary" disabled={!data} onClick={handleExportCsv}>
             Export CSV
           </Button>
@@ -142,7 +156,7 @@ export function BillingReportPage() {
           <MetricCard
             label="Current role"
             value={roleLabel(currentMembership?.role)}
-            tone={currentMembership?.role === "tenant_admin" ? "good" : "info"}
+            tone={isTenantAdminRole(currentMembership?.role) ? "good" : "info"}
           />
         </div>
       </Panel>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -52,9 +52,11 @@ export function getRunCommand(
   endpoint: string,
   apiKey: string,
   envName = "production",
+  serviceName = "my-service",
 ): string {
   const safeEnv = envName.trim() || "production";
-  const envBlock = `OTEL_SERVICE_NAME=my-service\nOTEL_RESOURCE_ATTRIBUTES="deployment.environment=${safeEnv}"\nOTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}\nOTEL_EXPORTER_OTLP_HEADERS="x-api-key=${apiKey}"`;
+  const safeSvc = serviceName.trim() || "my-service";
+  const envBlock = `OTEL_SERVICE_NAME=${safeSvc}\nOTEL_RESOURCE_ATTRIBUTES="deployment.environment=${safeEnv}"\nOTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}\nOTEL_EXPORTER_OTLP_HEADERS="x-api-key=${apiKey}"`;
   switch (language) {
     case "nodejs":
       return `${envBlock} \\\nnode -r @opentelemetry/auto-instrumentations-node/register your-app.js`;
@@ -67,9 +69,9 @@ export function getRunCommand(
     case "ruby":
       return `${envBlock} \\\nbundle exec opentelemetry-instrument ruby your_app.rb`;
     case "dotnet":
-      return `# Set environment variables or configure appsettings.json:\n# ServiceName: my-service, Environment: ${safeEnv}\n# "Otlp": { "Endpoint": "${endpoint}", "Headers": "x-api-key=${apiKey}" }`;
+      return `# Set environment variables or configure appsettings.json:\n# ServiceName: ${safeSvc}, Environment: ${safeEnv}\n# "Otlp": { "Endpoint": "${endpoint}", "Headers": "x-api-key=${apiKey}" }`;
     case "other":
-      return `# Configure your SDK with:\n# Service:     my-service\n# Environment: ${safeEnv}\n# Endpoint:    ${endpoint}\n# Header:      x-api-key: ${apiKey}`;
+      return `# Configure your SDK with:\n# Service:     ${safeSvc}\n# Environment: ${safeEnv}\n# Endpoint:    ${endpoint}\n# Header:      x-api-key: ${apiKey}`;
   }
 }
 
@@ -142,6 +144,7 @@ function StepApiKey({ language, tenantId, initialPlaintext, onKeyReady, onBack, 
   const qc = useQueryClient();
   const runtime = useRuntime();
   const [envName, setEnvName] = useState("production");
+  const [serviceName, setServiceName] = useState("my-service");
   const [formError, setFormError] = useState<string | null>(null);
   const [plaintext, setPlaintext] = useState<string | null>(initialPlaintext);
 
@@ -159,8 +162,8 @@ function StepApiKey({ language, tenantId, initialPlaintext, onKeyReady, onBack, 
   const otlpEndpoint = resolveOtlpHttpEndpoint();
   const installCmd = getInstallCommand(language);
   const runCmd = plaintext
-    ? getRunCommand(language, otlpEndpoint, plaintext, envName)
-    : getRunCommand(language, otlpEndpoint, "<your-api-key>", envName);
+    ? getRunCommand(language, otlpEndpoint, plaintext, envName, serviceName)
+    : getRunCommand(language, otlpEndpoint, "<your-api-key>", envName, serviceName);
 
   return (
     <div>
@@ -170,6 +173,17 @@ function StepApiKey({ language, tenantId, initialPlaintext, onKeyReady, onBack, 
 
       {!plaintext ? (
         <div className="mb-4 flex flex-wrap items-end gap-2">
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium" htmlFor="onboarding-service">
+              Service name
+            </label>
+            <Input
+              id="onboarding-service"
+              value={serviceName}
+              onChange={(e) => setServiceName(e.target.value)}
+              placeholder="my-service"
+            />
+          </div>
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium" htmlFor="onboarding-env">
               Environment
@@ -261,10 +275,11 @@ interface StepWaitingProps {
 
 function StepWaiting({ tenantId, plaintext, onBack, onDetected }: StepWaitingProps) {
   const runtime = useRuntime();
-  const { data } = useQuery({
+  const { data, isError, isFetching, refetch } = useQuery({
     queryKey: ["onboarding-signal", tenantId],
     queryFn: () => runtime.setup.getFirstSignalStatus(tenantId),
     refetchInterval: 3000,
+    retry: false,
   });
 
   useEffect(() => {
@@ -295,9 +310,19 @@ function StepWaiting({ tenantId, plaintext, onBack, onDetected }: StepWaitingPro
       <p className="text-xs text-[var(--muted)]">
         Start your instrumented service and send a request. We'll detect it automatically.
       </p>
-      <Button variant="secondary" onClick={onBack}>
-        ← Back
-      </Button>
+      {(isError || data?.state === "error") && (
+        <p role="alert" className="text-xs text-[var(--bad)]">
+          Signal status check failed. Retrying automatically.
+        </p>
+      )}
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" onClick={onBack}>
+          ← Back
+        </Button>
+        <Button variant="secondary" disabled={isFetching} onClick={() => void refetch()}>
+          {isFetching ? "Checking…" : "Check now"}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -343,6 +368,17 @@ function StepDone({ counts, onFinish, onReset }: StepDoneProps) {
           Start over
         </Button>
         <Button onClick={onFinish}>Go to Services →</Button>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-4 text-xs">
+        <Link to="/traces" className="text-[var(--brand)] hover:underline">
+          View Traces
+        </Link>
+        <Link to="/logs" className="text-[var(--brand)] hover:underline">
+          View Logs
+        </Link>
+        <Link to="/metrics" className="text-[var(--brand)] hover:underline">
+          View Metrics
+        </Link>
       </div>
     </div>
   );

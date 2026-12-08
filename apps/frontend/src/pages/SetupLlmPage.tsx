@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { ErrorState } from "../components/ui/error-state";
+import { Input } from "../components/ui/input";
 import { Panel } from "../components/ui/panel";
 import { Select, SelectOption } from "../components/ui/select";
 import { AdminSurfaceNav } from "../features/admin/AdminSurfaceNav";
@@ -169,14 +171,38 @@ export default function SetupLlmPage() {
 
   const showModelSelect = modelsStatus === "loaded" && remoteModels.length > 0 && !useCustomModel;
   const modelLoading = modelsStatus === "loading";
+  const isDirty = Boolean(
+    config &&
+      (apiKey.length > 0 ||
+        urlValue !== (config.llm_url ?? "") ||
+        modelValue !== (config.llm_model ?? "") ||
+        providerValue !== (config.llm_provider ?? "remote") ||
+        webllmModelValue !== (config.webllm_model ?? "")),
+  );
+
+  function handleResetDraft() {
+    if (!config) return;
+    setApiKey("");
+    setUrl(config.llm_url ?? "");
+    setModel(config.llm_model ?? "");
+    setProvider(config.llm_provider ?? "remote");
+    setWebllmModel(config.webllm_model ?? "");
+    setSaveState("idle");
+    setSaveError("");
+  }
 
   return (
     <section className="page-stack" aria-labelledby="setup-llm-heading">
-      <div className="page-header">
+      <div className="page-header flex-wrap gap-3">
         <div>
           <div className="text-xs font-bold uppercase text-[var(--muted)]">Setup</div>
           <h1 id="setup-llm-heading">LLM configuration</h1>
         </div>
+        {configured && (
+          <Link to="/workbench" className="text-xs font-medium text-[var(--brand)] hover:underline">
+            Verify in Query Workbench →
+          </Link>
+        )}
       </div>
 
       <AdminSurfaceNav />
@@ -234,7 +260,7 @@ export default function SetupLlmPage() {
               </div>
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">API Key</span>
-                <input
+                <Input
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
@@ -246,19 +272,17 @@ export default function SetupLlmPage() {
                   aria-label="LLM API key"
                   autoComplete="off"
                   spellCheck={false}
-                  className="rounded border border-[var(--border)] bg-[var(--bg-input)] px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
                   data-testid="llm-key-input"
                 />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold uppercase text-[var(--muted)]">Endpoint URL</span>
-                <input
+                <Input
                   type="url"
                   value={urlValue}
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="https://api.openai.com/v1 (blank = OpenAI default)"
                   aria-label="LLM endpoint URL"
-                  className="rounded border border-[var(--border)] bg-[var(--bg-input)] px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
                   data-testid="llm-url-input"
                 />
               </label>
@@ -292,7 +316,7 @@ export default function SetupLlmPage() {
                     <SelectOption value={CUSTOM_MODEL_SENTINEL}>— enter custom model ID —</SelectOption>
                   </Select>
                 ) : (
-                  <input
+                  <Input
                     type="text"
                     list="llm-model-suggestions"
                     value={modelValue}
@@ -300,7 +324,6 @@ export default function SetupLlmPage() {
                     placeholder="gpt-4o-mini"
                     disabled={modelLoading}
                     aria-label="LLM model"
-                    className="rounded border border-[var(--border)] bg-[var(--bg-input)] px-3 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-[var(--brand)] disabled:opacity-50"
                     data-testid="llm-model-input"
                   />
                 )}
@@ -384,6 +407,11 @@ export default function SetupLlmPage() {
             >
               {saveState === "saving" ? "Saving…" : "Save"}
             </Button>
+            {isDirty && (
+              <Button variant="ghost" type="button" onClick={handleResetDraft}>
+                Reset
+              </Button>
+            )}
             {providerValue === "remote" &&
               (Boolean(urlValue.trim()) || Boolean(apiKey.trim()) || configured) && (
                 <Button

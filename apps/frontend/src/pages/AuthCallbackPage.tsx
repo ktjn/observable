@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { LoadingState } from "../components/ui/loading-state";
 
 export default function AuthCallbackPage() {
   useEffect(() => {
@@ -13,7 +14,11 @@ export default function AuthCallbackPage() {
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-[var(--bg)] text-[var(--text)]">
-      <div className="text-lg text-[var(--muted)] p-8">Completing sign-in…</div>
+      <div role="status">
+        <LoadingState variant="spinner" className="text-lg p-8">
+          Completing sign-in…
+        </LoadingState>
+      </div>
     </div>
   );
 }

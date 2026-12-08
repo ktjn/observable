@@ -119,4 +119,35 @@ describe("SetupPage — ingest panel", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Go" }));
     expect(snippetsRegion).toHaveTextContent("otlptracehttp");
   });
+
+  test("renders onboarding and LLM quick links, live-customizable snippets, and ErrorState on status query failure", async () => {
+    mockGetFirstSignalStatus.mockRejectedValueOnce(new Error("status endpoint down")).mockResolvedValueOnce({
+      state: "detected",
+      traces: 2,
+      logs: 0,
+      metrics: 0,
+    });
+
+    renderPage();
+
+    expect(screen.getByRole("link", { name: /Onboarding wizard/i })).toHaveAttribute(
+      "href",
+      "/getting-started",
+    );
+    expect(screen.getByRole("link", { name: /Configure LLM/i })).toHaveAttribute("href", "/setup/llm");
+
+    expect(await screen.findByText("First signal check unavailable")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("First signal detected")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Node.js" }));
+    fireEvent.change(screen.getByLabelText("Service name"), { target: { value: "billing-api" } });
+    fireEvent.change(screen.getByLabelText("Environment"), { target: { value: "staging" } });
+    fireEvent.change(screen.getByLabelText("Token placeholder"), { target: { value: "osk_demo" } });
+
+    const snippetsRegion = screen.getByRole("region", { name: "Quickstart snippets" });
+    expect(snippetsRegion).toHaveTextContent("OTEL_SERVICE_NAME=billing-api");
+    expect(snippetsRegion).toHaveTextContent("deployment.environment=staging");
+    expect(snippetsRegion).toHaveTextContent("x-api-key=osk_demo");
+  });
 });

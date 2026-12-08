@@ -279,3 +279,65 @@ test("skip wizard sets complete flag", async () => {
   const stored = JSON.parse(localStorage.getItem("observable_onboarding") ?? "{}");
   expect(stored.complete).toBe(true);
 });
+
+test("supports Service name customization in SDK snippet, Check now + error alert in StepWaiting, and quick links in StepDone", async () => {
+  let statusCalls = 0;
+  stubFetch({
+    "/v1/tokens": (init) => {
+      if (init?.method === "POST") {
+        return new Response(
+          JSON.stringify({
+            id: "tok-002",
+            name: "onboarding-nodejs",
+            environment: "production",
+            created_at: new Date().toISOString(),
+            revoked: false,
+            plaintext: "secret-token-xyz",
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ tokens: [] }), { status: 200 });
+    },
+    "/v1/setup/status": () => {
+      statusCalls += 1;
+      if (statusCalls === 1) {
+        return new Response(JSON.stringify({ error: "poll failed" }), { status: 500 });
+      }
+      return new Response(JSON.stringify({ state: "waiting", traces: 0, logs: 0, metrics: 0 }), {
+        status: 200,
+      });
+    },
+  });
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Getting Started" });
+  fireEvent.click(screen.getByText("Node.js"));
+  fireEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+  fireEvent.change(screen.getByLabelText("Service name"), { target: { value: "orders-api" } });
+  expect(screen.getByText(/OTEL_SERVICE_NAME=orders-api/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Create API key" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "My SDK is configured →" })).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", { name: "My SDK is configured →" }));
+
+  const checkNowBtn = await screen.findByRole("button", { name: "Check now" });
+  expect(await screen.findByRole("alert")).toHaveTextContent(/signal status check failed/i);
+  fireEvent.click(checkNowBtn);
+  await waitFor(() => expect(statusCalls).toBeGreaterThanOrEqual(2));
+
+  // Done step exposes quick links
+  window.localStorage.setItem(
+    "observable_onboarding",
+    JSON.stringify({ step: "done", language: "nodejs", complete: false }),
+  );
+  vi.resetModules();
+  ({ default: App } = await import("../../App"));
+  render(<App />);
+  expect(await screen.findByRole("link", { name: "View Traces" })).toHaveAttribute("href", "/traces");
+  expect(screen.getByRole("link", { name: "View Logs" })).toHaveAttribute("href", "/logs");
+  expect(screen.getByRole("link", { name: "View Metrics" })).toHaveAttribute("href", "/metrics");
+});
