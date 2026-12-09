@@ -9,6 +9,12 @@ IMAGE="${1:-observable:demo-local}"
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+# Apache Iggy's io_uring runtime is blocked by Docker's default seccomp
+# profile (ADR-050); every container that boots the full supervisor needs
+# this profile instead of seccomp:unconfined.
+IGGY_SECCOMP_PROFILE="$(cd "$REPO_ROOT" && pwd -W 2>/dev/null || pwd)/deploy/iggy/iggy-seccomp.json"
+SECCOMP_ARGS=(--security-opt "seccomp=$IGGY_SECCOMP_PROFILE")
+
 for cmd in docker curl jq python3; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "FAIL: required command '$cmd' not found" >&2
@@ -116,6 +122,7 @@ C_OFFLINE="obs-demo-offline-${SUFFIX}"
 CONTAINERS+=("$C_OFFLINE")
 docker run -d --name "$C_OFFLINE" \
   --network "$NET_OFFLINE" \
+  "${SECCOMP_ARGS[@]}" \
   -e "DEMO_PUBLIC_URL=http://localhost:${PORT_HTTP}" \
   -e "DEMO_SEED=false" \
   "$IMAGE" >/dev/null
@@ -145,6 +152,7 @@ docker run -d --name "$C_MAIN" \
   -p "127.0.0.1:${PORT_HTTP}:8080" \
   -p "127.0.0.1:${PORT_GRPC}:4317" \
   -p "127.0.0.1:${PORT_OTLP}:4318" \
+  "${SECCOMP_ARGS[@]}" \
   -e "DEMO_PUBLIC_URL=http://localhost:${PORT_HTTP}" \
   -v "${VOL_MAIN}:/data" \
   "$IMAGE" >/dev/null
@@ -179,9 +187,10 @@ print(out.strip())
 for tbl in spans logs metric_series metric_points span_events; do
   echo "$CH_TABLES" | grep -qx "$tbl" || fail "T03 missing ClickHouse table $tbl"
 done
-TOPICS_OUT="$(docker exec "$C_MAIN" rpk topic list --brokers 127.0.0.1:9092)"
+IGGY_ROOT_PASSWORD="$(docker exec "$C_MAIN" python3 -c "import json; print(json.load(open('/data/secrets/secrets.json'))['iggy_root_password'])")"
+TOPICS_OUT="$(docker exec "$C_MAIN" env IGGY_USERNAME=iggy "IGGY_PASSWORD=$IGGY_ROOT_PASSWORD" iggy --tcp-server-address 127.0.0.1:18091 topic list observable)"
 for topic in telemetry.raw.v1 telemetry.normalized.v1 deployment.markers.v1 change.markers.v1 health.transitions.v1 alerting.state.v1; do
-  echo "$TOPICS_OUT" | grep -q "$topic" || fail "T03 missing Redpanda topic $topic"
+  echo "$TOPICS_OUT" | grep -q "$topic" || fail "T03 missing Iggy topic $topic"
 done
 docker exec "$C_MAIN" test -s /data/zitadel/client_id || fail "T03 missing Zitadel client_id"
 
@@ -224,6 +233,7 @@ C_ALT="obs-demo-alt-${SUFFIX}"
 CONTAINERS+=("$C_ALT")
 docker run -d --name "$C_ALT" \
   -p "127.0.0.1:${PORT_ALT}:8080" \
+  "${SECCOMP_ARGS[@]}" \
   -e "DEMO_PUBLIC_URL=http://127.0.0.1:${PORT_ALT}" \
   -e "DEMO_SEED=false" \
   -v "${VOL_ALT}:/data" \
@@ -346,6 +356,7 @@ C_NOSEED="obs-demo-noseed-${SUFFIX}"
 CONTAINERS+=("$C_NOSEED")
 docker run -d --name "$C_NOSEED" \
   -p "127.0.0.1:${PORT_ALT}:8080" \
+  "${SECCOMP_ARGS[@]}" \
   -e "DEMO_PUBLIC_URL=http://127.0.0.1:${PORT_ALT}" \
   -e "DEMO_SEED=false" \
   -v "${VOL_NOSEED}:/data" \
@@ -389,6 +400,7 @@ docker run -d --name "$C_MAIN2" \
   -p "127.0.0.1:${PORT_HTTP}:8080" \
   -p "127.0.0.1:${PORT_GRPC}:4317" \
   -p "127.0.0.1:${PORT_OTLP}:4318" \
+  "${SECCOMP_ARGS[@]}" \
   -e "DEMO_PUBLIC_URL=http://localhost:${PORT_HTTP}" \
   -v "${VOL_MAIN}:/data" \
   "$IMAGE" >/dev/null

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 FROM clickhouse/clickhouse-server:26.11@sha256:87d1e66deb68b6a080a8e3821dae3e536dfe2b5c84cb0b8015c8a95f65c790d8 AS clickhouse-src
-FROM redpandadata/redpanda:v26.3.1@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 AS redpanda-src
+FROM apache/iggy:0.10.0@sha256:176125a0580f526b0fee8b98ccf4ed5f77e243066183243d87282abce4851bf3 AS iggy-src
 FROM ghcr.io/zitadel/zitadel:v4.21.0@sha256:07029b6b0690a089f4f518f6c0ef8a9b9ec30045a2514af139de4170e7b933c4 AS zitadel-src
 FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv-src
 
@@ -99,24 +99,22 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         python3 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system clickhouse && useradd --system --gid clickhouse --no-create-home clickhouse \
-    && groupadd --system redpanda && useradd --system --gid redpanda --no-create-home redpanda \
+    && groupadd --system iggy && useradd --system --gid iggy --no-create-home iggy \
     && groupadd --system zitadel && useradd --system --gid zitadel --no-create-home zitadel \
     && groupadd --system observable && useradd --system --gid observable --no-create-home observable \
-    && mkdir -p /data /run/observable /run/postgresql /opt/observable/migrations /opt/observable/scripts /opt/observable/demo /usr/share/licenses/redpanda
+    && mkdir -p /data /run/observable /run/postgresql /opt/observable/migrations /opt/observable/scripts /opt/observable/demo /usr/share/licenses/iggy
 
 COPY --from=rust-builder /app/bin/* /usr/local/bin/
 COPY --from=frontend-build /app/apps/frontend/dist /usr/share/nginx/html
 COPY --from=clickhouse-src /usr/bin/clickhouse /usr/bin/clickhouse
 COPY --from=clickhouse-src /etc/clickhouse-server /etc/clickhouse-server
-COPY --from=redpanda-src /opt/redpanda /opt/redpanda
-COPY --from=redpanda-src /usr/share/doc/redpanda /usr/share/licenses/redpanda
+COPY --from=iggy-src /usr/local/bin/iggy-server /usr/local/bin/iggy /usr/local/bin/
+COPY --from=iggy-src /usr/share/doc/iggy /usr/share/licenses/iggy
 COPY --from=zitadel-src /app/zitadel /app/zitadel
 COPY --from=seed-deps /opt/observable/seed /opt/observable/seed
 
 RUN ln -sf /usr/bin/clickhouse /usr/bin/clickhouse-server \
-    && ln -sf /usr/bin/clickhouse /usr/bin/clickhouse-client \
-    && ln -sf /opt/redpanda/bin/redpanda /usr/bin/redpanda \
-    && ln -sf /opt/redpanda/bin/rpk /usr/bin/rpk
+    && ln -sf /usr/bin/clickhouse /usr/bin/clickhouse-client
 
 COPY proto/otlp /proto/otlp
 COPY migrations/postgres /opt/observable/migrations/postgres
@@ -138,11 +136,12 @@ RUN sed -i 's/\r$//' /usr/local/bin/observable-demo-credentials /usr/local/bin/o
          test -x "${bin}"; \
          if ldd "${bin}" | grep -q "not found"; then exit 1; fi; \
        done \
-    && if /opt/redpanda/lib/ld.so --library-path /opt/redpanda/lib --list /opt/redpanda/libexec/redpanda | grep -q "not found"; then exit 1; fi \
-    && /usr/bin/redpanda --version \
+    && test -x /usr/local/bin/iggy-server \
+    && test -x /usr/local/bin/iggy \
+    && /usr/local/bin/iggy-server --version \
+    && /usr/local/bin/iggy --version \
     && /app/zitadel --version \
     && /usr/bin/clickhouse-server --version \
-    && /usr/bin/rpk version \
     && /opt/observable/seed/.venv/bin/python -c "import psycopg, clickhouse_connect" \
     && test -f /usr/share/nginx/html/index.html \
     && ls /opt/observable/migrations/postgres/*.sql >/dev/null \

@@ -1,6 +1,6 @@
 # Single-Container Demo Distribution
 
-Run the full Observable stack (all 9 backend services, React frontend, PostgreSQL 19, ClickHouse 26.11, Redpanda v26.3.1, and Zitadel v4.21.0) inside a single local evaluation container.
+Run the full Observable stack (all 9 backend services, React frontend, PostgreSQL 19, ClickHouse 26.11, Apache Iggy 0.10.0, and Zitadel v4.21.0) inside a single local evaluation container.
 
 > [!NOTE]
 > This distribution is for local evaluation and demo runs only. Production deployments use the Kubernetes Helm charts (`charts/observable/`) and local development uses `docker-compose.yml`.
@@ -20,6 +20,7 @@ docker run --rm --name observable-demo \
   -p 127.0.0.1:8080:8080 \
   -p 127.0.0.1:4317:4317 \
   -p 127.0.0.1:4318:4318 \
+  --security-opt seccomp=deploy/iggy/iggy-seccomp.json \
   -v observable-demo-data:/data \
   observable:demo-local
 ```
@@ -42,7 +43,7 @@ Only loopback ports should be published:
 - `127.0.0.1:4317` — OTLP gRPC ingestion
 - `127.0.0.1:4318` — OTLP HTTP/JSON ingestion
 
-PostgreSQL, ClickHouse, Redpanda, and the supervisor status endpoint bind exclusively to `127.0.0.1` inside the container, and only `8080`, `4317`, and `4318` are exposed/published.
+PostgreSQL, ClickHouse, Apache Iggy, and the supervisor status endpoint bind exclusively to `127.0.0.1` inside the container, and only `8080`, `4317`, and `4318` are exposed/published.
 
 ## Configuration
 
@@ -58,7 +59,7 @@ PostgreSQL, ClickHouse, Redpanda, and the supervisor status endpoint bind exclus
 
 ## Persistence, Upgrade & Reset
 
-- Mounting `-v observable-demo-data:/data` preserves PostgreSQL, ClickHouse, Redpanda, Zitadel state, and generated secrets across `docker stop` / `docker rm` / recreate.
+- Mounting `-v observable-demo-data:/data` preserves PostgreSQL, ClickHouse, Apache Iggy, Zitadel state, and generated secrets across `docker stop` / `docker rm` / recreate.
 - An exclusive lock (`/data/.demo.lock`) rejects concurrent containers mounting the same volume.
 - Volume format compatibility is tracked via `/data/.format-version`; incompatible versions fail fast without mutating data.
 - To reset all demo state cleanly:
@@ -71,7 +72,8 @@ docker volume rm observable-demo-data
 ## Limitations & Licensing
 
 - **Offline / NLQ / Webhooks**: Runs fully offline with no runtime internet access. NLQ features report unconfigured/unavailable unless `LLM_API_KEY` is supplied. Outbound alert webhooks have no default destination.
-- **Redpanda Community License (RCL)**: `redpandadata/redpanda:v26.3.1` is governed by the RCL (notices preserved at `/usr/share/licenses/redpanda`), which restricts bundling into third-party distributed products without a commercial agreement. Public GHCR auto-publishing is disabled; build locally via `scripts/demo-build.sh` or manually via `.github/workflows/build-demo.yml` (`workflow_dispatch`).
+- **Licensing**: every bundled component (PostgreSQL, ClickHouse, Apache Iggy, Zitadel) is permissively licensed (notices for Apache Iggy preserved at `/usr/share/licenses/iggy`); no commercial-use restriction applies to this image.
+- **io_uring / seccomp**: Apache Iggy's runtime requires `io_uring`, which Docker's default seccomp profile blocks. The image ships and documents `deploy/iggy/iggy-seccomp.json` for `docker run --security-opt seccomp=deploy/iggy/iggy-seccomp.json` (or `--security-opt seccomp=unconfined`); hosts that block `io_uring` entirely (kernel < 5.19, or hardened platforms that forbid it) cannot run this demo.
 
 ## Verification & Troubleshooting
 
