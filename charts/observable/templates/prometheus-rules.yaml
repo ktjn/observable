@@ -44,7 +44,7 @@ spec:
             tier: platform
           annotations:
             summary: "Stream Processor is down"
-            description: "Stream processor is not healthy. Raw telemetry is accumulating in Redpanda without normalization."
+            description: "Stream processor is not healthy. Raw telemetry is accumulating in Apache Iggy without normalization."
             runbook_url: "https://github.com/ktjn/observable/blob/main/docs/runbooks/ingest-queue-failure.md"
         - alert: ObservableStreamProcessorFlushErrors
           expr: sum(rate(stream_processor_flush_errors_total[5m])) > 0

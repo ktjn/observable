@@ -1,0 +1,105 @@
+{{- if .Values.iggy.enabled }}
+{{- $secretName := .Values.iggy.auth.existingSecret | default "iggy-auth" }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: iggy
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: iggy
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: iggy
+  serviceName: iggy
+  replicas: 1
+  template:
+    metadata:
+      annotations:
+        observable.com/self-observability-mode: {{ .Values.selfObservability.mode | quote }}
+        observable.com/self-observability-otlp-endpoint: {{ .Values.selfObservability.otlpEndpoint | quote }}
+      labels:
+        app.kubernetes.io/name: iggy
+    spec:
+      {{- if .Values.iggy.seccompProfile.type }}
+      securityContext:
+        seccompProfile:
+          type: {{ .Values.iggy.seccompProfile.type }}
+          {{- if eq .Values.iggy.seccompProfile.type "Localhost" }}
+          localhostProfile: {{ .Values.iggy.seccompProfile.localhostProfile | quote }}
+          {{- end }}
+      {{- end }}
+      containers:
+        - name: iggy
+          image: "{{ .Values.iggy.image.repository }}:{{ .Values.iggy.image.tag }}"
+          env:
+            - name: IGGY_ROOT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: IGGY_ROOT_USERNAME
+            - name: IGGY_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName | quote }}
+                  key: IGGY_ROOT_PASSWORD
+            - name: IGGY_PATH
+              value: "/var/lib/iggy"
+            - name: IGGY_TCP_ADDRESS
+              value: "0.0.0.0:8090"
+            - name: IGGY_HTTP_ADDRESS
+              value: "0.0.0.0:3000"
+            - name: IGGY_QUIC_ENABLED
+              value: "false"
+            - name: IGGY_WEBSOCKET_ENABLED
+              value: "false"
+            - name: IGGY_HTTP_METRICS_ENABLED
+              value: "true"
+            - name: IGGY_SHARDING_CPU_ALLOCATION
+              value: {{ .Values.iggy.shards | quote }}
+            - name: IGGY_NODE_ADVERTISED_ADDRESS
+              value: "localhost"
+          ports:
+            - name: tcp
+              containerPort: 8090
+            - name: http
+              containerPort: 3000
+          volumeMounts:
+            - name: datadir
+              mountPath: /var/lib/iggy
+          resources:
+            {{- toYaml .Values.iggy.resources | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /ping
+              port: 3000
+            initialDelaySeconds: 2
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 3000
+            periodSeconds: 5
+            failureThreshold: 3
+      {{- if not .Values.iggy.persistence.enabled }}
+      volumes:
+        - name: datadir
+          emptyDir: {}
+      {{- end }}
+  {{- if .Values.iggy.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: datadir
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- if .Values.iggy.persistence.storageClass }}
+        storageClassName: {{ .Values.iggy.persistence.storageClass | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.iggy.persistence.size }}
+  {{- end }}
+{{- end }}

@@ -76,7 +76,7 @@ data:
               static_configs:
                 - targets:
                     - clickhouse:8123
-                    - redpanda:9644
+                    - iggy:3000
       hostmetrics:
         collection_interval: 30s
         scrapers:

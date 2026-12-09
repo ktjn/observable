@@ -7,6 +7,7 @@
 {{- $responseDb = dict "name" "RESPONSE_DATABASE_URL" "valueFrom" (dict "secretKeyRef" (dict "name" $admin.responseExistingSecret "key" ($admin.responseExistingSecretKey | default "RESPONSE_DATABASE_URL"))) -}}
 {{- end -}}
 {{- $token := include "observable.internalServiceTokenEnv" . | fromYaml -}}
+{{- $queueUrl := include "observable.queueUrlEnv" (dict "Values" .Values "service" .Values.services.adminService) | fromYaml -}}
 {{- $selfObsTokenEnv := include "observable.selfObservabilityBearerTokenEnv" . | fromYaml -}}
 {{- $env := list
     $dbEnv
@@ -17,9 +18,10 @@
     $chPass
     (dict "name" "ADMIN_SERVICE_PORT"        "value" (toString .Values.services.adminService.port))
     (dict "name" "AUTH_SERVICE_URL"          "value" .Values.services.adminService.authServiceUrl)
-    (dict "name" "REDPANDA_BROKERS"          "value" .Values.redpanda.brokers)
-    (dict "name" "DEPLOYMENT_MARKERS_TOPIC"  "value" .Values.redpanda.deploymentMarkersTopic)
-    (dict "name" "CHANGE_MARKERS_TOPIC"      "value" .Values.redpanda.changeMarkersTopic)
+    $queueUrl
+    (dict "name" "IGGY_STREAM"               "value" .Values.queue.stream)
+    (dict "name" "DEPLOYMENT_MARKERS_TOPIC"  "value" .Values.queue.deploymentMarkersTopic)
+    (dict "name" "CHANGE_MARKERS_TOPIC"      "value" .Values.queue.changeMarkersTopic)
     $token
     (dict "name" "OBSERVABLE_ENV"           "value" .Values.identity.env)
     (dict "name" "OBSERVABLE_SELF_OBSERVABILITY_MODE" "value" .Values.selfObservability.mode)

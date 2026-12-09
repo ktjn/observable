@@ -101,3 +101,31 @@ name: OBSERVABLE_SELF_OBSERVABILITY_BEARER_TOKEN
 value: {{ .Values.selfObservability.bearerToken | quote }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Renders the Apache Iggy queue URL environment entry (either plaintext value or valueFrom.secretKeyRef).
+Context keys:
+  Values  - root .Values
+  service - component service values (e.g. .Values.services.ingestGateway)
+*/}}
+{{- define "observable.queueUrlEnv" -}}
+{{- if and .service .service.queueExistingSecret -}}
+name: QUEUE_URL
+valueFrom:
+  secretKeyRef:
+    name: {{ .service.queueExistingSecret }}
+    key: {{ .service.queueExistingSecretKey | default "QUEUE_URL" }}
+{{- else if and .service .service.queueUrl -}}
+name: QUEUE_URL
+value: {{ .service.queueUrl | quote }}
+{{- else if .Values.queue.existingSecret -}}
+name: QUEUE_URL
+valueFrom:
+  secretKeyRef:
+    name: {{ .Values.queue.existingSecret }}
+    key: {{ .Values.queue.existingSecretKey | default "QUEUE_URL" }}
+{{- else -}}
+name: QUEUE_URL
+value: {{ .Values.queue.url | quote }}
+{{- end -}}
+{{- end -}}
