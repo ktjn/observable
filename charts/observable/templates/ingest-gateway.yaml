@@ -1,13 +1,15 @@
 {{- if .Values.services.ingestGateway.enabled -}}
 {{- $selectorCtx := dict "name" "ingest-gateway" "Release" .Release -}}
+{{- $queueUrl := include "observable.queueUrlEnv" (dict "Values" .Values "service" .Values.services.ingestGateway) | fromYaml -}}
 {{- $selfObsTokenEnv := include "observable.selfObservabilityBearerTokenEnv" . | fromYaml -}}
 {{- $env := list
     (dict "name" "INGEST_GATEWAY_HTTP_JSON_PORT" "value" (toString .Values.services.ingestGateway.port))
     (dict "name" "INGEST_GATEWAY_GRPC_PORT"     "value" (toString .Values.services.ingestGateway.grpcPort))
     (dict "name" "INGEST_GATEWAY_PLATFORM_PORT" "value" (toString .Values.services.ingestGateway.platformPort))
-    (dict "name" "REDPANDA_BROKERS"         "value" .Values.redpanda.brokers)
-    (dict "name" "INGEST_TOPIC"             "value" .Values.redpanda.ingestTopic)
-    (dict "name" "DEPLOYMENT_MARKERS_TOPIC" "value" .Values.redpanda.deploymentMarkersTopic)
+    $queueUrl
+    (dict "name" "IGGY_STREAM"              "value" .Values.queue.stream)
+    (dict "name" "INGEST_TOPIC"             "value" .Values.queue.ingestTopic)
+    (dict "name" "DEPLOYMENT_MARKERS_TOPIC" "value" .Values.queue.deploymentMarkersTopic)
     (dict "name" "AUTH_SERVICE_URL"         "value" (printf "http://auth-service:%d" (int .Values.services.authService.port)))
     (dict "name" "OBSERVABLE_ENV"          "value" .Values.identity.env)
     (dict "name" "OBSERVABLE_SELF_OBSERVABILITY_MODE" "value" .Values.selfObservability.mode)

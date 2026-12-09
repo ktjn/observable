@@ -33,10 +33,20 @@ postgres:
   existingPasswordKey: "PGPASSWORD"
   # password: ""  # Leave blank when existingSecret is used
 
-redpanda:
-  brokers: "redpanda.infra.svc.cluster.local:9093"
+queue:
+  address: "iggy.infra.svc.cluster.local:8090"
+  stream: "observable"
+  # In production, inject QUEUE_URL (with per-service credentials) from a Secret:
+  existingSecret: "observable-queue-credentials"
+  existingSecretKey: "QUEUE_URL"
+  # url: ""  # Leave blank when existingSecret / per-service queueExistingSecret is used
   ingestTopic: "telemetry.raw.v1"
   normalizedTopic: "telemetry.normalized.v1"
+  deploymentMarkersTopic: "deployment.markers.v1"
+  changeMarkersTopic: "change.markers.v1"
+  healthTransitionsTopic: "health.transitions.v1"
+  alertingStateTopic: "alerting.state.v1"
+  telemetryWatermarksTopic: "telemetry.watermarks.v1"
 
 # Internal service token secret for admin-service /internal/* endpoints
 internalServiceTokenSecret: "observable-internal-token"
@@ -84,6 +94,9 @@ services:
     # Optional scoped database credentials (CONTROL_DATABASE_URL).
     existingSecret: "observable-control-db-credentials"
     existingSecretKey: "CONTROL_DATABASE_URL"
+    queueUrl: ""
+    queueExistingSecret: "observable-control-queue-credentials"
+    queueExistingSecretKey: "QUEUE_URL"
     resources:
       requests:
         cpu: 200m
@@ -112,6 +125,9 @@ services:
     # Set a rotated credential for the dedicated health login (HEALTH_DATABASE_URL).
     existingSecret: "observable-health-db-credentials"
     existingSecretKey: "HEALTH_DATABASE_URL"
+    queueUrl: ""
+    queueExistingSecret: "observable-health-queue-credentials"
+    queueExistingSecretKey: "QUEUE_URL"
     resources:
       requests:
         cpu: 100m
@@ -123,6 +139,9 @@ services:
   ingestGateway:
     image: { repository: observable-ingest, tag: "0.1.0" }   # Pin to the component version
     replicas: 3
+    queueUrl: ""
+    queueExistingSecret: "observable-ingest-queue-credentials"
+    queueExistingSecretKey: "QUEUE_URL"
     # Production per-tenant rate limits
     rateLimits:
       trace: 500
@@ -143,6 +162,9 @@ services:
   streamProcessor:
     image: { repository: observable-process, tag: "0.1.0" }   # Pin to the component version
     replicas: 2
+    queueUrl: ""
+    queueExistingSecret: "observable-process-queue-credentials"
+    queueExistingSecretKey: "QUEUE_URL"
     resources:
       requests:
         cpu: 200m
@@ -154,6 +176,9 @@ services:
   storageWriter:
     image: { repository: observable-store-clickhouse, tag: "0.1.0" }   # Pin to the component version
     replicas: 2
+    queueUrl: ""
+    queueExistingSecret: "observable-store-queue-credentials"
+    queueExistingSecretKey: "QUEUE_URL"
     resources:
       requests:
         cpu: 500m
@@ -165,6 +190,9 @@ services:
   queryApi:
     image: { repository: observable-query, tag: "0.1.0" }   # Pin to the component version
     replicas: 2
+    queueUrl: ""
+    queueExistingSecret: "observable-query-queue-credentials"
+    queueExistingSecretKey: "QUEUE_URL"
     resources:
       requests:
         cpu: 500m
@@ -180,6 +208,9 @@ services:
     # Optional scoped database credentials (ALERTING_DATABASE_URL).
     existingSecret: "observable-alerting-db-credentials"
     existingSecretKey: "ALERTING_DATABASE_URL"
+    queueUrl: ""
+    queueExistingSecret: "observable-alerting-queue-credentials"
+    queueExistingSecretKey: "QUEUE_URL"
     resources:
       requests:
         cpu: 200m

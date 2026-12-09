@@ -2,6 +2,7 @@
 {{- $dbEnv := include "observable.postgresEnv" (dict "Values" .Values "service" .Values.services.alertEvaluator "scopedEnvName" "ALERTING_DATABASE_URL") | fromYaml -}}
 {{- $chPass := include "observable.clickhousePasswordEnv" . | fromYaml -}}
 {{- $token := include "observable.internalServiceTokenEnv" . | fromYaml -}}
+{{- $queueUrl := include "observable.queueUrlEnv" (dict "Values" .Values "service" .Values.services.alertEvaluator) | fromYaml -}}
 {{- $selfObsTokenEnv := include "observable.selfObservabilityBearerTokenEnv" . | fromYaml -}}
 {{- $env := list
     $dbEnv
@@ -13,8 +14,9 @@
     (dict "name" "AUTH_SERVICE_URL"          "value" (printf "http://auth-service:%d" (int .Values.services.authService.port)))
     (dict "name" "CATALOG_URL"               "value" (ternary (printf "http://catalog-service:%d" (int .Values.services.catalogService.port)) "" .Values.services.catalogService.enabled))
     (dict "name" "ADMIN_SERVICE_URL"       "value" (printf "http://admin-service:%d" (int .Values.services.adminService.port)))
-    (dict "name" "REDPANDA_BROKERS"          "value" .Values.redpanda.brokers)
-    (dict "name" "ALERTING_STATE_TOPIC"      "value" .Values.redpanda.alertingStateTopic)
+    $queueUrl
+    (dict "name" "IGGY_STREAM"               "value" .Values.queue.stream)
+    (dict "name" "ALERTING_STATE_TOPIC"      "value" .Values.queue.alertingStateTopic)
     $token
     (dict "name" "OBSERVABLE_ENV"              "value" .Values.identity.env)
     (dict "name" "OBSERVABLE_SELF_OBSERVABILITY_MODE" "value" .Values.selfObservability.mode)

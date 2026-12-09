@@ -15,10 +15,10 @@ bash scripts/kind-test.sh --with-drills
 ```
 
 ### What `--with-drills` Executes:
-1. Provisions a kind cluster with all infrastructure dependencies (ClickHouse, Redpanda, PostgreSQL, OpenFGA, Zitadel) and deploys the full Observable Helm chart.
+1. Provisions a kind cluster with all infrastructure dependencies (ClickHouse, Apache Iggy, PostgreSQL, OpenFGA, Zitadel) and deploys the full Observable Helm chart.
 2. Runs baseline health and ingest-to-query smoke tests.
-3. **Drill 1 (Redpanda disruption):** Scales Redpanda to 0 replicas, asserts ingest-gateway fails closed with HTTP 503 (rejecting telemetry to prevent silent drops), restores Redpanda, and verifies automatic reconnection and pipeline delivery.
-4. **Drill 2 (ClickHouse disruption):** Scales ClickHouse to 0 replicas, verifies query API fails, verifies ingest continues buffering incoming telemetry into Redpanda, restores ClickHouse, and confirms `storage-writer` drains the queued backlog into ClickHouse with full query visibility.
+3. **Drill 1 (Apache Iggy disruption):** Scales Apache Iggy to 0 replicas, asserts ingest-gateway fails closed with HTTP 503 (rejecting telemetry to prevent silent drops), restores Apache Iggy, and verifies automatic reconnection and pipeline delivery.
+4. **Drill 2 (ClickHouse disruption):** Scales ClickHouse to 0 replicas, verifies query API fails, verifies ingest continues buffering incoming telemetry into Apache Iggy, restores ClickHouse, and confirms `storage-writer` drains the queued backlog into ClickHouse with full query visibility.
 5. **Drill 3 (PostgreSQL disruption):** Suspends the CloudNativePG cluster, verifies that unauthenticated or non-cached token requests fail closed, restores PostgreSQL, and verifies automatic connection-pool recovery.
 6. Exercises Helm upgrade and rollback to ensure configuration changes revert cleanly.
 
@@ -45,7 +45,7 @@ export TENANT_ID="00000000-0000-0000-0000-000000000002"
 
 ---
 
-### Drill 1: Redpanda Interruption & Fail-Closed Ingestion
+### Drill 1: Apache Iggy Interruption & Fail-Closed Ingestion
 
 **Objective:** Verify that when the message broker is unavailable, the ingest gateway fails closed immediately with HTTP 503 rather than buffering uncommitted data in memory or silently dropping requests.
 
@@ -59,14 +59,14 @@ curl -sf -X POST "$INGEST_URL/v1/traces" \
 *Expected Result:* HTTP 200 OK.
 
 #### Step 2: Simulate Broker Loss
-Scale down the Redpanda StatefulSet:
+Scale down the Iggy StatefulSet:
 ```bash
-kubectl scale statefulset redpanda --replicas=0 -n "$NAMESPACE"
-kubectl wait --for=delete pod/redpanda-0 -n "$NAMESPACE" --timeout=60s
+kubectl scale statefulset iggy --replicas=0 -n "$NAMESPACE"
+kubectl wait --for=delete pod/iggy-0 -n "$NAMESPACE" --timeout=60s
 ```
 
 #### Step 3: Assert Fail-Closed Ingestion
-Attempt to send a trace while Redpanda is down:
+Attempt to send a trace while Apache Iggy is down:
 ```bash
 STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 -X POST "$INGEST_URL/v1/traces" \
   -H "Authorization: Bearer $TOKEN" \
@@ -79,8 +79,8 @@ echo "Ingest HTTP Status: $STATUS"
 
 #### Step 4: Restore Broker
 ```bash
-kubectl scale statefulset redpanda --replicas=1 -n "$NAMESPACE"
-kubectl wait --for=condition=ready pod/redpanda-0 -n "$NAMESPACE" --timeout=120s
+kubectl scale statefulset iggy --replicas=1 -n "$NAMESPACE"
+kubectl wait --for=condition=ready pod/iggy-0 -n "$NAMESPACE" --timeout=120s
 ```
 
 #### Step 5: Verify Automatic Pipeline Recovery
@@ -103,7 +103,7 @@ curl -sf -H "Authorization: Bearer $TOKEN" "$QUERY_URL/v1/traces/$TRACE_ID" | jq
 
 ### Drill 2: ClickHouse Storage Outage & Queue Buffering
 
-**Objective:** Verify that during a storage outage, ingest remains operational by buffering telemetry into Redpanda, while query operations fail gracefully. Upon storage recovery, `storage-writer` drains the backlog without data loss.
+**Objective:** Verify that during a storage outage, ingest remains operational by buffering telemetry into Apache Iggy, while query operations fail gracefully. Upon storage recovery, `storage-writer` drains the backlog without data loss.
 
 #### Step 1: Simulate ClickHouse Outage
 Scale down ClickHouse:
@@ -122,7 +122,7 @@ echo "Query HTTP Status: $QUERY_STATUS"
 ```
 *Pass Criteria:* HTTP 500 or 503.
 
-#### Step 3: Verify Telemetry Buffering in Redpanda
+#### Step 3: Verify Telemetry Buffering in Apache Iggy
 Send a trace while ClickHouse is down:
 ```bash
 BUFFERED_TRACE_ID=$(openssl rand -hex 16)
@@ -133,7 +133,7 @@ INGEST_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 -X POST "$I
 
 echo "Buffered Ingest HTTP Status: $INGEST_STATUS"
 ```
-*Pass Criteria:* HTTP 200 (data accepted and persisted to `telemetry.raw.v1` in Redpanda).
+*Pass Criteria:* HTTP 200 (data accepted and persisted to `telemetry.raw.v1` in Apache Iggy).
 
 #### Step 4: Restore ClickHouse
 ```bash
@@ -202,8 +202,8 @@ curl -sf -H "Authorization: Bearer $TOKEN" "$QUERY_URL/v1/traces/$PG_TRACE_ID" |
 
 | Drill Category | Failure Type | Ingestion SLA | Query SLA | Max RTO | Max RPO |
 |----------------|--------------|---------------|-----------|---------|---------|
-| **Broker Interruption** | Redpanda pod restart | Fail-closed (HTTP 503) within 5s | Unaffected for historical data | < 2 min | 0 |
-| **Storage Interruption** | ClickHouse pod restart | 100% accepted (buffered in Redpanda) | HTTP 503 during outage | < 5 min | 0 (up to retention window) |
+| **Broker Interruption** | Iggy pod restart | Fail-closed (HTTP 503) within 5s | Unaffected for historical data | < 2 min | 0 |
+| **Storage Interruption** | ClickHouse pod restart | 100% accepted (buffered in Apache Iggy) | HTTP 503 during outage | < 5 min | 0 (up to retention window) |
 | **Identity / Auth Interruption** | PostgreSQL restart | Fail-closed (HTTP 401/503) | Degraded (cached sessions only) | < 3 min | 0 |
 | **Workload Rolling Restart** | `kubectl rollout restart deploy` | 0 dropped requests | 0 dropped requests | < 1 min | 0 |
 
@@ -214,7 +214,7 @@ curl -sf -H "Authorization: Bearer $TOKEN" "$QUERY_URL/v1/traces/$PG_TRACE_ID" |
 After completing failure drills, record the results in the cluster audit log:
 
 - [ ] All simulated failure events generated expected alerts on the [Platform Health Dashboard](../platform-alerting.md).
-- [ ] Ingest fail-closed assertions verified no unacknowledged data was accepted during Redpanda downtime.
+- [ ] Ingest fail-closed assertions verified no unacknowledged data was accepted during Apache Iggy downtime.
 - [ ] Telemetry buffered during ClickHouse downtime was completely drained and verified without duplicate corruption.
 - [ ] Connection pools for all 7 microservices re-established database connections without requiring manual pod restarts.
 - [ ] Pod resource utilization stayed within defined limits during catch-up spikes.

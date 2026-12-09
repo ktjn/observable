@@ -2,7 +2,7 @@
 # DaemonSet — node-agent
 # Collects host-level metrics (CPU, memory, disk, network via hostmetrics),
 # per-pod resource metrics (via kubeletstats), and dependency metrics
-# (ClickHouse, Redpanda via prometheus scraper). Runs on every node.
+# (ClickHouse, Apache Iggy via prometheus scraper). Runs on every node.
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:

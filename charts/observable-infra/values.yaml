@@ -5,9 +5,9 @@
 
 # Custom setup logic
 infraSetup:
-  redpanda:
+  iggy:
     enabled: true
-    topic: telemetry.raw.v1
+    stream: observable
 
 selfObservability:
   mode: "self"
@@ -46,20 +46,38 @@ clickhouse:
       cpu: 1000m
       memory: 2Gi
 
-redpanda:
+iggy:
   enabled: true
   image:
-    repository: redpandadata/redpanda
-    tag: v26.3.1
-  # Redpanda process memory (passed to --memory). Must be less than resources.limits.memory.
-  processMemory: 400M
+    repository: apache/iggy
+    tag: "0.10.0"
+  shards: "1"
+  seccompProfile:
+    type: Localhost
+    localhostProfile: profiles/iggy-seccomp.json
+  auth:
+    existingSecret: ""
+    rootUsername: iggy
+    rootPassword: iggy
+    servicePasswords:
+      ingest: observable_ingest
+      process: observable_process
+      store: observable_store
+      control: observable_control
+      health: observable_health
+      alerting: observable_alerting
+      query: observable_query
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""
   resources:
-    limits:
-      memory: 500Mi
-      cpu: "1"
     requests:
-      memory: 500Mi
+      cpu: 100m
+      memory: 128Mi
+    limits:
       cpu: "1"
+      memory: 256Mi
 
 openfga:
   fullnameOverride: openfga

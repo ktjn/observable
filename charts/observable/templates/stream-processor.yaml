@@ -1,9 +1,11 @@
 {{- if .Values.services.streamProcessor.enabled -}}
+{{- $queueUrl := include "observable.queueUrlEnv" (dict "Values" .Values "service" .Values.services.streamProcessor) | fromYaml -}}
 {{- $selfObsTokenEnv := include "observable.selfObservabilityBearerTokenEnv" . | fromYaml -}}
 {{- $env := list
-    (dict "name" "REDPANDA_BROKERS"                   "value" .Values.redpanda.brokers)
-    (dict "name" "INGEST_TOPIC"                       "value" .Values.redpanda.ingestTopic)
-    (dict "name" "NORMALIZED_TOPIC"                   "value" .Values.redpanda.normalizedTopic)
+    $queueUrl
+    (dict "name" "IGGY_STREAM"                      "value" .Values.queue.stream)
+    (dict "name" "INGEST_TOPIC"                       "value" .Values.queue.ingestTopic)
+    (dict "name" "NORMALIZED_TOPIC"                   "value" .Values.queue.normalizedTopic)
     (dict "name" "STREAM_PROCESSOR_PLATFORM_PORT"     "value" (toString .Values.services.streamProcessor.platformPort))
     (dict "name" "OBSERVABLE_ENV"                    "value" .Values.identity.env)
     (dict "name" "OBSERVABLE_SELF_OBSERVABILITY_MODE" "value" .Values.selfObservability.mode)

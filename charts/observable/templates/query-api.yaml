@@ -1,12 +1,20 @@
 {{- if .Values.services.queryApi.enabled -}}
 {{- $chPass := include "observable.clickhousePasswordEnv" . | fromYaml -}}
 {{- $token := include "observable.internalServiceTokenEnv" . | fromYaml -}}
+{{- $queueUrl := include "observable.queueUrlEnv" (dict "Values" .Values "service" .Values.services.queryApi) | fromYaml -}}
 {{- $selfObsTokenEnv := include "observable.selfObservabilityBearerTokenEnv" . | fromYaml -}}
 {{- $env := list
     (dict "name" "QUERY_API_PORT"      "value" (toString .Values.services.queryApi.port))
     (dict "name" "CLICKHOUSE_URL"      "value" .Values.clickhouse.url)
     (dict "name" "CLICKHOUSE_USER"     "value" .Values.clickhouse.user)
     $chPass
+    $queueUrl
+    (dict "name" "IGGY_STREAM"              "value" .Values.queue.stream)
+    (dict "name" "DEPLOYMENT_MARKERS_TOPIC" "value" .Values.queue.deploymentMarkersTopic)
+    (dict "name" "CHANGE_MARKERS_TOPIC"     "value" .Values.queue.changeMarkersTopic)
+    (dict "name" "HEALTH_TRANSITIONS_TOPIC" "value" .Values.queue.healthTransitionsTopic)
+    (dict "name" "ALERTING_STATE_TOPIC"     "value" .Values.queue.alertingStateTopic)
+    (dict "name" "TELEMETRY_WATERMARKS_TOPIC" "value" .Values.queue.telemetryWatermarksTopic)
     (dict "name" "AUTH_SERVICE_URL"   "value" (printf "http://auth-service:%d" (int .Values.services.authService.port)))
     (dict "name" "ADMIN_SERVICE_URL"  "value" (printf "http://admin-service:%d" (int .Values.services.adminService.port)))
     (dict "name" "ALERT_EVALUATOR_URL" "value" (printf "http://alert-evaluator:%d" (int .Values.services.alertEvaluator.port)))

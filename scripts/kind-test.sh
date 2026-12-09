@@ -7,7 +7,7 @@
 #   1. Creates a kind cluster named "observable-test"
 #   2. Builds one image per component (scripts/build-component-images.sh)
 #   3. Loads the images into the kind cluster (no registry needed)
-#   4. Installs the infra Helm chart (ClickHouse, PostgreSQL, Redpanda, OpenFGA)
+#   4. Installs the infra Helm chart (ClickHouse, PostgreSQL, Apache Iggy, OpenFGA)
 #   5. Waits for infra to become ready
 #   6. Creates migration ConfigMaps from migrations/ directory
 #   7. Resolves Helm dependencies and installs the observable chart
@@ -30,7 +30,7 @@
 #   --reuse-cluster use an existing kind cluster instead of recreating it
 #   --cluster-name  target kind cluster name (default: observable-test)
 #   --pinned        build and deploy using manifest-pinned version tags instead of :local
-#   --with-drills   run automated dependency-failure drills (Redpanda, ClickHouse, PostgreSQL)
+#   --with-drills   run automated dependency-failure drills (Apache Iggy, ClickHouse, PostgreSQL)
 
 set -euo pipefail
 
@@ -156,6 +156,7 @@ watch_pods() {
 }
 
 cleanup() {
+  rm -f "${KIND_CONFIG:-}"
   if [[ "$KEEP_CLUSTER" == "true" ]]; then
     log "Keeping cluster '$CLUSTER_NAME' (--keep-cluster set)"
     log "To delete it later: kind delete cluster --name $CLUSTER_NAME"
@@ -204,6 +205,23 @@ fi
 # Create kind cluster
 # ---------------------------------------------------------------------------
 
+# Apache Iggy's io_uring runtime needs a custom seccomp profile (ADR-050).
+# Kubernetes `Localhost` seccomp profiles are read from a file under the
+# kubelet's seccomp root, so the profile is mounted into the node via
+# extraMounts and referenced as a relative `profiles/iggy-seccomp.json`
+# path in charts/observable-infra/values.yaml (iggy.seccompProfile).
+KIND_CONFIG="$(mktemp)"
+cat > "$KIND_CONFIG" <<EOF
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: $REPO_ROOT/deploy/iggy/iggy-seccomp.json
+        containerPath: /var/lib/kubelet/seccomp/profiles/iggy-seccomp.json
+        readOnly: true
+EOF
+
 log "Creating kind cluster '$CLUSTER_NAME'"
 if kind get clusters 2>/dev/null | grep -q "^$CLUSTER_NAME$"; then
   if [[ "$REUSE_CLUSTER" == "true" ]]; then
@@ -213,11 +231,13 @@ if kind get clusters 2>/dev/null | grep -q "^$CLUSTER_NAME$"; then
     kind delete cluster --name "$CLUSTER_NAME"
     kind create cluster \
       --name "$CLUSTER_NAME" \
+      --config "$KIND_CONFIG" \
       --wait 60s
   fi
 else
   kind create cluster \
     --name "$CLUSTER_NAME" \
+    --config "$KIND_CONFIG" \
     --wait 60s
 fi
 
@@ -261,7 +281,7 @@ wait "$PID_REPO_ZITADEL" || { echo "ERROR: helm repo add zitadel failed" >&2; ex
 helm repo update
 
 # Create migration ConfigMaps now — namespace exists and files are local,
-# no need to wait for postgres/redpanda to be ready first.
+# no need to wait for postgres/iggy to be ready first.
 log "Creating migration ConfigMaps"
 kubectl create configmap observable-migrations-postgres \
   --from-file="$REPO_ROOT/migrations/postgres/" \
@@ -298,8 +318,8 @@ kubectl wait cluster/postgres \
   --for=condition=Ready --namespace "$NAMESPACE" --timeout=300s \
   || { KEEP_CLUSTER=true; dump_pod_events "$NAMESPACE"; exit 1; }
 
-log "Waiting for Redpanda topic setup Job to complete"
-kubectl wait job/redpanda-setup \
+log "Waiting for Apache Iggy stream/topic setup Job to complete"
+kubectl wait job/iggy-setup \
   --for=condition=complete --namespace "$NAMESPACE" --timeout=300s \
   || { KEEP_CLUSTER=true; dump_pod_events "$NAMESPACE"; exit 1; }
 
@@ -477,13 +497,13 @@ if [[ "$DEPLOY_ONLY" == "false" ]]; then
   if [[ "$WITH_DRILLS" == "true" ]]; then
     log "Running Kubernetes dependency-failure drills"
 
-    # --- Drill 1: Redpanda Interruption & Recovery ---
-    log "Drill 1: Redpanda pod disruption and recovery"
-    info "Scaling Redpanda StatefulSet to 0 replicas"
-    kubectl scale statefulset redpanda --replicas=0 --namespace "$NAMESPACE"
-    kubectl wait --for=delete pod/redpanda-0 --namespace "$NAMESPACE" --timeout=60s || true
+    # --- Drill 1: Apache Iggy Interruption & Recovery ---
+    log "Drill 1: Apache Iggy pod disruption and recovery"
+    info "Scaling Iggy StatefulSet to 0 replicas"
+    kubectl scale statefulset iggy --replicas=0 --namespace "$NAMESPACE"
+    kubectl wait --for=delete pod/iggy-0 --namespace "$NAMESPACE" --timeout=60s || true
 
-    info "Verifying ingest fails closed during Redpanda outage"
+    info "Verifying ingest fails closed during Apache Iggy outage"
     sleep 3
     RP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
       -X POST http://localhost:14318/v1/traces \
@@ -492,18 +512,18 @@ if [[ "$DEPLOY_ONLY" == "false" ]]; then
       -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"drill-rp-fail-closed"}}]},"scopeSpans":[{"spans":[{"traceId":"11112222333344445555666677778888","spanId":"1111222233334444","name":"rp-down-span","startTimeUnixNano":"1000000000000000000","endTimeUnixNano":"1000000005000000000","status":{"code":1}}]}]}]}' \
       2>/dev/null || echo "000")
     if [[ "$RP_STATUS" -ge 400 ]] || [[ "$RP_STATUS" == "000" ]]; then
-      info "PASS: ingest rejected while Redpanda is down (HTTP $RP_STATUS)"
+      info "PASS: ingest rejected while Apache Iggy is down (HTTP $RP_STATUS)"
     else
       echo "WARN: expected ingest failure during broker outage, got HTTP $RP_STATUS" >&2
     fi
 
-    info "Restoring Redpanda StatefulSet to 1 replica"
-    kubectl scale statefulset redpanda --replicas=1 --namespace "$NAMESPACE"
-    kubectl wait --for=condition=ready pod/redpanda-0 --namespace "$NAMESPACE" --timeout=120s
-    info "Waiting for services to reconnect to Redpanda"
+    info "Restoring Iggy StatefulSet to 1 replica"
+    kubectl scale statefulset iggy --replicas=1 --namespace "$NAMESPACE"
+    kubectl wait --for=condition=ready pod/iggy-0 --namespace "$NAMESPACE" --timeout=120s
+    info "Waiting for services to reconnect to Apache Iggy"
     sleep 10
 
-    info "Verifying pipeline recovery post-Redpanda-restore"
+    info "Verifying pipeline recovery post-Iggy-restore"
     RP_RECOVER_TRACE="11111111222222223333333344444444"
     curl -sf -X POST http://localhost:14318/v1/traces \
       -H "Content-Type: application/json" \
@@ -526,7 +546,7 @@ if [[ "$DEPLOY_ONLY" == "false" ]]; then
     sleep 6
     RP_QUERY_RES=$(curl -sf "http://localhost:18090/v1/traces" -H "Authorization: Bearer $DEV_KEY" 2>/dev/null || echo "")
     if echo "$RP_QUERY_RES" | grep -q "drill-rp-recovered"; then
-      info "PASS: Drill 1 complete — Redpanda disruption and recovery verified"
+      info "PASS: Drill 1 complete — Apache Iggy disruption and recovery verified"
     else
       info "WARN: post-recovery trace not immediately returned (pipeline catching up)"
     fi
@@ -545,7 +565,7 @@ if [[ "$DEPLOY_ONLY" == "false" ]]; then
       2>/dev/null || echo "000")
     info "Query API returned HTTP $CH_QUERY_STATUS during ClickHouse outage"
 
-    info "Verifying ingest accepts telemetry and buffers to Redpanda"
+    info "Verifying ingest accepts telemetry and buffers to Apache Iggy"
     CH_BUFFER_TRACE="22222222333333334444444455555555"
     CH_INGEST_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
       -X POST http://localhost:14318/v1/traces \
