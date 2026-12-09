@@ -19,22 +19,27 @@ services:
       timeout: 2s
       retries: 30
 
-  redpanda:
-    image: redpandadata/redpanda:v26.3.1
-    command:
-      - redpanda
-      - start
-      - --smp=1
-      - --memory=512M
-      - --overprovisioned
-      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
-      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:9092
-    ports: ["9092:19092", "9644:9644"]
-    volumes: [redpanda_data:/var/lib/redpanda/data]
+  iggy:
+    image: apache/iggy:0.10.0
+    security_opt:
+      - seccomp=./deploy/iggy/iggy-seccomp.json
+    environment:
+      IGGY_ROOT_USERNAME: ${IGGY_ROOT_USERNAME:-iggy}
+      IGGY_ROOT_PASSWORD: ${IGGY_ROOT_PASSWORD:-iggy}
+      IGGY_PATH: /var/lib/iggy
+      IGGY_TCP_ADDRESS: 0.0.0.0:8090
+      IGGY_HTTP_ADDRESS: 0.0.0.0:3000
+      IGGY_QUIC_ENABLED: "false"
+      IGGY_WEBSOCKET_ENABLED: "false"
+      IGGY_HTTP_METRICS_ENABLED: "true"
+      IGGY_SHARDING_CPU_ALLOCATION: ${IGGY_SHARDS:-1}
+      IGGY_NODE_ADVERTISED_ADDRESS: localhost
+    ports: ["8091:8090", "13000:3000"]
+    volumes: [iggy_data:/var/lib/iggy]
     healthcheck:
-      test: ["CMD", "rpk", "cluster", "info"]
+      test: ["CMD-SHELL", "IGGY_USERNAME=${IGGY_ROOT_USERNAME:-iggy} IGGY_PASSWORD=${IGGY_ROOT_PASSWORD:-iggy} iggy --tcp-server-address 127.0.0.1:8090 ping"]
       interval: 2s
-      timeout: 1s
+      timeout: 2s
       retries: 20
 
   postgres:
@@ -159,19 +164,17 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  redpanda-setup:
-    image: redpandadata/redpanda:v26.3.1
-    entrypoint:
-      - /bin/bash
-      - -c
-      - |
-        rpk topic create telemetry.raw.v1 --brokers redpanda:9092 2>/dev/null || true
-        rpk topic create telemetry.normalized.v1 --brokers redpanda:9092 2>/dev/null || true
-        rpk topic create deployment.markers.v1 --brokers redpanda:9092 2>/dev/null || true
-        rpk topic create change.markers.v1 --brokers redpanda:9092 2>/dev/null || true
-        rpk topic create health.transitions.v1 --brokers redpanda:9092 2>/dev/null || true
+  iggy-setup:
+    image: apache/iggy:0.10.0
+    entrypoint: ["/bin/sh", "/scripts/iggy-setup.sh"]
+    environment:
+      IGGY_TCP_SERVER_ADDRESS: iggy:8090
+      IGGY_USERNAME: ${IGGY_ROOT_USERNAME:-iggy}
+      IGGY_PASSWORD: ${IGGY_ROOT_PASSWORD:-iggy}
+      IGGY_STREAM: observable
+    volumes: ["./scripts/iggy-setup.sh:/scripts/iggy-setup.sh:ro"]
     depends_on:
-      redpanda: { condition: service_healthy }
+      iggy: { condition: service_healthy }
 
   # --- SERVICES ---
   auth-service:
@@ -225,8 +228,10 @@ services:
       CLICKHOUSE_USER: ${CH_USER:-default}
       CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-observable}
       STORAGE_WRITER_PORT: "4320"
-      REDPANDA_BROKERS: redpanda:9092
+      QUEUE_URL: iggy://observable_store:${IGGY_STORE_PASSWORD:-observable_store}@iggy:8090
+      IGGY_STREAM: observable
       NORMALIZED_TOPIC: telemetry.normalized.v1
+      TELEMETRY_WATERMARKS_TOPIC: telemetry.watermarks.v1
     ports: ["4320:4320"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4320/health"]
@@ -235,7 +240,7 @@ services:
       retries: 10
     depends_on:
       clickhouse-setup: { condition: service_completed_successfully }
-      redpanda-setup: { condition: service_completed_successfully }
+      iggy-setup: { condition: service_completed_successfully }
       ingest-gateway: { condition: service_healthy }
 
   stream-processor:
@@ -248,7 +253,8 @@ services:
     environment:
       <<: *platform-self-observability-env
       OBSERVABLE_ENV: dev
-      REDPANDA_BROKERS: redpanda:9092
+      QUEUE_URL: iggy://observable_process:${IGGY_PROCESS_PASSWORD:-observable_process}@iggy:8090
+      IGGY_STREAM: observable
       INGEST_TOPIC: telemetry.raw.v1
       NORMALIZED_TOPIC: telemetry.normalized.v1
       STREAM_PROCESSOR_PLATFORM_PORT: "4323"
@@ -259,7 +265,7 @@ services:
       timeout: 2s
       retries: 10
     depends_on:
-      redpanda-setup: { condition: service_completed_successfully }
+      iggy-setup: { condition: service_completed_successfully }
       storage-writer: { condition: service_healthy }
       ingest-gateway: { condition: service_healthy }
 
@@ -276,7 +282,8 @@ services:
       INGEST_GATEWAY_HTTP_JSON_PORT: "4318"
       INGEST_GATEWAY_GRPC_PORT: "4317"
       INGEST_GATEWAY_PLATFORM_PORT: "4321"
-      REDPANDA_BROKERS: redpanda:9092
+      QUEUE_URL: iggy://observable_ingest:${IGGY_INGEST_PASSWORD:-observable_ingest}@iggy:8090
+      IGGY_STREAM: observable
       INGEST_TOPIC: telemetry.raw.v1
       DEPLOYMENT_MARKERS_TOPIC: deployment.markers.v1
       AUTH_SERVICE_URL: http://auth-service:4319
@@ -290,7 +297,7 @@ services:
       retries: 10
     depends_on:
       auth-service: { condition: service_healthy }
-      redpanda-setup: { condition: service_completed_successfully }
+      iggy-setup: { condition: service_completed_successfully }
 
   query-api:
     image: observable-query:local
@@ -306,6 +313,13 @@ services:
       CLICKHOUSE_URL: http://clickhouse:8123
       CLICKHOUSE_USER: ${CH_USER:-default}
       CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-observable}
+      QUEUE_URL: iggy://observable_query:${IGGY_QUERY_PASSWORD:-observable_query}@iggy:8090
+      IGGY_STREAM: observable
+      DEPLOYMENT_MARKERS_TOPIC: deployment.markers.v1
+      CHANGE_MARKERS_TOPIC: change.markers.v1
+      HEALTH_TRANSITIONS_TOPIC: health.transitions.v1
+      ALERTING_STATE_TOPIC: alerting.state.v1
+      TELEMETRY_WATERMARKS_TOPIC: telemetry.watermarks.v1
       AUTH_SERVICE_URL: http://auth-service:4319
       ADMIN_SERVICE_URL: http://admin-service:4324
       ALERT_EVALUATOR_URL: http://alert-evaluator:4322
@@ -324,6 +338,7 @@ services:
     depends_on:
       clickhouse-setup: { condition: service_completed_successfully }
       postgres-setup: { condition: service_completed_successfully }
+      iggy-setup: { condition: service_completed_successfully }
       ingest-gateway: { condition: service_healthy }
       admin-service: { condition: service_healthy }
 
@@ -346,7 +361,8 @@ services:
       CLICKHOUSE_USER: ${CH_USER:-default}
       CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-observable}
       AUTH_SERVICE_URL: http://auth-service:4319
-      REDPANDA_BROKERS: redpanda:9092
+      QUEUE_URL: iggy://observable_control:${IGGY_CONTROL_PASSWORD:-observable_control}@iggy:8090
+      IGGY_STREAM: observable
       DEPLOYMENT_MARKERS_TOPIC: deployment.markers.v1
       CHANGE_MARKERS_TOPIC: change.markers.v1
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-token-0000}
@@ -360,7 +376,7 @@ services:
       clickhouse-setup: { condition: service_completed_successfully }
       postgres-setup: { condition: service_completed_successfully }
       auth-service: { condition: service_healthy }
-      redpanda-setup: { condition: service_completed_successfully }
+      iggy-setup: { condition: service_completed_successfully }
 
   catalog-service:
     image: observable-catalog:local
@@ -412,7 +428,8 @@ services:
       CLICKHOUSE_URL: http://clickhouse:8123
       CLICKHOUSE_USER: ${CH_USER:-default}
       CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-observable}
-      REDPANDA_BROKERS: redpanda:9092
+      QUEUE_URL: iggy://observable_health:${IGGY_HEALTH_PASSWORD:-observable_health}@iggy:8090
+      IGGY_STREAM: observable
       HEALTH_TRANSITIONS_TOPIC: health.transitions.v1
     ports: ["4326:4326"]
     healthcheck:
@@ -423,7 +440,7 @@ services:
     depends_on:
       postgres-setup: { condition: service_completed_successfully }
       clickhouse-setup: { condition: service_completed_successfully }
-      redpanda-setup: { condition: service_completed_successfully }
+      iggy-setup: { condition: service_completed_successfully }
 
   alert-evaluator:
     image: observable-alerting:local
@@ -446,7 +463,8 @@ services:
       CATALOG_URL: http://catalog-service:4325
       ADMIN_SERVICE_URL: http://admin-service:4324
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-token-0000}
-      REDPANDA_BROKERS: redpanda:9092
+      QUEUE_URL: iggy://observable_alerting:${IGGY_ALERTING_PASSWORD:-observable_alerting}@iggy:8090
+      IGGY_STREAM: observable
       ALERTING_STATE_TOPIC: alerting.state.v1
     ports: ["4322:4322"]
     healthcheck:
@@ -457,6 +475,7 @@ services:
     depends_on:
       postgres-setup: { condition: service_completed_successfully }
       clickhouse-setup: { condition: service_completed_successfully }
+      iggy-setup: { condition: service_completed_successfully }
 
   frontend:
     image: observable-frontend:local
@@ -621,6 +640,6 @@ secrets:
 
 volumes:
   clickhouse_data:
-  redpanda_data:
+  iggy_data:
   postgres_data:
   zitadel-bootstrap:

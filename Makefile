@@ -12,9 +12,9 @@ dev:
 	@echo "Stack ready. Run 'docker compose up smoke-test' to verify."
 
 dev-infra:
-	docker compose rm -sf postgres-setup clickhouse-setup redpanda-setup zitadel-bootstrap
-	docker compose up -d --wait clickhouse redpanda postgres
-	docker compose up -d zitadel-volume-init zitadel zitadel-bootstrap postgres-setup clickhouse-setup redpanda-setup
+	docker compose rm -sf postgres-setup clickhouse-setup iggy-setup zitadel-bootstrap
+	docker compose up -d --wait clickhouse iggy postgres
+	docker compose up -d zitadel-volume-init zitadel zitadel-bootstrap postgres-setup clickhouse-setup iggy-setup
 
 dev-down:
 	docker compose down

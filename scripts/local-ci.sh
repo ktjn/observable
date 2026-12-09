@@ -68,7 +68,7 @@ cleanup_smoke_compose() {
 
   stop_lanes
 
-  # Host services run in their own sessions (setsid) inside a lane, so neither
+  # Host services run in their own sessions (setsid) inside a lane, so neithe
   # stopping the lanes' process groups nor a flag set in the lane reaches them;
   # their pid files do.
   if compgen -G "$LOG_DIR/stack/*.pid" >/dev/null; then
@@ -318,7 +318,7 @@ start_backing_stack() {
 }
 
 wait_backing_stack() {
-  step "Backing stack (ClickHouse, Redpanda, PostgreSQL)"
+  step "Backing stack (ClickHouse, Apache Iggy, PostgreSQL)"
   if wait "$STACK_PID"; then
     eval "$(bash "$REPO_ROOT/scripts/local-stack.sh" env)"
     ok "backing stack ($(tail -n 1 "$LOG_DIR/stack.log"))"

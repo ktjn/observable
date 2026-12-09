@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Backpressure and resource-bound tests.
-# Verifies: rate limiting, metric cardinality budgets, queue growth under
+# Verifies: rate limiting, metric cardinality budgets, queue growth unde
 # storage-writer pause, and memory-bounded behavior.
 #
 # Requires the Observable stack to be running (docker compose up -d).
@@ -152,7 +152,7 @@ test_queue_growth_under_pause() {
       accepted=$((accepted + 1))
     fi
   done
-  echo "  $accepted/50 requests accepted (queued in Redpanda)"
+  echo "  $accepted/50 requests accepted (queued in Apache Iggy)"
 
   if [ "$accepted" -ge 45 ]; then
     echo "  OK (ingest continues accepting while storage-writer is paused)"
@@ -260,7 +260,7 @@ test_health_endpoints_consistent() {
 main() {
   require_command curl
   require_command jq
-  require_command docker
+  require_command docke
 
   echo "=== Backpressure and Resource-Bound Tests ==="
   echo "Run ID: $RUN_ID"

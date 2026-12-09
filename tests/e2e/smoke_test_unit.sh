@@ -165,7 +165,7 @@ test_clickhouse_nanosecond_ttl_uses_datetime_cast() {
 }
 
 test_migrate_script_propagates_setup_failures() {
-  if grep -q "docker compose up clickhouse-setup postgres-setup redpanda-setup" "$MIGRATE_SCRIPT"; then
+  if grep -q "docker compose up clickhouse-setup postgres-setup iggy-setup" "$MIGRATE_SCRIPT"; then
     echo "FAIL: migrate.sh must not use plain docker compose up because setup container failures can be masked"
     exit 1
   fi
@@ -177,6 +177,11 @@ test_migrate_script_propagates_setup_failures() {
 
   if ! grep -q "docker compose run --rm postgres-setup" "$MIGRATE_SCRIPT"; then
     echo "FAIL: migrate.sh must run postgres-setup with an exit code checked by set -e"
+    exit 1
+  fi
+
+  if ! grep -q "docker compose run --rm iggy-setup" "$MIGRATE_SCRIPT"; then
+    echo "FAIL: migrate.sh must run iggy-setup with an exit code checked by set -e"
     exit 1
   fi
 }
@@ -371,7 +376,7 @@ run_test "local-ci has unit-test gate" test_local_ci_has_unit_test_gate
 run_test "grpc handlers suppress self-telemetry spans" test_grpc_handlers_suppress_self_telemetry_spans
 run_test "stream-processor uses telemetry constant" test_stream_processor_uses_telemetry_constant
 run_test "storage-writer uses telemetry constant" test_storage_writer_uses_telemetry_constant
-run_test "storage-writer has write buffer" test_storage_writer_has_write_buffer
+run_test "storage-writer has write buffer" test_storage_writer_has_write_buffe
 run_test "frontend has service filter hook" test_frontend_has_service_filter_hook
 run_test "frontend has live tail hook" test_frontend_has_live_tail_hook
 

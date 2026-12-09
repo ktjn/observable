@@ -38,7 +38,7 @@ fn dev_default(name: &str) -> String {
         "CLICKHOUSE_URL" => "http://localhost:8123".into(),
         "CLICKHOUSE_USER" => "default".into(),
         "CLICKHOUSE_PASSWORD" => String::new(),
-        "QUEUE_URL" => "iggy://iggy:iggy@localhost:8090".into(),
+        "QUEUE_URL" => "iggy://iggy:iggy@localhost:8091".into(),
         "IGGY_STREAM" => "observable".into(),
         "INGEST_TOPIC" => "telemetry.raw.v1".into(),
         "NORMALIZED_TOPIC" => "telemetry.normalized.v1".into(),

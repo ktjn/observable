@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dependency failure and recovery tests.
-# Kills each infrastructure dependency (Redpanda, ClickHouse, PostgreSQL)
+# Kills each infrastructure dependency (Apache Iggy, ClickHouse, PostgreSQL)
 # one at a time, verifies fail-closed behavior, restarts the
 # dependency, and confirms the pipeline recovers.
 #
@@ -129,16 +129,16 @@ restart_service() {
 }
 
 # ---------------------------------------------------------------------------
-test_redpanda_failure() {
+test_iggy_failure() {
   echo ""
-  echo "=== Test: Redpanda interruption and recovery ==="
+  echo "=== Test: Apache Iggy interruption and recovery ==="
 
-  echo "1. Killing Redpanda..."
-  kill_service redpanda
+  echo "1. Killing Apache Iggy..."
+  kill_service iggy
 
   echo "2. Verifying ingest fails closed..."
   sleep 5
-  assert_ingest_fails "Redpanda down"
+  assert_ingest_fails "Apache Iggy down"
 
   echo "3. Verifying stream-processor readyz fails..."
   local sp_status
@@ -150,9 +150,9 @@ test_redpanda_failure() {
     echo "  WARN: stream-processor readyz returned HTTP $sp_status"
   fi
 
-  echo "4. Restarting Redpanda..."
-  restart_service redpanda
-  wait_for_url "http://localhost:9644/v1/status/ready" "Redpanda" 60 2
+  echo "4. Restarting Apache Iggy..."
+  restart_service iggy
+  wait_for_url "http://localhost:13000/ping" "Apache Iggy" 60 2
 
   echo "5. Waiting for services to reconnect..."
   sleep 10
@@ -160,9 +160,9 @@ test_redpanda_failure() {
   wait_for_url "http://localhost:4323/health" "stream-processor" 30 2
 
   echo "6. Verifying pipeline recovery..."
-  send_and_verify_trace "Redpanda recovery"
+  send_and_verify_trace "Apache Iggy recovery"
 
-  echo "=== Redpanda test PASSED ==="
+  echo "=== Apache Iggy test PASSED ==="
 }
 
 test_clickhouse_failure() {
@@ -186,7 +186,7 @@ test_clickhouse_failure() {
     echo "  WARN: storage-writer readyz returned HTTP $sw_status"
   fi
 
-  echo "4. Verifying ingest still accepts (queues to Redpanda)..."
+  echo "4. Verifying ingest still accepts (queues to Apache Iggy)..."
   local ingest_status
   ingest_status=$(curl -s -o /dev/null -w "%{http_code}" --max-time 10 \
     -X POST "$INGEST/v1/traces" \
@@ -195,7 +195,7 @@ test_clickhouse_failure() {
     -d '{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"ch-down-test"}}]},"scopeSpans":[{"spans":[{"traceId":"dddddddddddddddddddddddddddddddd","spanId":"eeeeeeeeeeeeeeee","name":"ch-down","startTimeUnixNano":"1000000000000000000","endTimeUnixNano":"1000000005000000000","status":{"code":1}}]}]}]}' \
     2>/dev/null || echo "000")
   if [ "$ingest_status" -lt 400 ] && [ "$ingest_status" != "000" ]; then
-    echo "  OK (ingest still accepts: HTTP $ingest_status — data queued in Redpanda)"
+    echo "  OK (ingest still accepts: HTTP $ingest_status — data queued in Apache Iggy)"
   else
     echo "  INFO: ingest returned HTTP $ingest_status (may reject if auth depends on ClickHouse)"
   fi
@@ -277,12 +277,12 @@ test_postgresql_failure() {
 main() {
   require_command curl
   require_command jq
-  require_command docker
+  require_command docke
 
   echo "=== Dependency Failure and Recovery Tests ==="
   echo "Run ID: $RUN_ID"
 
-  test_redpanda_failure
+  test_iggy_failure
   test_clickhouse_failure
   test_postgresql_failure
 

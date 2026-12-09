@@ -5,16 +5,15 @@
 #   - After a PostgreSQL major version bump in docker-compose.yml (e.g. PG16→PG17).
 #     PostgreSQL data directories are not forward-compatible across major versions; the
 #     container will crash with:
-#       FATAL: database files are incompatible with server
+#       FATAL: database files are incompatible with serve
 #       DETAIL: The data directory was initialized by PostgreSQL version N.
 #     Dropping the volume lets the new image re-initialize cleanly.  All schema is
 #     captured in migrations/postgres/ and re-applied automatically by postgres-setup.
 #
-#   - After a Redpanda version bump that jumps too many logical versions at once.
-#     Redpanda tracks an internal logical version and refuses to upgrade more than a
-#     few steps at a time.  The container will crash with:
-#       Assert failure: 'false' Attempted to upgrade from incompatible logical version N to M!
-#     Dropping the volume lets Redpanda start fresh; the topic is re-created by redpanda-setup.
+#   - After an Apache Iggy upgrade that changes on-disk formats (pre-1.0 Iggy
+#     upgrades require draining consumers and wiping data per ADR-050).
+#     Dropping the volume lets Iggy start fresh; the stream, topics, and users
+#     are re-created by iggy-setup.
 #
 #   - After a ClickHouse major version bump that changes on-disk formats.
 #   - Any time you want a completely clean local environment.
@@ -43,7 +42,7 @@ if [ "${ALL}" = "true" ]; then
     "${PROJECT}_postgres_data"
     "${PROJECT}_shop_db_data"
     "${PROJECT}_clickhouse_data"
-    "${PROJECT}_redpanda_data"
+    "${PROJECT}_iggy_data"
     "${PROJECT}_zitadel-bootstrap"
   )
   echo "==> Removing ALL dev volumes..."
@@ -51,9 +50,9 @@ else
   VOLUMES=(
     "${PROJECT}_postgres_data"
     "${PROJECT}_shop_db_data"
-    "${PROJECT}_redpanda_data"
+    "${PROJECT}_iggy_data"
   )
-  echo "==> Removing stateful dev volumes (postgres_data, shop_db_data, redpanda_data)..."
+  echo "==> Removing stateful dev volumes (postgres_data, shop_db_data, iggy_data)..."
 fi
 
 for vol in "${VOLUMES[@]}"; do
