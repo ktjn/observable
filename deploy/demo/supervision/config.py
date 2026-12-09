@@ -20,7 +20,7 @@ try:
 except ImportError:
     msvcrt = None  # type: ignore[assignment]
 
-VOLUME_FORMAT_VERSION = "1"
+VOLUME_FORMAT_VERSION = "2"
 _ALLOWED_LOOPBACK_HOSTS = {"localhost", "127.0.0.1"}
 _ALLOWED_LOG_LEVELS = {"error", "warn", "info", "debug"}
 _ALNUM = string.ascii_letters + string.digits
@@ -220,6 +220,14 @@ class DemoSecrets:
     pg_health_password: str
     pg_response_password: str
     ch_password: str
+    iggy_root_password: str
+    iggy_ingest_password: str
+    iggy_process_password: str
+    iggy_store_password: str
+    iggy_control_password: str
+    iggy_health_password: str
+    iggy_alerting_password: str
+    iggy_query_password: str
     session_secret: str
     internal_service_token: str
     zitadel_masterkey: str
@@ -238,6 +246,14 @@ class DemoSecrets:
             "pg_health_password": self.pg_health_password,
             "pg_response_password": self.pg_response_password,
             "ch_password": self.ch_password,
+            "iggy_root_password": self.iggy_root_password,
+            "iggy_ingest_password": self.iggy_ingest_password,
+            "iggy_process_password": self.iggy_process_password,
+            "iggy_store_password": self.iggy_store_password,
+            "iggy_control_password": self.iggy_control_password,
+            "iggy_health_password": self.iggy_health_password,
+            "iggy_alerting_password": self.iggy_alerting_password,
+            "iggy_query_password": self.iggy_query_password,
             "session_secret": self.session_secret,
             "internal_service_token": self.internal_service_token,
             "zitadel_masterkey": self.zitadel_masterkey,
@@ -316,6 +332,14 @@ def load_or_create_secrets(
         pg_health_password=_rand_alnum(28),
         pg_response_password=_rand_alnum(28),
         ch_password=_rand_alnum(28),
+        iggy_root_password=_rand_alnum(28),
+        iggy_ingest_password=_rand_alnum(28),
+        iggy_process_password=_rand_alnum(28),
+        iggy_store_password=_rand_alnum(28),
+        iggy_control_password=_rand_alnum(28),
+        iggy_health_password=_rand_alnum(28),
+        iggy_alerting_password=_rand_alnum(28),
+        iggy_query_password=_rand_alnum(28),
         session_secret=secrets.token_urlsafe(36),
         internal_service_token=secrets.token_urlsafe(32),
         zitadel_masterkey=_rand_alnum(32),

@@ -29,9 +29,9 @@ from config import (
     load_or_create_secrets,
     parse_demo_config,
 )
+from iggy_init import IGGY_ROOT_USERNAME, bootstrap_iggy_stream, prepare_iggy_dirs
 from postgres_init import bootstrap_postgres, ensure_postgres_initialized
 from process_manager import ProcessManager, ProcessSpec, StartupError
-from redpanda_init import bootstrap_redpanda_topics, prepare_redpanda_dirs
 from zitadel_bootstrap import bootstrap_zitadel_oidc, prepare_zitadel_config
 
 REQUIRED_EXECUTABLES = (
@@ -50,8 +50,8 @@ REQUIRED_EXECUTABLES = (
     "/usr/bin/pg_isready",
     "/usr/bin/clickhouse-server",
     "/usr/bin/clickhouse-client",
-    "/usr/bin/redpanda",
-    "/usr/bin/rpk",
+    "/usr/local/bin/iggy-server",
+    "/usr/local/bin/iggy",
     "/app/zitadel",
     "/usr/sbin/nginx",
     "/usr/bin/python3",
@@ -99,9 +99,9 @@ def _pg_ready() -> bool:
     return res.returncode == 0
 
 
-def _redpanda_ready() -> bool:
+def _iggy_ready() -> bool:
     res = subprocess.run(
-        ["rpk", "cluster", "info", "--brokers", "127.0.0.1:9092"],
+        ["iggy", "--tcp-server-address", "127.0.0.1:18091", "ping"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -163,7 +163,7 @@ def _common_service_env(cfg: DemoConfig, secrets: DemoSecrets) -> dict[str, str]
         "CLICKHOUSE_URL": "http://127.0.0.1:8123",
         "CLICKHOUSE_USER": "default",
         "CLICKHOUSE_PASSWORD": secrets.ch_password,
-        "REDPANDA_BROKERS": "127.0.0.1:9092",
+        "IGGY_STREAM": "observable",
         "AUTH_SERVICE_URL": "http://127.0.0.1:4319",
         "ADMIN_SERVICE_URL": "http://127.0.0.1:4324",
         "ALERT_EVALUATOR_URL": "http://127.0.0.1:4322",
@@ -215,6 +215,7 @@ def _service_specs(
         "DATABASE_URL": _pg_url("observable_control", secrets.pg_control_password),
         "CONTROL_DATABASE_URL": _pg_url("observable_control", secrets.pg_control_password),
         "RESPONSE_DATABASE_URL": _pg_url("observable_response", secrets.pg_response_password),
+        "QUEUE_URL": f"iggy://observable_control:{secrets.iggy_control_password}@127.0.0.1:18091",
     }
     for passthrough in ("LLM_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "LLM_URL"):
         if os.environ.get(passthrough):
@@ -232,30 +233,36 @@ def _service_specs(
         "ALERT_EVAL_INTERVAL_SECONDS": "60",
         "DATABASE_URL": _pg_url("observable_alerting", secrets.pg_alerting_password),
         "ALERTING_DATABASE_URL": _pg_url("observable_alerting", secrets.pg_alerting_password),
+        "QUEUE_URL": f"iggy://observable_alerting:{secrets.iggy_alerting_password}@127.0.0.1:18091",
     }
     ingest_env = {
         **base_env,
         "INGEST_GATEWAY_HTTP_JSON_PORT": "4318",
         "INGEST_GATEWAY_GRPC_PORT": "4317",
         "INGEST_GATEWAY_PLATFORM_PORT": "4321",
+        "QUEUE_URL": f"iggy://observable_ingest:{secrets.iggy_ingest_password}@127.0.0.1:18091",
     }
     health_env = {
         **base_env,
         "HEALTH_SERVICE_PORT": "4326",
         "HEALTH_DATABASE_URL": _pg_url("observable_health", secrets.pg_health_password),
         "HEALTH_WORKER_CREDENTIALS_FILE": str(health_creds),
+        "QUEUE_URL": f"iggy://observable_health:{secrets.iggy_health_password}@127.0.0.1:18091",
     }
     storage_env = {
         **base_env,
         "STORAGE_WRITER_PORT": "4320",
+        "QUEUE_URL": f"iggy://observable_store:{secrets.iggy_store_password}@127.0.0.1:18091",
     }
     processor_env = {
         **base_env,
         "STREAM_PROCESSOR_PLATFORM_PORT": "4323",
+        "QUEUE_URL": f"iggy://observable_process:{secrets.iggy_process_password}@127.0.0.1:18091",
     }
     query_env = {
         **base_env,
         "QUERY_API_PORT": "8090",
+        "QUEUE_URL": f"iggy://observable_query:{secrets.iggy_query_password}@127.0.0.1:18091",
     }
     for passthrough in ("LLM_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "LLM_URL"):
         if os.environ.get(passthrough):
@@ -383,11 +390,11 @@ def main() -> int:
         redactor = SecretRedactor(secrets.secret_values())
 
         pm.start_status_server()
-        log("Starting backing infrastructure (PostgreSQL, ClickHouse, Redpanda)")
+        log("Starting backing infrastructure (PostgreSQL, ClickHouse, Apache Iggy)")
 
         pg_uid, pg_gid = _uid_gid("postgres")
         ch_uid, ch_gid = _uid_gid("clickhouse")
-        rp_uid, rp_gid = _uid_gid("redpanda")
+        iggy_uid, iggy_gid = _uid_gid("iggy")
         z_uid, z_gid = _uid_gid("zitadel")
         obs_uid, obs_gid = _uid_gid("observable")
 
@@ -402,10 +409,7 @@ def main() -> int:
             ch_uid=ch_uid,
             ch_gid=ch_gid,
         )
-        prepare_redpanda_dirs(cfg.data_dir, rp_uid, rp_gid)
-        redpanda_cfg = cfg.run_dir / "redpanda.yaml"
-        shutil.copyfile(DEMO_ROOT / "config" / "redpanda.yaml", redpanda_cfg)
-        shutil.chown(redpanda_cfg, user=rp_uid, group=rp_gid)
+        prepare_iggy_dirs(cfg.data_dir, iggy_uid, iggy_gid)
 
         pm.start_one(
             ProcessSpec(
@@ -433,18 +437,24 @@ def main() -> int:
         )
         pm.start_one(
             ProcessSpec(
-                name="redpanda",
-                argv=[
-                    "/usr/bin/redpanda",
-                    f"--redpanda-cfg={redpanda_cfg}",
-                    "--smp=1",
-                    "--memory=512M",
-                    "--overprovisioned",
-                    "--default-log-level=warn",
-                ],
-                uid=rp_uid,
-                gid=rp_gid,
-                ready_check=_redpanda_ready,
+                name="iggy",
+                argv=["/usr/local/bin/iggy-server"],
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+                    "IGGY_ROOT_USERNAME": IGGY_ROOT_USERNAME,
+                    "IGGY_ROOT_PASSWORD": secrets.iggy_root_password,
+                    "IGGY_PATH": str(cfg.data_dir / "iggy"),
+                    "IGGY_TCP_ADDRESS": "127.0.0.1:18091",
+                    "IGGY_HTTP_ADDRESS": "127.0.0.1:18092",
+                    "IGGY_QUIC_ENABLED": "false",
+                    "IGGY_WEBSOCKET_ENABLED": "false",
+                    "IGGY_HTTP_METRICS_ENABLED": "false",
+                    "IGGY_SHARDING_CPU_ALLOCATION": "1",
+                    "IGGY_NODE_ADVERTISED_ADDRESS": "localhost",
+                },
+                uid=iggy_uid,
+                gid=iggy_gid,
+                ready_check=_iggy_ready,
                 ready_timeout_s=60.0,
                 stop_timeout_s=6.0,
                 shutdown_priority=10,
@@ -463,7 +473,18 @@ def main() -> int:
             ch_password=secrets.ch_password,
             migrations_dir=Path("/opt/observable/migrations/clickhouse"),
         )
-        bootstrap_redpanda_topics()
+        bootstrap_iggy_stream(
+            secrets.iggy_root_password,
+            {
+                "observable_ingest": secrets.iggy_ingest_password,
+                "observable_process": secrets.iggy_process_password,
+                "observable_store": secrets.iggy_store_password,
+                "observable_control": secrets.iggy_control_password,
+                "observable_health": secrets.iggy_health_password,
+                "observable_alerting": secrets.iggy_alerting_password,
+                "observable_query": secrets.iggy_query_password,
+            },
+        )
 
         log("Starting Zitadel and bootstrapping OIDC client")
         steps_path = prepare_zitadel_config(
