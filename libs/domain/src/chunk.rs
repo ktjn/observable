@@ -1,7 +1,7 @@
 //! Size-bounded serialization for queue messages.
 //!
-//! Redpanda (`max.message.bytes`, 1 MiB default) and librdkafka
-//! (`message.max.bytes`, 1,000,000 default) reject larger records. One OTLP
+//! Queue payloads are split to stay within a conservative 900 KB per-record
+//! budget (aligned with legacy Kafka-sized chunking limits). One OTLP
 //! export of a few hundred spans or log records serializes past that, so
 //! producers must split a payload into several records instead of sending it
 //! whole.
@@ -10,8 +10,8 @@ use serde::Serialize;
 
 use crate::envelope::{EnvelopePayload, NormalizedTelemetryBatch, TelemetryEnvelope};
 
-/// Byte budget for one queue record value. Leaves headroom under librdkafka's
-/// 1,000,000-byte `message.max.bytes` for key, headers and batch framing.
+/// Byte budget for one queue record value, leaving headroom under a 1 MB
+/// framing budget so individual OTLP exports split predictably into bounded messages.
 pub const MAX_QUEUE_MESSAGE_BYTES: usize = 900_000;
 
 /// A value that can be halved into two smaller values of the same type.

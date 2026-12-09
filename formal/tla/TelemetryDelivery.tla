@@ -10,7 +10,7 @@
 (*   Consume        -> observable-store-clickhouse consumes the stream        *)
 (*   Store          -> storage writes through its ClickHouse ownership bound. *)
 (*                     with deterministic insert_deduplication_token         *)
-(*   Commit         -> durable Redpanda consumer progress (offset ack)        *)
+(*   Commit         -> durable queue consumer progress (offset ack)           *)
 (*   WorkerCrash/Recover, Redeliver -> store process lifecycle / broker       *)
 (*                     redelivery of uncommitted records                      *)
 (*                                                                           *)

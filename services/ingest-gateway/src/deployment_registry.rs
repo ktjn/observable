@@ -94,30 +94,34 @@ impl DeploymentRegistry {
 /// cache freshness, not correctness -- there is no downstream write to
 /// guard.
 pub async fn run_consumer(
-    brokers: &str,
-    group_id: &str,
+    queue_url: &str,
+    stream: Option<&str>,
+    subscriber: &str,
     topic: &str,
     registry: std::sync::Arc<DeploymentRegistry>,
 ) -> anyhow::Result<()> {
-    use rdkafka::{
-        ClientConfig, Message,
-        consumer::{Consumer, StreamConsumer},
-    };
+    use observable_queue::{QueueClient, StartPosition, TopicSpec};
+    use std::time::Duration;
 
-    let consumer: StreamConsumer = ClientConfig::new()
-        .set("bootstrap.servers", brokers)
-        .set("group.id", group_id)
-        .set("auto.offset.reset", "earliest")
-        .set("enable.auto.commit", "true")
-        .create()?;
-    consumer.subscribe(&[topic])?;
+    let client = QueueClient::connect_url(queue_url, stream).await?;
+    client
+        .ensure_topic(&TopicSpec::replicated(topic, 1))
+        .await?;
+    let mut consumer = client
+        .broadcast_consumer(subscriber, topic, StartPosition::Earliest)
+        .await?;
 
     loop {
-        let msg = consumer.recv().await?;
-        let Some(payload) = msg.payload() else {
-            continue;
+        let msg = match consumer.recv().await {
+            Ok(msg) => msg,
+            Err(e) if e.is_retryable() => {
+                tracing::warn!(error = %e, "transient queue error reading deployment markers");
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            }
+            Err(e) => return Err(e.into()),
         };
-        match serde_json::from_slice::<DeploymentMarkerEvent>(payload) {
+        match serde_json::from_slice::<DeploymentMarkerEvent>(&msg.payload) {
             Ok(event) => registry.apply_event(event).await,
             Err(e) => tracing::warn!(error = %e, "deployment marker event deserialise failed"),
         }

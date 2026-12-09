@@ -1,6 +1,6 @@
-//! End-to-end proof that a provider event published to a real Kafka-compatible
+//! End-to-end proof that a provider event published to a real Apache Iggy
 //! broker reaches an open SSE subscription (PUSH-018), using the same
-//! testcontainers-Redpanda scaffolding as the provider-side publish tests
+//! shared Iggy test-support scaffolding as the provider-side publish tests
 //! (`health-service/tests/health_transition_publish_integration.rs`).
 //!
 //! The in-process fan-out itself is covered by the much faster
@@ -8,7 +8,6 @@
 //! consumer wiring: topic subscription, payload parsing against the real wire
 //! contract, and hand-off into the per-connection stream.
 
-use std::net::TcpListener;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +18,7 @@ use axum::{
     routing::get,
 };
 use domain::DeploymentMarkerEvent;
+use observable_queue::{QueueClient, QueueProducer, TopicSpec};
 use query_api::{
     middleware::auth::require_tenant,
     planner::QueryPlanner,
@@ -29,17 +29,7 @@ use query_api::{
     },
     traces::AppState,
 };
-use rdkafka::ClientConfig;
-use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
-use rdkafka::client::DefaultClientContext;
-use rdkafka::consumer::{BaseConsumer, Consumer};
-use rdkafka::producer::{FutureProducer, FutureRecord};
 use serde_json::json;
-use testcontainers::{
-    ContainerAsync, GenericImage, ImageExt,
-    core::{IntoContainerPort, WaitFor},
-    runners::AsyncRunner,
-};
 use tokio_stream::StreamExt;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -48,89 +38,34 @@ use wiremock::{
     matchers::{method, path},
 };
 
-fn pick_free_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind to 0 to get free port");
-    listener.local_addr().unwrap().port()
-}
-
-async fn wait_for_kafka_ready(brokers: &str) {
-    let checker: BaseConsumer = ClientConfig::new()
-        .set("bootstrap.servers", brokers)
-        .create()
-        .expect("readiness checker created");
-    for _ in 0..30 {
-        if checker
-            .fetch_metadata(None, Duration::from_millis(1_000))
-            .is_ok()
-        {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    panic!("Redpanda Kafka API did not become ready within 15 s");
-}
-
-async fn create_topic(brokers: &str, topic: &str) {
-    let admin: AdminClient<DefaultClientContext> = ClientConfig::new()
-        .set("bootstrap.servers", brokers)
-        .create()
-        .expect("admin client created");
-    admin
-        .create_topics(
-            &[NewTopic::new(topic, 1, TopicReplication::Fixed(1))],
-            &AdminOptions::default(),
-        )
-        .await
-        .expect("topic creation request sent");
-}
-
 struct Broker {
-    brokers: String,
+    queue_url: String,
+    client: QueueClient,
     topic: String,
-    _container: Option<ContainerAsync<GenericImage>>,
 }
 
 impl Broker {
     async fn start() -> Self {
-        let (brokers, container) = match test_support::kafka::external_brokers() {
-            Some(brokers) => (brokers, None),
-            None => {
-                let host_port = pick_free_port();
-                let advertise_addr = format!("127.0.0.1:{host_port}");
-                let container: ContainerAsync<GenericImage> =
-                    GenericImage::new("redpandadata/redpanda", "v26.3.1")
-                        .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda!"))
-                        .with_cmd(vec![
-                            "redpanda".to_string(),
-                            "start".to_string(),
-                            "--smp=1".to_string(),
-                            "--memory=512M".to_string(),
-                            "--overprovisioned".to_string(),
-                            "--kafka-addr=0.0.0.0:9092".to_string(),
-                            format!("--advertise-kafka-addr={advertise_addr}"),
-                        ])
-                        .with_mapped_port(host_port, 9092_u16.tcp())
-                        .start()
-                        .await
-                        .expect("redpanda container started");
-                (advertise_addr, Some(container))
-            }
-        };
-        wait_for_kafka_ready(&brokers).await;
+        let queue_url = test_support::iggy::shared_url().await.to_string();
+        let client = QueueClient::connect_url(&queue_url, None)
+            .await
+            .expect("queue connected");
         let topic = format!("deployment-markers-sse-test-{}", Uuid::new_v4());
-        create_topic(&brokers, &topic).await;
+        client
+            .ensure_topic(&TopicSpec::replicated(&topic, 1))
+            .await
+            .expect("topic created");
         Self {
-            brokers,
+            queue_url,
+            client,
             topic,
-            _container: container,
         }
     }
 
-    fn producer(&self) -> FutureProducer {
-        ClientConfig::new()
-            .set("bootstrap.servers", &self.brokers)
-            .set("message.timeout.ms", "5000")
-            .create()
+    async fn producer(&self) -> QueueProducer {
+        self.client
+            .producer(&self.topic)
+            .await
             .expect("producer created")
     }
 }
@@ -138,14 +73,11 @@ impl Broker {
 /// Publishes a `deployment.markers.v1` message exactly as admin-service's
 /// `DeploymentEventProducer` does: the shared `domain` contract as JSON, keyed by
 /// tenant so a tenant's events stay ordered on one partition.
-async fn publish(producer: &FutureProducer, topic: &str, event: &DeploymentMarkerEvent) {
+async fn publish(producer: &QueueProducer, event: &DeploymentMarkerEvent) {
     let payload = serde_json::to_vec(event).expect("event serializes");
     let key = event.tenant_id.to_string();
     producer
-        .send(
-            FutureRecord::to(topic).key(&key).payload(&payload),
-            Duration::from_secs(5),
-        )
+        .send(&key, &payload)
         .await
         .expect("message delivered to broker");
 }
@@ -184,10 +116,12 @@ async fn a_deployment_marker_published_to_the_broker_reaches_an_open_subscriptio
 
     let hub = SubscriptionHub::new(SubscriptionConfig::default());
     hub.spawn_consumer(
-        &broker.brokers,
+        &broker.queue_url,
+        None,
         ProviderTopic::DeploymentMarkers,
         &broker.topic,
     )
+    .await
     .expect("consumer subscribed to the provider topic");
 
     let auth_url = auth.uri();
@@ -253,13 +187,12 @@ async fn a_deployment_marker_published_to_the_broker_reaches_an_open_subscriptio
     // Consumers start at the log's end, so republish until the running consumer
     // has joined the group and observed one. Each attempt carries a newer
     // `started_at`, so the view's watermark accepts whichever arrives first.
-    let producer = broker.producer();
+    let producer = broker.producer().await;
     let delta = {
         let mut found = None;
         for attempt in 0..20u64 {
             publish(
                 &producer,
-                &broker.topic,
                 &DeploymentMarkerEvent {
                     deployment_id: Uuid::new_v4(),
                     tenant_id: tenant,
@@ -296,9 +229,15 @@ async fn a_deployment_marker_published_to_the_broker_reaches_an_open_subscriptio
     );
 }
 
-fn build_replica_app(brokers: &str, topic: &str, auth_url: &str, providers_url: &str) -> Router {
+async fn build_replica_app(
+    queue_url: &str,
+    topic: &str,
+    auth_url: &str,
+    providers_url: &str,
+) -> Router {
     let hub = SubscriptionHub::new(SubscriptionConfig::default());
-    hub.spawn_consumer(brokers, ProviderTopic::DeploymentMarkers, topic)
+    hub.spawn_consumer(queue_url, None, ProviderTopic::DeploymentMarkers, topic)
+        .await
         .expect("replica consumer subscribed to the provider topic");
 
     Router::new()
@@ -364,17 +303,19 @@ async fn multi_replica_fanout_and_cross_replica_reconnect_without_sticky_session
         .await;
 
     let replica_a = build_replica_app(
-        &broker.brokers,
+        &broker.queue_url,
         &broker.topic,
         &auth.uri(),
         &providers.uri(),
-    );
+    )
+    .await;
     let replica_b = build_replica_app(
-        &broker.brokers,
+        &broker.queue_url,
         &broker.topic,
         &auth.uri(),
         &providers.uri(),
-    );
+    )
+    .await;
 
     let views = r#"[{"viewId":"status","query":{"kind":"service-status"}}]"#;
     let encoded: String = views
@@ -428,13 +369,12 @@ async fn multi_replica_fanout_and_cross_replica_reconnect_without_sticky_session
         .expect("replica B snapshot");
     assert!(snap_b.contains("event: snapshot"), "got: {snap_b}");
 
-    let producer = broker.producer();
+    let producer = broker.producer().await;
     let mut delta_a = None;
     let mut delta_b = None;
     for attempt in 0..25u64 {
         publish(
             &producer,
-            &broker.topic,
             &DeploymentMarkerEvent {
                 deployment_id: Uuid::new_v4(),
                 tenant_id: tenant,

@@ -164,9 +164,11 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "4321".into())
         .parse()?;
 
-    let brokers = observable_config::require_env("REDPANDA_BROKERS")?;
+    let queue_url = observable_config::require_env("QUEUE_URL")?;
+    let iggy_stream = std::env::var("IGGY_STREAM").ok();
     let topic = observable_config::require_env("INGEST_TOPIC")?;
-    let producer = Arc::new(QueueProducer::new(&brokers, &topic)?);
+    let producer =
+        Arc::new(QueueProducer::connect(&queue_url, iggy_stream.as_deref(), &topic).await?);
     let trace_rate_limit: u32 = std::env::var("TRACE_INGEST_RATE_LIMIT_PER_SECOND")
         .ok()
         .and_then(|s| s.parse().ok())
@@ -199,10 +201,12 @@ async fn main() -> anyhow::Result<()> {
     // deployment_id stamping on ingested spans, not an ingest failure.
     let deployment_markers_topic = observable_config::require_env("DEPLOYMENT_MARKERS_TOPIC")?;
     let consumer_registry = deployment_registry.clone();
-    let consumer_brokers = brokers.clone();
+    let consumer_url = queue_url.clone();
+    let consumer_stream = iggy_stream.clone();
     tokio::spawn(async move {
         if let Err(e) = deployment_registry::run_consumer(
-            &consumer_brokers,
+            &consumer_url,
+            consumer_stream.as_deref(),
             "ingest-gateway",
             &deployment_markers_topic,
             consumer_registry,
@@ -240,7 +244,7 @@ async fn main() -> anyhow::Result<()> {
     let grpc_state = state.clone();
     let platform_state = state.clone();
     let probe_state = readyz::IngestGatewayProbeState {
-        brokers: brokers.clone(),
+        queue_url: queue_url.clone(),
         metrics_registry: Some(metrics_registry),
     };
     let grpc_future = grpc::start_grpc_server(grpc_state, grpc_port, grpc_max_message_bytes);

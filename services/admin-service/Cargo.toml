@@ -25,7 +25,7 @@ tracing-subscriber = { workspace = true }
 sqlx               = { workspace = true }
 clickhouse         = { workspace = true }
 reqwest            = { workspace = true }
-rdkafka            = { workspace = true }
+observable-queue = { path = "../../libs/observable-queue" }
 async-openai       = { version = "0.43", features = ["chat-completion", "model"] }
 prometheus         = { version = "0.14.0", features = ["process"] }
 

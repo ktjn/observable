@@ -62,14 +62,22 @@ async fn main() -> anyhow::Result<()> {
         client: client.clone(),
     };
     let evidence = Evidence::clickhouse(ch);
+    let iggy_stream = std::env::var("IGGY_STREAM").ok();
     let producer = match (
-        std::env::var("REDPANDA_BROKERS").ok(),
+        std::env::var("QUEUE_URL").ok(),
         std::env::var("HEALTH_TRANSITIONS_TOPIC").ok(),
     ) {
-        (Some(brokers), Some(topic)) if !brokers.trim().is_empty() && !topic.trim().is_empty() => {
-            Some(Arc::new(health_service::queue::HealthEventProducer::new(
-                &brokers, &topic,
-            )?))
+        (Some(queue_url), Some(topic))
+            if !queue_url.trim().is_empty() && !topic.trim().is_empty() =>
+        {
+            Some(Arc::new(
+                health_service::queue::HealthEventProducer::connect(
+                    &queue_url,
+                    iggy_stream.as_deref(),
+                    &topic,
+                )
+                .await?,
+            ))
         }
         _ => None,
     };

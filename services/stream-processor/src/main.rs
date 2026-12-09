@@ -14,10 +14,13 @@ use tracing::Instrument as _;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let _telemetry = observable_telemetry::init_self_observability_telemetry("stream-processor")?;
-    let brokers = observable_config::require_env("REDPANDA_BROKERS")?;
+    let queue_url = observable_config::require_env("QUEUE_URL")?;
+    let iggy_stream = std::env::var("IGGY_STREAM").ok();
     let topic = observable_config::require_env("INGEST_TOPIC")?;
     let normalized_topic = observable_config::require_env("NORMALIZED_TOPIC")?;
-    let normalized_producer = Arc::new(NormalizedProducer::new(&brokers, &normalized_topic)?);
+    let normalized_producer = Arc::new(
+        NormalizedProducer::connect(&queue_url, iggy_stream.as_deref(), &normalized_topic).await?,
+    );
 
     let max_size: usize = std::env::var("STREAM_PROCESSOR_BATCH_SIZE")
         .unwrap_or_else(|_| "500".into())
@@ -39,7 +42,7 @@ async fn main() -> anyhow::Result<()> {
     let sp_metrics = observability::StreamProcessorMetrics::new();
     let metrics_registry = Arc::new(sp_metrics.registry.clone());
     let probe_state = StreamProcessorProbeState {
-        brokers: brokers.clone(),
+        queue_url: queue_url.clone(),
         metrics_registry: Some(metrics_registry),
     };
     tokio::spawn(async move {
@@ -81,7 +84,13 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
-    let qc = consumer::QueueConsumer::new(&brokers, "stream-processor", &topic)?;
+    let mut qc = consumer::QueueConsumer::connect(
+        &queue_url,
+        iggy_stream.as_deref(),
+        "stream-processor",
+        &topic,
+    )
+    .await?;
     qc.run_batch(
         max_size,
         max_wait,

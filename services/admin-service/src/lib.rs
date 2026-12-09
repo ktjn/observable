@@ -30,7 +30,7 @@ use sqlx::PgPool;
 /// (`config`, `tenants`, …) use `db` only. `http_client` is used by `tenants.rs`'s
 /// bootstrap endpoints, which validate an optional session directly (they sit outside the
 /// `require_tenant` middleware, so they can't rely on its `Extension<reqwest::Client>` layer).
-/// `producer` is `None` when `REDPANDA_BROKERS`/`DEPLOYMENT_MARKERS_TOPIC` aren't configured
+/// `producer` is `None` when `QUEUE_URL`/`DEPLOYMENT_MARKERS_TOPIC` aren't configured
 /// (e.g. in tests) — `deployments.rs`'s create/finish handlers treat a missing producer as a
 /// soft failure (log a warning, still return success) rather than failing the write, since
 /// publishing this event is a cache-freshness optimization for ingest-gateway, not required for

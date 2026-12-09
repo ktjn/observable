@@ -1554,7 +1554,7 @@ requirements:
     category: resilience
     mandatory: true
     criteria:
-      - "observable-store-clickhouse withholds Kafka offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
+      - "observable-store-clickhouse withholds queue offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
 
   - id: req-tenant-auth-isolation
     version: "0.1.0"
@@ -1584,7 +1584,7 @@ requirements:
     category: resilience
     mandatory: true
     criteria:
-      - "ClickHouse writes carry deterministic deduplication tokens or ReplacingMergeTree keys so crash-window Kafka redeliveries do not duplicate visible rows"
+      - "ClickHouse writes carry deterministic deduplication tokens or ReplacingMergeTree keys so crash-window queue redeliveries do not duplicate visible rows"
       - "Non-replicated telemetry tables enable their deduplication window through a versioned table-settings migration, not a query setting"
       - "Span-derived metrics converge on telemetry.normalized.v1 instead of dual HTTP push"
 
@@ -2653,7 +2653,7 @@ evidence:
     passed: true
     provenance: "services/storage-writer/src/buffer.rs::durable_send_withholds_ack_while_clickhouse_is_unavailable"
     criteria:
-      - "observable-store-clickhouse withholds Kafka offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
+      - "observable-store-clickhouse withholds queue offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
     timestamp: "2026-11-06T06:30:00Z"
     verifier: cargo-test
     environment: local
@@ -2667,7 +2667,7 @@ evidence:
     passed: true
     provenance: "services/storage-writer/src/buffer.rs::flush_retries_until_success_instead_of_dropping"
     criteria:
-      - "observable-store-clickhouse withholds Kafka offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
+      - "observable-store-clickhouse withholds queue offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
     timestamp: "2026-11-06T06:30:00Z"
     verifier: cargo-test
     environment: local
@@ -2681,7 +2681,7 @@ evidence:
     passed: true
     provenance: "services/storage-writer/src/buffer.rs::retry_backoff_doubles_from_initial_and_caps_at_max"
     criteria:
-      - "observable-store-clickhouse withholds Kafka offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
+      - "observable-store-clickhouse withholds queue offset commits until ClickHouse batch insert succeeds and retries transient failures with backoff"
     timestamp: "2026-11-06T06:30:00Z"
     verifier: cargo-test
     environment: local
@@ -2905,7 +2905,7 @@ evidence:
     subject_revision: "0.1.0"
     method: test
     passed: true
-    provenance: "services/ingest-gateway/tests/http_readyz_integration.rs::ingest_gateway_readyz_returns_503_when_redpanda_unavailable"
+    provenance: "services/ingest-gateway/tests/http_readyz_integration.rs::ingest_gateway_readyz_returns_503_when_queue_unavailable"
     criteria:
       - "All deployable backend services expose /health, /readyz and a Prometheus /metrics endpoint; /readyz returns 503 when a required dependency is unavailable"
     timestamp: "2026-11-06T06:44:00Z"
@@ -2919,7 +2919,7 @@ evidence:
     subject_revision: "0.1.0"
     method: test
     passed: true
-    provenance: "services/stream-processor/tests/http_readyz_integration.rs::stream_processor_readyz_returns_503_when_redpanda_unavailable"
+    provenance: "services/stream-processor/tests/http_readyz_integration.rs::stream_processor_readyz_returns_503_when_queue_unavailable"
     criteria:
       - "All deployable backend services expose /health, /readyz and a Prometheus /metrics endpoint; /readyz returns 503 when a required dependency is unavailable"
     timestamp: "2026-11-06T06:44:00Z"
@@ -2991,7 +2991,7 @@ evidence:
     passed: true
     provenance: "services/storage-writer/src/lib.rs::batch_deduplication_token_is_deterministic_and_content_sensitive"
     criteria:
-      - "ClickHouse writes carry deterministic deduplication tokens or ReplacingMergeTree keys so crash-window Kafka redeliveries do not duplicate visible rows"
+      - "ClickHouse writes carry deterministic deduplication tokens or ReplacingMergeTree keys so crash-window queue redeliveries do not duplicate visible rows"
     timestamp: "2026-11-06T06:30:00Z"
     verifier: cargo-test
     environment: local
@@ -10056,7 +10056,7 @@ evidence:
     subject_revision: "0.1.0"
     method: test
     passed: true
-    provenance: "services/alert-evaluator/tests/redpanda_alert_state_event_integration.rs::a_published_event_round_trips_through_a_real_broker_with_only_the_safe_field_set"
+    provenance: "services/alert-evaluator/tests/queue_alert_state_event_integration.rs::a_published_event_round_trips_through_a_real_broker_with_only_the_safe_field_set"
     criteria:
       - PUSH-013-C2
     verifier: cargo-test

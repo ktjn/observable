@@ -97,6 +97,21 @@ impl IggyBackendClient {
         }
     }
 
+    pub(crate) async fn probe_url(url: &str) -> Result<(), QueueError> {
+        let client = match tokio::time::timeout(PING_TIMEOUT, connect_raw(url)).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => return Err(e),
+            Err(_) => return Err(QueueError::Transient("iggy probe connect timed out".into())),
+        };
+        let ping_res = match tokio::time::timeout(PING_TIMEOUT, client.ping()).await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(e)) => Err(map_iggy_error(e)),
+            Err(_) => Err(QueueError::Transient("iggy probe ping timed out".into())),
+        };
+        let _ = client.disconnect().await;
+        ping_res
+    }
+
     pub(crate) async fn ensure_topic(&self, spec: &TopicSpec) -> Result<TopicInfo, QueueError> {
         let stream_id = Identifier::named(&self.stream).map_err(map_iggy_error)?;
         if self

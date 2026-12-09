@@ -21,10 +21,10 @@ dependencies = [
  "http-body-util",
  "observable-auth",
  "observable-config",
+ "observable-queue",
  "observable-storage-contracts",
  "observable-telemetry",
  "prometheus",
- "rdkafka",
  "reqwest",
  "serde",
  "serde_json",
@@ -129,10 +129,10 @@ dependencies = [
  "http-body-util",
  "observable-auth",
  "observable-config",
+ "observable-queue",
  "observable-storage-contracts",
  "observable-telemetry",
  "prometheus",
- "rdkafka",
  "reqwest",
  "serde",
  "serde_json",
@@ -2331,9 +2331,9 @@ dependencies = [
  "http-body-util",
  "observable-auth",
  "observable-config",
+ "observable-queue",
  "observable-telemetry",
  "prometheus",
- "rdkafka",
  "reqwest",
  "serde",
  "serde_json",
@@ -2825,12 +2825,12 @@ dependencies = [
  "http-body-util",
  "observable-auth",
  "observable-config",
+ "observable-queue",
  "observable-telemetry",
  "opentelemetry",
  "opentelemetry-proto",
  "prometheus",
  "prost",
- "rdkafka",
  "reqwest",
  "serde",
  "serde_json",
@@ -3204,18 +3204,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libz-sys"
-version = "1.1.29"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85bc9657773828b90eeb625adff10eeac83cc21bbfd8e23a03eaa8a33c9e28d9"
-dependencies = [
- "cc",
- "libc",
- "pkg-config",
- "vcpkg",
-]
-
-[[package]]
 name = "link-section"
 version = "0.19.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3464,28 +3452,6 @@ checksum = "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b"
 dependencies = [
  "hermit-abi",
  "libc",
-]
-
-[[package]]
-name = "num_enum"
-version = "0.7.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d0bca838442ec211fa11de3a8b0e0e8f3a4522575b5c4c06ed722e005036f26"
-dependencies = [
- "num_enum_derive",
- "rustversion",
-]
-
-[[package]]
-name = "num_enum_derive"
-version = "0.7.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 2.0.118",
 ]
 
 [[package]]
@@ -4152,11 +4118,11 @@ dependencies = [
  "http-body-util",
  "observable-auth",
  "observable-config",
+ "observable-queue",
  "observable-storage-contracts",
  "observable-telemetry",
  "prometheus",
  "query-core",
- "rdkafka",
  "reqwest",
  "serde",
  "serde_json",
@@ -4366,37 +4332,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "498cd0dc59d73224351ee52a95fee0f1a617a2eae0e7d9d720cc622c73a54186"
 dependencies = [
  "bitflags",
-]
-
-[[package]]
-name = "rdkafka"
-version = "0.40.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41efe6cce81066ae2e5ece4b64e8eee0602ef0f757506a04c0731c17d9dbd04f"
-dependencies = [
- "futures-channel",
- "futures-util",
- "libc",
- "log",
- "rdkafka-sys",
- "serde",
- "serde_derive",
- "serde_json",
- "slab",
- "tokio",
-]
-
-[[package]]
-name = "rdkafka-sys"
-version = "4.11.0+2.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3d6665101ead1a55f2fc23e66df201c5ab60cd52718a73af266155ac59f43c2"
-dependencies = [
- "cmake",
- "libc",
- "libz-sys",
- "num_enum",
- "pkg-config",
 ]
 
 [[package]]
@@ -5444,11 +5379,11 @@ dependencies = [
  "domain",
  "http-body-util",
  "observable-config",
+ "observable-queue",
  "observable-storage-contracts",
  "observable-telemetry",
  "opentelemetry",
  "prometheus",
- "rdkafka",
  "serde",
  "serde_json",
  "test-support",
@@ -5473,9 +5408,9 @@ dependencies = [
  "http-body-util",
  "observable-config",
  "observable-process",
+ "observable-queue",
  "observable-telemetry",
  "prometheus",
- "rdkafka",
  "reqwest",
  "serde",
  "serde_json",

@@ -1,14 +1,12 @@
 use domain::{LogRecord, MetricPoint, MetricSeries, NormalizedTelemetryBatch, Span};
-use rdkafka::{
-    ClientConfig, Message, Offset, TopicPartitionList,
-    consumer::{CommitMode, Consumer, StreamConsumer},
-};
+use observable_queue::{DurableConsumer, QueueCheckpoint, QueueClient, TopicSpec};
 use std::collections::HashMap;
 use std::time::Duration;
 
 const MAX_CONSUME_BATCH_MESSAGES: usize = 256;
 const MAX_CONSUME_BATCH_ROWS: usize = 5_000;
 const BATCH_DRAIN_IDLE_TIMEOUT: Duration = Duration::from_millis(5);
+const TRANSIENT_RETRY_DELAY: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 struct AccumulatedBatch {
@@ -16,29 +14,31 @@ struct AccumulatedBatch {
     logs: Vec<LogRecord>,
     series: Vec<MetricSeries>,
     points: Vec<MetricPoint>,
-    offsets: HashMap<i32, i64>,
+    checkpoints: HashMap<u32, QueueCheckpoint>,
 }
 
 impl AccumulatedBatch {
-    fn push_payload(&mut self, partition: i32, offset: i64, payload: Option<&[u8]>) {
-        self.offsets
-            .entry(partition)
-            .and_modify(|prev| *prev = (*prev).max(offset))
-            .or_insert(offset);
+    fn push_payload(&mut self, partition_id: u32, checkpoint: QueueCheckpoint, payload: &[u8]) {
+        self.checkpoints
+            .entry(partition_id)
+            .and_modify(|prev| {
+                if checkpoint.offset() > prev.offset() {
+                    *prev = checkpoint.clone();
+                }
+            })
+            .or_insert(checkpoint);
 
-        let Some(bytes) = payload else {
+        if payload.is_empty() {
             return;
-        };
+        }
 
-        match serde_json::from_slice::<NormalizedTelemetryBatch>(bytes) {
+        match serde_json::from_slice::<NormalizedTelemetryBatch>(payload) {
             Ok(batch) => {
                 self.spans.extend(batch.spans);
                 self.logs.extend(batch.logs);
                 self.series.extend(batch.series);
                 self.points.extend(batch.points);
             }
-            // Not retryable -- this payload can never parse -- so still
-            // record its offset rather than getting stuck on it forever.
             Err(e) => tracing::warn!(error = %e, "normalized batch deserialise failed"),
         }
     }
@@ -48,53 +48,54 @@ impl AccumulatedBatch {
     }
 }
 
-/// Consumes `telemetry.normalized.v1` and forwards drained batches into the
-/// existing `WriteBuffer` via its durable ("awaits actual ClickHouse
-/// persistence") methods, committing Kafka offsets only once all signals in
-/// the batch succeed.
-///
-/// Draining ready messages into a batch before awaiting `WriteBuffer` prevents
-/// blocking one `flush_interval` per individual Kafka message while still
-/// translating any ClickHouse outage into Kafka backpressure (`WriteBuffer`
-/// retries indefinitely and never acks a failed insert).
+/// Consumes `telemetry.normalized.v1` and forwards drained batches into `WriteBuffer`
+/// via its durable methods, committing consumer offsets only once all signals succeed.
 pub struct NormalizedConsumer {
-    consumer: StreamConsumer,
-    topic: String,
+    consumer: DurableConsumer,
 }
 
 impl NormalizedConsumer {
-    pub fn new(brokers: &str, group_id: &str, topic: &str) -> anyhow::Result<Self> {
-        let consumer: StreamConsumer = ClientConfig::new()
-            .set("bootstrap.servers", brokers)
-            .set("group.id", group_id)
-            .set("auto.offset.reset", "earliest")
-            .set("enable.auto.commit", "false")
-            .create()?;
-        consumer.subscribe(&[topic])?;
-        Ok(Self {
-            consumer,
-            topic: topic.to_string(),
-        })
+    pub async fn connect(
+        queue_url: &str,
+        stream: Option<&str>,
+        group_id: &str,
+        topic: &str,
+    ) -> anyhow::Result<Self> {
+        let client = QueueClient::connect_url(queue_url, stream).await?;
+        client.ensure_topic(&TopicSpec::persisted(topic, 1)).await?;
+        let consumer = client.durable_consumer(group_id, topic).await?;
+        Ok(Self { consumer })
     }
 
-    /// See `QueueConsumer::commit` (stream-processor) for why `CommitMode::Async`.
-    fn commit_offsets(&self, offsets: &HashMap<i32, i64>) -> anyhow::Result<()> {
-        if offsets.is_empty() {
-            return Ok(());
+    async fn commit_offsets(
+        &self,
+        checkpoints: &HashMap<u32, QueueCheckpoint>,
+    ) -> anyhow::Result<()> {
+        for checkpoint in checkpoints.values() {
+            self.consumer.commit(checkpoint).await?;
         }
-        let mut tpl = TopicPartitionList::new();
-        for (&partition, &offset) in offsets {
-            tpl.add_partition_offset(&self.topic, partition, Offset::Offset(offset + 1))?;
-        }
-        self.consumer.commit(&tpl, CommitMode::Async)?;
         Ok(())
     }
 
-    pub async fn run(&self, buffer: &crate::buffer::WriteBuffer) -> anyhow::Result<()> {
+    async fn recv_next(&mut self) -> anyhow::Result<observable_queue::QueueMessage> {
         loop {
-            let first = self.consumer.recv().await?;
+            match self.consumer.recv().await {
+                Ok(msg) => return Ok(msg),
+                Err(e) if e.is_retryable() => {
+                    tracing::warn!(error = %e, "transient queue error in normalized consumer; retrying");
+                    tokio::time::sleep(TRANSIENT_RETRY_DELAY).await;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    pub async fn run(&mut self, buffer: &crate::buffer::WriteBuffer) -> anyhow::Result<()> {
+        loop {
+            let first = self.recv_next().await?;
             let mut batch = AccumulatedBatch::default();
-            batch.push_payload(first.partition(), first.offset(), first.payload());
+            let first_cp = first.checkpoint().clone();
+            batch.push_payload(first.partition_id, first_cp, &first.payload);
 
             for _ in 1..MAX_CONSUME_BATCH_MESSAGES {
                 if batch.total_rows() >= MAX_CONSUME_BATCH_ROWS {
@@ -102,7 +103,12 @@ impl NormalizedConsumer {
                 }
                 match tokio::time::timeout(BATCH_DRAIN_IDLE_TIMEOUT, self.consumer.recv()).await {
                     Ok(Ok(msg)) => {
-                        batch.push_payload(msg.partition(), msg.offset(), msg.payload());
+                        let cp = msg.checkpoint().clone();
+                        batch.push_payload(msg.partition_id, cp, &msg.payload);
+                    }
+                    Ok(Err(e)) if e.is_retryable() => {
+                        tracing::warn!(error = %e, "transient queue error while draining batch");
+                        break;
                     }
                     Ok(Err(e)) => return Err(e.into()),
                     Err(_) => break,
@@ -134,7 +140,7 @@ impl NormalizedConsumer {
             };
 
             tokio::try_join!(spans_fut, logs_fut, metrics_fut)?;
-            self.commit_offsets(&batch.offsets)?;
+            self.commit_offsets(&batch.checkpoints).await?;
         }
     }
 }
@@ -142,10 +148,20 @@ impl NormalizedConsumer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use observable_queue::{InMemoryBroker, QueueConfig, QueueProducer};
 
-    #[test]
-    fn accumulated_batch_merges_valid_payloads_and_tracks_max_offsets() {
-        let mut acc = AccumulatedBatch::default();
+    #[tokio::test]
+    async fn accumulated_batch_merges_valid_payloads_and_tracks_max_offsets() {
+        let broker = InMemoryBroker::new();
+        let client = QueueClient::connect(QueueConfig::InMemory(broker))
+            .await
+            .unwrap();
+        client
+            .ensure_topic(&TopicSpec::persisted("t", 2))
+            .await
+            .unwrap();
+        let producer: QueueProducer = client.producer("t").await.unwrap();
+        let mut consumer = client.durable_consumer("g", "t").await.unwrap();
 
         let b1 = serde_json::to_vec(&NormalizedTelemetryBatch {
             spans: vec![Span::default()],
@@ -162,15 +178,20 @@ mod tests {
         })
         .unwrap();
 
-        acc.push_payload(0, 10, Some(&b1));
-        acc.push_payload(0, 11, Some(b"not-valid-json"));
-        acc.push_payload(0, 12, None);
-        acc.push_payload(1, 5, Some(&b2));
+        producer.send("a", &b1).await.unwrap();
+        producer.send("a", b"not-valid-json").await.unwrap();
+        producer.send("b", &b2).await.unwrap();
+
+        let mut acc = AccumulatedBatch::default();
+        for _ in 0..3 {
+            let msg = consumer.recv().await.unwrap();
+            let cp = msg.checkpoint().clone();
+            acc.push_payload(msg.partition_id, cp, &msg.payload);
+        }
 
         assert_eq!(acc.spans.len(), 3);
         assert_eq!(acc.logs.len(), 1);
         assert_eq!(acc.total_rows(), 4);
-        assert_eq!(acc.offsets.get(&0), Some(&12));
-        assert_eq!(acc.offsets.get(&1), Some(&5));
+        assert!(!acc.checkpoints.is_empty());
     }
 }

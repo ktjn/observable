@@ -112,7 +112,7 @@ To confirm the model exposes at-least-once rather than exactly-once, add an inva
 | `Produce` | `observable-process` publishes `telemetry.normalized.v1` |
 | `Consume` | `observable-store-clickhouse` consumes the normalized stream |
 | `Store` | storage writes through its ClickHouse ownership boundary |
-| `Commit` | durable Redpanda consumer progress (offset acknowledgement) |
+| `Commit` | durable queue consumer progress (offset acknowledgement) |
 | `StoreUnavailable` / `StoreRecovered` | ClickHouse availability during an outage |
 | `WorkerCrash` / `WorkerRecover` | store process lifecycle |
 | `Redeliver` | broker redelivery of an uncommitted record |
@@ -155,9 +155,9 @@ regression signals, and records where a boundary has no direct test yet.
 | `CommitImpliesDurability`, `NoCommittedLoss` | store acknowledges only after a durable write | `services/storage-writer/src/buffer.rs` `send_spans_durable_resolves_only_after_flush_succeeds`; `flush_retries_until_success_instead_of_dropping` |
 | `OutageDoesNotStore` | ClickHouse outage during a write | `services/storage-writer/src/buffer.rs` `flush_retries_until_success_instead_of_dropping`; `services/storage-writer/tests/http_api_integration.rs` `storage_writer_readyz_returns_503_when_clickhouse_is_unavailable` |
 | `BacklogBounded` | bounded buffer/backpressure before commit | `services/storage-writer/src/buffer.rs` `flush_on_count`, `flush_on_timeout` (bounded accumulation) |
-| `NoOffsetGapCommit` | Redpanda consumer offset commit | queue boundary covered by `services/stream-processor/tests/redpanda_integration.rs`; no direct offset-gap test yet |
+| `NoOffsetGapCommit` | queue consumer offset commit | queue boundary covered by `services/stream-processor/tests/queue_integration.rs`; no direct offset-gap test yet |
 | `DurableMonotonic` | store process lifecycle (crash/recovery) | no direct crash test yet; `tests/e2e/chaos_smoke_unit.sh` is the closest chaos signal |
-| `RedeliveryPreservesIdentity`, `TenantIdentityPreserved` | tenant/environment stamping across the queue | `services/stream-processor/tests/redpanda_integration.rs` `redpanda_container_preserves_tenant_id_and_payload_across_queue_boundary` |
+| `RedeliveryPreservesIdentity`, `TenantIdentityPreserved` | tenant/environment stamping across the queue | `services/stream-processor/tests/queue_integration.rs` `iggy_container_preserves_tenant_id_and_payload_across_queue_boundary` |
 | duplicate-at-least-once | `MergeTree` duplicate rows | no direct redelivery test yet; tracked in issue #768 |
 
 Where a boundary has no direct test, the model is still the only automated check for that transition —

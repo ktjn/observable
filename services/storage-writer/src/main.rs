@@ -37,7 +37,8 @@ async fn main() -> anyhow::Result<()> {
     );
     // Consumes telemetry.normalized.v1 unconditionally -- the sole Phase 2
     // ingress path (docs/component-decomposition.md).
-    let brokers = observable_config::require_env("REDPANDA_BROKERS")?;
+    let queue_url = observable_config::require_env("QUEUE_URL")?;
+    let iggy_stream = std::env::var("IGGY_STREAM").ok();
     let normalized_topic = observable_config::require_env("NORMALIZED_TOPIC")?;
     let watermark_publisher: Option<Arc<dyn storage_writer::watermark::WatermarkPublisher>> =
         match std::env::var("TELEMETRY_WATERMARKS_TOPIC")
@@ -46,7 +47,13 @@ async fn main() -> anyhow::Result<()> {
             .filter(|v| !v.is_empty())
         {
             Some(topic) => {
-                match storage_writer::watermark::TelemetryWatermarkProducer::new(&brokers, &topic) {
+                match storage_writer::watermark::TelemetryWatermarkProducer::connect(
+                    &queue_url,
+                    iggy_stream.as_deref(),
+                    &topic,
+                )
+                .await
+                {
                     Ok(producer) => {
                         tracing::info!(topic = %topic, "telemetry watermark publisher enabled");
                         Some(Arc::new(producer))
@@ -73,12 +80,15 @@ async fn main() -> anyhow::Result<()> {
 
     let normalized_buffer = buffer.clone();
     tokio::spawn(async move {
-        match normalized_consumer::NormalizedConsumer::new(
-            &brokers,
+        match normalized_consumer::NormalizedConsumer::connect(
+            &queue_url,
+            iggy_stream.as_deref(),
             "storage-writer",
             &normalized_topic,
-        ) {
-            Ok(consumer) => {
+        )
+        .await
+        {
+            Ok(mut consumer) => {
                 if let Err(e) = consumer.run(&normalized_buffer).await {
                     tracing::error!(error = %e, "normalized consumer stopped");
                 }

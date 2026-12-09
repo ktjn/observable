@@ -14,15 +14,15 @@ The platform currently has three useful but different verification layers:
 2. Docker Compose smoke tests through `scripts/local-ci.sh` and `tests/e2e/smoke_test.sh`.
 3. Kubernetes integration tests through kind for Helm, rollout, and rollback behavior.
 
-Those layers leave a gap for service-level integration tests that need real dependencies but should not boot the whole platform. Examples include repository code against PostgreSQL or ClickHouse, Redpanda producer/consumer behavior, migration compatibility, tenant isolation against real persisted rows, and failure handling when one dependency is unavailable.
+Those layers leave a gap for service-level integration tests that need real dependencies but should not boot the whole platform. Examples include repository code against PostgreSQL or ClickHouse, Apache Iggy producer/consumer behavior, migration compatibility, tenant isolation against real persisted rows, and failure handling when one dependency is unavailable.
 
-Reusing the shared Docker Compose stack for these tests couples unrelated tests together, makes parallel execution harder, and can hide fixture leakage between runs. Pure unit tests are too weak for code paths whose correctness depends on database engines, Kafka-compatible brokers, or wire-level protocol behavior.
+Reusing the shared Docker Compose stack for these tests couples unrelated tests together, makes parallel execution harder, and can hide fixture leakage between runs. Pure unit tests are too weak for code paths whose correctness depends on database engines, the Apache Iggy message queue, or wire-level protocol behavior.
 
 ## Decision
 
 Adopt Testcontainers as the standard harness for service-level integration tests that require real containerized dependencies but do not require the full Docker Compose or Kubernetes topology.
 
-Rust service crates must use the Rust Testcontainers ecosystem for these tests. Integration tests that touch PostgreSQL, ClickHouse, Redpanda/Kafka-compatible brokers, OpenFGA, or object storage must prefer per-test or per-suite Testcontainers fixtures unless the slice explicitly requires full-stack Docker Compose, kind, browser, or external-provider behavior.
+Rust service crates must use the Rust Testcontainers ecosystem for these tests. Integration tests that touch PostgreSQL, ClickHouse, Apache Iggy, OpenFGA, or object storage must prefer per-test or per-suite Testcontainers fixtures unless the slice explicitly requires full-stack Docker Compose, kind, browser, or external-provider behavior.
 
 Testcontainers does not replace:
 
@@ -35,7 +35,7 @@ Testcontainers does not replace:
 ## Consequences
 
 **Easier:**
-- Service integration tests can create isolated PostgreSQL, ClickHouse, Redpanda, or object-store fixtures without depending on long-lived local state.
+- Service integration tests can create isolated PostgreSQL, ClickHouse, Apache Iggy, or object-store fixtures without depending on long-lived local state.
 - Tests can run closer to the code under test and can assert migrations, repository queries, tenant filtering, and producer/consumer behavior before the full smoke gate runs.
 - Agent iterations get a narrower verification option when the changed surface is too broad for a unit test but too small to justify the full Compose stack.
 
@@ -57,7 +57,7 @@ Rejected. Compose remains the right end-to-end local platform gate, but it is to
 
 ### Option B: Use only mocks and in-memory adapters
 
-Rejected. Mocks are useful for unit tests, but they do not prove SQL compatibility, migration behavior, ClickHouse query semantics, Kafka protocol behavior, or container startup assumptions.
+Rejected. Mocks are useful for unit tests, but they do not prove SQL compatibility, migration behavior, ClickHouse query semantics, queue protocol behavior, or container startup assumptions.
 
 ### Option C: Add shared long-lived local test databases
 

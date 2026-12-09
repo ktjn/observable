@@ -206,6 +206,11 @@ enum QueueClientInner {
 }
 
 impl QueueClient {
+    pub async fn connect_url(url: &str, stream: Option<&str>) -> Result<Self, QueueError> {
+        let config = QueueConfig::from_url(url, stream)?;
+        Self::connect(config).await
+    }
+
     pub async fn connect(config: QueueConfig) -> Result<Self, QueueError> {
         let inner = match config {
             QueueConfig::Iggy { url, stream } => QueueClientInner::Iggy(
@@ -276,6 +281,14 @@ impl QueueClient {
             }
         };
         Ok(BroadcastConsumer { inner })
+    }
+}
+
+/// Connects briefly to verify broker reachability, pings, and disconnects without leaking sessions.
+pub async fn probe_url(url: &str) -> Result<(), QueueError> {
+    match QueueConfig::from_url(url, None)? {
+        QueueConfig::Iggy { url, .. } => iggy_backend::IggyBackendClient::probe_url(&url).await,
+        QueueConfig::InMemory(broker) => broker.ping(),
     }
 }
 

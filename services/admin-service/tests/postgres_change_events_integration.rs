@@ -14,91 +14,24 @@ use axum::{
 };
 use domain::ChangeMarkerEvent;
 use http_body_util::BodyExt;
-use rdkafka::{
-    ClientConfig, Message,
-    admin::{AdminClient, AdminOptions, NewTopic, TopicReplication},
-    client::DefaultClientContext,
-    consumer::{BaseConsumer, Consumer, StreamConsumer},
-};
+use observable_queue::{QueueClient, StartPosition, TopicSpec};
 use serde_json::{Value, json};
 use sqlx::postgres::{PgPool, PgPoolOptions};
-use std::{net::TcpListener, sync::Arc, time::Duration};
-use testcontainers::{
-    ContainerAsync, GenericImage, ImageExt,
-    core::{IntoContainerPort, WaitFor},
-    runners::AsyncRunner,
-};
+use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Bind to port 0 to let the OS pick a free port, then release it and return the port number.
-fn pick_free_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("bind to 0 to get free port");
-    listener.local_addr().unwrap().port()
-}
-
-async fn wait_for_kafka_ready(brokers: &str) {
-    let checker: BaseConsumer = ClientConfig::new()
-        .set("bootstrap.servers", brokers)
-        .create()
-        .expect("readiness checker created");
-    for _ in 0..30 {
-        if checker
-            .fetch_metadata(None, Duration::from_millis(1_000))
-            .is_ok()
-        {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(500)).await;
-    }
-    panic!("Redpanda Kafka API did not become ready within 15 s");
-}
-
-async fn create_topic(brokers: &str, topic: &str) {
-    let admin: AdminClient<DefaultClientContext> = ClientConfig::new()
-        .set("bootstrap.servers", brokers)
-        .create()
-        .expect("admin client created");
-    let new_topic = NewTopic::new(topic, 1, TopicReplication::Fixed(1));
-    admin
-        .create_topics(&[new_topic], &AdminOptions::default())
+async fn start_broker() -> (String, QueueClient, String) {
+    let queue_url = test_support::iggy::shared_url().await.to_string();
+    let client = QueueClient::connect_url(&queue_url, None)
         .await
-        .expect("topic creation request sent");
-}
-
-/// Starts (or reuses, via `OBSERVABLE_TEST_KAFKA_BROKERS`) a Kafka-compatible
-/// broker and returns its bootstrap address plus a fresh, isolated topic
-/// name. Mirrors `services/stream-processor/tests/redpanda_integration.rs`'s
-/// setup.
-async fn start_broker() -> (String, Option<ContainerAsync<GenericImage>>, String) {
-    let (brokers, container) = match test_support::kafka::external_brokers() {
-        Some(brokers) => (brokers, None),
-        None => {
-            let host_port = pick_free_port();
-            let advertise_addr = format!("127.0.0.1:{host_port}");
-            let brokers = advertise_addr.clone();
-            let container = GenericImage::new("redpandadata/redpanda", "v26.3.1")
-                .with_wait_for(WaitFor::message_on_stderr("Successfully started Redpanda!"))
-                .with_cmd(vec![
-                    "redpanda".to_string(),
-                    "start".to_string(),
-                    "--smp=1".to_string(),
-                    "--memory=512M".to_string(),
-                    "--overprovisioned".to_string(),
-                    "--kafka-addr=0.0.0.0:9092".to_string(),
-                    format!("--advertise-kafka-addr={advertise_addr}"),
-                ])
-                .with_mapped_port(host_port, 9092_u16.tcp())
-                .start()
-                .await
-                .expect("redpanda container started");
-            (brokers, Some(container))
-        }
-    };
-    wait_for_kafka_ready(&brokers).await;
+        .expect("queue connected");
     let topic = format!("change-markers-test-{}", Uuid::new_v4());
-    create_topic(&brokers, &topic).await;
-    (brokers, container, topic)
+    client
+        .ensure_topic(&TopicSpec::replicated(&topic, 1))
+        .await
+        .expect("topic ensured");
+    (queue_url, client, topic)
 }
 
 const DEV_TENANT_ID: &str = "00000000-0000-0000-0000-000000000002";
@@ -389,7 +322,7 @@ async fn create_change_event_forbidden_for_viewer_role() {
 /// broker message arrives, `GET /v1/events/changes` already returns it.
 #[tokio::test]
 async fn create_change_event_publishes_change_marker_only_after_commit() {
-    let (brokers, _broker_container, topic) = start_broker().await;
+    let (queue_url, client, topic) = start_broker().await;
     let (db, _pg_container) = start_postgres().await;
     let tenant_id = Uuid::new_v4();
     sqlx::query("INSERT INTO tenants (id, name) VALUES ($1, 't')")
@@ -398,7 +331,11 @@ async fn create_change_event_publishes_change_marker_only_after_commit() {
         .await
         .unwrap();
 
-    let producer = Arc::new(ChangeEventProducer::new(&brokers, &topic).expect("producer created"));
+    let producer = Arc::new(
+        ChangeEventProducer::connect(&queue_url, None, &topic)
+            .await
+            .expect("producer created"),
+    );
     let state = AdminServiceAppState {
         db: db.clone(),
         ch: clickhouse::Client::default().with_url("http://127.0.0.1:19999"),
@@ -456,19 +393,21 @@ async fn create_change_event_publishes_change_marker_only_after_commit() {
         "committed change event must be query-visible before/by the time we assert on the published event"
     );
 
-    let consumer: StreamConsumer = ClientConfig::new()
-        .set("bootstrap.servers", &brokers)
-        .set("group.id", format!("test-{}", Uuid::new_v4()))
-        .set("auto.offset.reset", "earliest")
-        .create()
+    let mut consumer = client
+        .broadcast_consumer(
+            &format!("test-{}", Uuid::new_v4()),
+            &topic,
+            StartPosition::Earliest,
+        )
+        .await
         .expect("consumer created");
-    consumer.subscribe(&[topic.as_str()]).expect("subscribed");
     let msg = tokio::time::timeout(Duration::from_secs(15), consumer.recv())
         .await
         .expect("change marker event received within timeout")
-        .expect("no kafka error");
-    let bytes = msg.payload().expect("message has payload");
-    let event: ChangeMarkerEvent = serde_json::from_slice(bytes).expect("event deserialised");
+        .expect("no queue error");
+    let event: ChangeMarkerEvent =
+        serde_json::from_slice(&msg.payload).expect("event deserialised");
+    consumer.shutdown().await.expect("shutdown");
     assert_eq!(event.change_event_id.to_string(), change_event_id);
     assert_eq!(event.tenant_id, tenant_id);
     assert_eq!(event.title, "Enabled new-checkout-flow");
@@ -481,7 +420,7 @@ async fn create_change_event_publishes_change_marker_only_after_commit() {
 /// broker -- the handler must return an error without ever calling publish.
 #[tokio::test]
 async fn create_change_event_does_not_publish_when_db_insert_fails() {
-    let (brokers, _broker_container, topic) = start_broker().await;
+    let (queue_url, client, topic) = start_broker().await;
 
     // A pool pointed at an unreachable address: any query against it fails,
     // simulating a rejected/failed commit without needing to corrupt real
@@ -491,7 +430,11 @@ async fn create_change_event_does_not_publish_when_db_insert_fails() {
         .connect_lazy("postgres://invalid:invalid@127.0.0.1:1/test")
         .unwrap();
 
-    let producer = Arc::new(ChangeEventProducer::new(&brokers, &topic).expect("producer created"));
+    let producer = Arc::new(
+        ChangeEventProducer::connect(&queue_url, None, &topic)
+            .await
+            .expect("producer created"),
+    );
     let state = AdminServiceAppState {
         db,
         ch: clickhouse::Client::default().with_url("http://127.0.0.1:19999"),
@@ -524,14 +467,16 @@ async fn create_change_event_does_not_publish_when_db_insert_fails() {
         .unwrap();
     assert_eq!(create_resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
 
-    let consumer: StreamConsumer = ClientConfig::new()
-        .set("bootstrap.servers", &brokers)
-        .set("group.id", format!("test-{}", Uuid::new_v4()))
-        .set("auto.offset.reset", "earliest")
-        .create()
+    let mut consumer = client
+        .broadcast_consumer(
+            &format!("test-{}", Uuid::new_v4()),
+            &topic,
+            StartPosition::Earliest,
+        )
+        .await
         .expect("consumer created");
-    consumer.subscribe(&[topic.as_str()]).expect("subscribed");
-    let outcome = tokio::time::timeout(Duration::from_secs(5), consumer.recv()).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(3), consumer.recv()).await;
+    consumer.shutdown().await.expect("shutdown");
     assert!(
         outcome.is_err(),
         "no event must be published when the underlying write never committed"
