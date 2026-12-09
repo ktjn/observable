@@ -30,7 +30,7 @@ the codebase reviewable and regression-free — please read this before opening 
    stages you skipped in your PR description.
 
    By default the gate runs the Rust services as host executables (`target/debug`) against a
-   backing container stack (ClickHouse, Redpanda, PostgreSQL) from `scripts/local-stack.sh`, and
+   backing container stack (ClickHouse, Apache Iggy, PostgreSQL) from `scripts/local-stack.sh`, and
    runs Rust tests with [cargo-nextest](https://nexte.st) (`cargo install cargo-nextest --locked`;
    falls back to `cargo test`). The stack stays up between runs for reuse; `--fresh-stack`
    recreates it with empty volumes, `--stop-stack` stops it afterwards. Pass `--containers` for

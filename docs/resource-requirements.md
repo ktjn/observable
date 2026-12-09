@@ -23,13 +23,13 @@ With no active ingestion, the platform consumes approximately:
 |-----------|-----|--------|
 | ClickHouse | <100m | ~300 MB |
 | PostgreSQL | <50m | ~100 MB |
-| Redpanda | <100m | ~500 MB |
+| Apache Iggy | <100m | ~70 MB |
 | Zitadel | <50m | ~150 MB |
 | Platform services (9) | <100m total | ~100 MB each (~900 MB total) |
 | Frontend (nginx) | <10m | ~30 MB |
-| **Total idle** | **~500m** | **~1.95 GB** |
+| **Total idle** | **~500m** | **~1.52 GB** |
 
-> **Apache Iggy (ADR-050 Stage 1 baseline, before Stage 3 Compose cutover):** Under `iggy-seccomp.json` on Docker Desktop (WSL2), `apache/iggy:0.10.0` measured `~68 MiB` idle RAM (`67.97 MiB`, `0.67%` CPU, `697 ms` startup) at `IGGY_SHARDS=1` and `~190 MiB` (`190.3 MiB`, `2.49%` CPU, `717 ms` startup) at default 8 shards, compared to `147.4 MiB` (`0.17%` CPU, `2102 ms` healthy) for `redpanda:v26.3.1` (`--smp=1 --memory=512M`). Redpanda remains the active Compose/Helm runtime until ADR-050 Stage 3.
+> **Apache Iggy sizing (ADR-050 Stage 1 spike, Docker Desktop/WSL2):** Under `iggy-seccomp.json`, `apache/iggy:0.10.0` measured `67.97 MiB` idle RAM (`0.67%` CPU, `697 ms` startup) at `IGGY_SHARDS=1` — the setting used by Compose and the Helm chart — and `190.3 MiB` (`2.49%` CPU, `717 ms` startup) at the default 8 shards. For comparison, the Redpanda broker it replaced (ADR-050) measured `147.4 MiB` (`0.17%` CPU, `2102 ms` healthy) at `--smp=1 --memory=512M`. See [docs/plans/iggy-queue-evaluation.md](plans/iggy-queue-evaluation.md).
 
 ## Kubernetes (Helm)
 
@@ -62,8 +62,9 @@ excluding infrastructure).
 - **query-api** scales with concurrent query load.
 - **alert-evaluator** is single-instance by design (uses a polling timer, not
   distributed locking). Running multiple replicas causes duplicate evaluations.
-- **stream-processor** can run multiple replicas if the Redpanda topic has
-  multiple partitions.
+- **stream-processor** can run multiple replicas if the Apache Iggy topic has
+  multiple partitions (topics are provisioned with a single partition today;
+  see `scripts/iggy-setup.sh` and `charts/observable-infra/templates/iggy-setup.yaml`).
 
 ## Disk
 
@@ -71,7 +72,7 @@ excluding infrastructure).
 |-----------|--------------|-----------|
 | ClickHouse | Span, log, and metric volume | Configurable via `RETENTION_*` env vars on storage-writer; default is no automatic deletion |
 | PostgreSQL | Tenant config, API keys, dashboards, alerts | Grows slowly; typically <1 GB |
-| Redpanda | In-flight telemetry queue | Configurable topic retention; default 24h |
+| Apache Iggy | In-flight telemetry queue | Configurable per-topic `message_expiry` (`iggy topic update ... --message-expiry`); default unlimited (no automatic expiry) |
 
 Plan ClickHouse disk based on expected ingestion rate. As a rough guide:
 ~1000 spans/sec sustained produces approximately 1-2 GB/day of compressed

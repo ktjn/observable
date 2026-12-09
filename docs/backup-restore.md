@@ -56,7 +56,7 @@ bash scripts/backup-restore-drill.sh --with-clickhouse
 | SLOs, saved views | PostgreSQL | Important |
 | Spans, logs, metrics | ClickHouse | Depends on retention policy |
 | Zitadel identity data | PostgreSQL (`zitadel` database) | Critical |
-| Redpanda topic data | Redpanda | Not required (transient queue) |
+| Apache Iggy topic data | Apache Iggy | Not required (transient queue) |
 
 ## Restore
 
@@ -138,8 +138,8 @@ Automated rollback tooling is planned for a future release.
 | Scenario | Behavior |
 |----------|----------|
 | PostgreSQL unavailable | auth-service, admin-service, query-api, alert-evaluator fail health checks. Ingestion stops (API key validation fails). |
-| ClickHouse unavailable | storage-writer fails health checks. Ingestion queues in Redpanda until ClickHouse recovers. Queries fail. |
-| Redpanda unavailable | ingest-gateway accepts but cannot enqueue telemetry (rejects with 503). stream-processor stops processing. |
+| ClickHouse unavailable | storage-writer fails health checks. Ingestion queues in Apache Iggy until ClickHouse recovers. Queries fail. |
+| Apache Iggy unavailable | ingest-gateway accepts but cannot enqueue telemetry (rejects with 503). stream-processor stops processing. |
 | Zitadel unavailable | Browser login fails. API-key ingestion continues working. |
 | OpenFGA unavailable | Admin member operations fail. Other operations continue. |
 | Single service crash | Other services continue. The crashed service's functionality is unavailable until restart. |

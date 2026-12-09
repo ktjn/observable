@@ -216,7 +216,7 @@ make dev
 # Equivalent:
 docker compose up -d --build
 
-# Start only infrastructure dependencies (Postgres, ClickHouse, Redpanda, Zitadel + setup)
+# Start only infrastructure dependencies (Postgres, ClickHouse, Apache Iggy, Zitadel + setup)
 make dev-infra
 
 # Start only (if images are already built from a previous run)
@@ -272,7 +272,7 @@ password with `OBSERVABLE_DEV_ADMIN_PASSWORD` when needed.
 | **Stream processor**              | http://localhost:4323 |
 | **Zitadel** (identity provider)   | http://localhost:8082 |
 | **ClickHouse** (HTTP)             | http://localhost:8123 |
-| **Redpanda** (Kafka-compatible)   | localhost:9092        |
+| **Apache Iggy** (TCP)             | localhost:8091        |
 
 ### Stopping and resetting
 

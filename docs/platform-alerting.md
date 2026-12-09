@@ -45,7 +45,7 @@ The `PrometheusRule` resource defines alerts across 6 critical operational domai
 
 | Alert Name | Severity | Condition | Description | Runbook |
 |------------|----------|-----------|-------------|---------|
-| `ObservableStreamProcessorDown` | `critical` | `up{app_kubernetes_io_component="stream-processor"} == 0` for 2m | Stream processor is down; raw telemetry accumulating in Redpanda without normalization. | [ingest-queue-failure.md](runbooks/ingest-queue-failure.md) |
+| `ObservableStreamProcessorDown` | `critical` | `up{app_kubernetes_io_component="stream-processor"} == 0` for 2m | Stream processor is down; raw telemetry accumulating in Apache Iggy without normalization. | [ingest-queue-failure.md](runbooks/ingest-queue-failure.md) |
 | `ObservableStreamProcessorFlushErrors` | `warning` | `rate(stream_processor_flush_errors_total[5m]) > 0` for 5m | Errors encountered flushing span metrics to the normalized stream. | [ingest-queue-failure.md](runbooks/ingest-queue-failure.md) |
 
 ### 3. Storage & Persistence (`observable.storage.alerts`)

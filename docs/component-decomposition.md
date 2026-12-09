@@ -20,7 +20,7 @@ extraction or separate external release publishing machinery.
 1. Components share contracts, not implementation.
 2. Each persistent table or schema has exactly one owning component.
 3. Cross-component writes use APIs or events, never another component's database credentials.
-4. High-volume telemetry boundaries use Redpanda and versioned event contracts.
+4. High-volume telemetry boundaries use Apache Iggy and versioned event contracts.
 5. Synchronous HTTP is used only when the caller requires the result before continuing.
 6. Every deployable component has its own build target (`SERVICE=<component>`), scoped CI compilation, and isolated runtime boundaries; the full platform is assembled and released as a cohesive distribution.
 7. Full-platform compatibility is verified by distribution tests and the machine-checkable specification (`spec/system.yaml`).
@@ -77,12 +77,12 @@ Owns:
 - rate limiting
 - cardinality admission
 - tenant/environment stamping
-- publication of accepted telemetry to Redpanda
+- publication of accepted telemetry to Apache Iggy
 
 Target runtime dependencies:
 
 - auth API
-- Redpanda
+- Apache Iggy
 - released contracts
 
 It must not require PostgreSQL or ClickHouse credentials and must not own deployment markers,
@@ -122,7 +122,7 @@ Owns:
 - ClickHouse migrations
 - storage health
 
-It consumes `telemetry.normalized.v1` directly from Redpanda. It does not expose application-facing
+It consumes `telemetry.normalized.v1` directly from Apache Iggy. It does not expose application-facing
 write APIs.
 
 The ClickHouse schema is a versioned storage contract between storage and query. Query may read
@@ -391,7 +391,7 @@ alerting -> query
 
 ### Telemetry pipeline
 
-Use Redpanda + explicit versioned event schemas.
+Use Apache Iggy + explicit versioned event schemas.
 
 ```text
 ingest -> telemetry.raw.v1 -> process -> telemetry.normalized.v1 -> store
@@ -462,7 +462,7 @@ Create the contracts boundary.
 - generate Rust/TypeScript clients/types from released contracts
 - add breaking-change detection
 
-The Redpanda topic ingest publishes to and stream-processor consumes from is now named
+The Apache Iggy topic ingest publishes to and stream-processor consumes from is now named
 `telemetry.raw.v1` (was the unversioned `telemetry.raw`) in `libs/observable-config`'s dev default,
 Helm `values.yaml`/`values.production-example.yaml`, `charts/observable-infra`, and
 `docker-compose.yml`.
@@ -532,7 +532,7 @@ below.
 
 Exit evidence:
 
-- processing continues through storage outages up to Redpanda retention limits
+- processing continues through storage outages up to Apache Iggy retention limits
 - storage recovers by consuming the durable backlog
 
 ### Phase 3 — Establish database ownership
@@ -1127,7 +1127,7 @@ The following tables are the canonical source for 0.2 boundaries. Every item mus
 | Topic | Producer | Consumer(s) | Purpose |
 | --- | --- | --- | --- |
 | `telemetry.raw.v1` | `observable-ingest` | `observable-process` | Raw ingest events (durable boundary start). |
-| `telemetry.normalized.v1` | `observable-process` | `observable-store-clickhouse` | **Durable normalized boundary** (process → storage). Processor publishes normalized batches; storage consumes directly from Redpanda. Acknowledgement: commit offsets only after successful write (at-least-once; dedup gap documented in Phase 2). |
+| `telemetry.normalized.v1` | `observable-process` | `observable-store-clickhouse` | **Durable normalized boundary** (process → storage). Processor publishes normalized batches; storage consumes directly from Apache Iggy. Acknowledgement: commit offsets only after successful write (at-least-once; dedup gap documented in Phase 2). |
 | `deployment.markers.v1` | `observable-control` | `observable-ingest` (cache) | Deployment marker lifecycle events for ingest enrichment cache (event-fed). |
 
 Additional control/alert topics may exist; each must be owned by a single component. Do not serialize arbitrary Rust domain structs as the durable cross-component contract.
@@ -1160,7 +1160,7 @@ Additional control/alert topics may exist; each must be owned by a single compon
 - **No cross-owner SQL.** Components must not execute SQL against another component's PostgreSQL ownership boundary.
 - **No cross-owner PG credentials.** Separate credentials per owner (logical separation now; physical split later).
 - **API/event boundary.** Cross-component writes use APIs or versioned events; synchronous HTTP only when caller needs result before continuing.
-- **Durable telemetry boundary.** `telemetry.normalized.v1` is the Redpanda-backed process→storage boundary; processor publishes, storage consumes with at-least-once ack semantics.
+- **Durable telemetry boundary.** `telemetry.normalized.v1` is the Apache Iggy-backed process→storage boundary; processor publishes, storage consumes with at-least-once ack semantics.
 - **Query has no control-plane PG.** Core `observable-query` operation does not depend on PostgreSQL (control-plane CRUD and query audit logging moved to `observable-control` / `admin-service`). Direct CH reads allowed for performance.
 - **Alerting ↔ Query DAG (`COMP-05`, `COMP-06`).** `observable-query` (`application`) calls `observable-alerting` (`domain`) for enrichment/correlation; `observable-alerting` reads ClickHouse directly within its declared schema compatibility range (`services/alert-evaluator/clickhouse-schema-support.yaml`) rather than calling `observable-query`.
 - **Boundary lint.** `scripts/check-component-boundaries.sh` detects accidental cross-component source imports — Rust module paths (`auth_service::`), frontend path imports (`apps/frontend/`), and a `Cargo.toml` `path` dependency on another component's service crate — and runs as the "Component boundary lint" step of `scripts/local-ci.sh`. The boundary allowlist (`scripts/component-boundary-allowlist.txt`) has been zeroed (0 entries), enforcing complete isolation across all components. (See the script header for what is and is not flagged.)

@@ -1,6 +1,6 @@
 # Ingest Pipeline and Queue Backpressure Runbook
 
-**Incident class:** ingest gateway failure, OTLP 429/503 responses, or Redpanda stream backpressure
+**Incident class:** ingest gateway failure, OTLP 429/503 responses, or Apache Iggy stream backpressure
 
 This runbook guides operators through diagnosing and resolving ingestion degradations, authentication rejection spikes, and stream buffer saturation in the Kubernetes deployment.
 
@@ -9,7 +9,7 @@ This runbook guides operators through diagnosing and resolving ingestion degrada
 Use this runbook when:
 - Clients or collectors report HTTP 503 (`Service Unavailable`) or HTTP 429 (`Too Many Requests`) from `ingest-gateway`.
 - `ingest_requests_total{status="error"}` or rate-limiting counters spike in `/metrics`.
-- Redpanda queue depth on `telemetry.raw.v1` grows continuously without consumer draining.
+- Apache Iggy queue depth on `telemetry.raw.v1` grows continuously without consumer draining.
 - Telemetry ingestion throughput falls below expected baseline while client traffic is steady.
 
 ## Architecture Context
@@ -20,16 +20,16 @@ OTLP Clients / Collectors
           v (HTTP :4318 / gRPC :4317)
   [ingest-gateway]  <--->  [auth-service] (:4319 cache)
           |
-          v (Kafka protocol)
-    Redpanda: `telemetry.raw.v1`
+          v (Iggy binary protocol)
+    Apache Iggy: `telemetry.raw.v1`
           |
           v
-  [stream-processor]  --->  Redpanda: `telemetry.normalized.v1`
+  [stream-processor]  --->  Apache Iggy: `telemetry.normalized.v1`
 ```
 
 1. `ingest-gateway` validates API keys against `auth-service` (with an in-memory cache).
-2. Valid payloads are published to Redpanda topic `telemetry.raw.v1`.
-3. If Redpanda is unavailable, `ingest-gateway` fails closed with HTTP 503 so clients retry.
+2. Valid payloads are published to the Apache Iggy topic `telemetry.raw.v1`.
+3. If Apache Iggy is unavailable, `ingest-gateway` fails closed with HTTP 503 so clients retry.
 4. If tenant cardinality limits or burst limits are exceeded, `ingest-gateway` rejects with HTTP 429.
 
 ## Immediate Triage
@@ -49,12 +49,13 @@ OTLP Clients / Collectors
    kill $PF_PID
    ```
 
-3. **Check Redpanda broker and topic health**:
+3. **Check Apache Iggy broker and topic health**:
    ```bash
-   kubectl exec -n observable -it deploy/redpanda -- rpk cluster info
-   kubectl exec -n observable -it deploy/redpanda -- rpk topic describe telemetry.raw.v1
-   kubectl exec -n observable -it deploy/redpanda -- rpk group describe stream-processor
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" ping
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" topic get observable telemetry.raw.v1
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" consumer-group get observable telemetry.raw.v1 stream-processor
    ```
+   `$IGGY_ROOT_USERNAME`/`$IGGY_ROOT_PASSWORD` are already set in the `iggy` container's own environment (`charts/observable-infra/templates/iggy-statefulset.yaml`, sourced from the `iggy-auth` Secret), so `kubectl exec` into it can reference them directly as shown. From outside the pod, substitute explicit credentials for one of the per-service users instead (`charts/observable-infra/templates/iggy-secret.yaml`).
 
 4. **Verify auth-service validation path**:
    ```bash
@@ -63,22 +64,22 @@ OTLP Clients / Collectors
 
 ## Mitigation & Recovery Paths
 
-### Scenario A: HTTP 503 — Redpanda Broker Unreachable or Disk Full
+### Scenario A: HTTP 503 — Apache Iggy Broker Unreachable or Disk Full
 
-**Symptom**: `ingest-gateway` logs `broker transport error` or `failed to produce to telemetry.raw.v1`.
+**Symptom**: `ingest-gateway` logs a queue connection error or `failed to produce to telemetry.raw.v1`.
 
-1. Verify Redpanda PVC storage utilization:
+1. Verify the Iggy PVC storage utilization:
    ```bash
-   kubectl get pvc -n observable -l app.kubernetes.io/name=redpanda
-   kubectl exec -n observable -it deploy/redpanda -- df -h /var/lib/redpanda/data
+   kubectl get pvc -n observable -l app.kubernetes.io/name=iggy
+   kubectl exec -n observable -it statefulset/iggy -- df -h /var/lib/iggy
    ```
-2. If disk is exhausted, increase PVC capacity in values or trigger segment cleanup:
+2. If disk is exhausted, increase PVC capacity in values (`charts/observable-infra/values.yaml` `iggy.persistence.size`) or lower retention:
    ```bash
-   kubectl exec -n observable -it deploy/redpanda -- rpk topic alter-config telemetry.raw.v1 --set retention.ms=86400000
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" topic update observable telemetry.raw.v1 --message-expiry 1day
    ```
-3. Restart stuck broker pods if metadata is stale:
+3. Restart the broker pod if metadata is stale (single replica — ADR-050; this is a brief outage, not a rolling restart):
    ```bash
-   kubectl rollout restart -n observable statefulset/redpanda
+   kubectl rollout restart -n observable statefulset/iggy
    ```
 
 ### Scenario B: HTTP 429 — Cardinality Limit or Quota Rejection
@@ -99,7 +100,7 @@ OTLP Clients / Collectors
 
 ### Scenario C: Stream Processor Lagging on `telemetry.raw.v1`
 
-**Symptom**: `rpk group describe stream-processor` shows high lag.
+**Symptom**: `iggy consumer-group get observable telemetry.raw.v1 stream-processor` shows high lag.
 
 1. Scale up stream-processor replicas (up to the partition count of `telemetry.raw.v1`):
    ```bash
@@ -125,6 +126,6 @@ OTLP Clients / Collectors
 ## Escalation Criteria
 
 Escalate to platform engineering if:
-- Redpanda partitions are in degraded or under-replicated state.
+- The Apache Iggy broker pod repeatedly fails to become ready.
 - Ingestion data corruption prevents batch deserialization.
 - Scaling stream-processor does not reduce consumer lag.

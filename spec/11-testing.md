@@ -182,7 +182,7 @@ Use Testcontainers when a changed backend service path depends on one or more of
 
 - PostgreSQL migrations, SQL queries, transaction semantics, or row-level fixtures
 - ClickHouse schema, query semantics, inserts, TTL behavior, or tenant filtering
-- Redpanda/Kafka-compatible topic creation, producer/consumer behavior, offsets, or retry handling
+- Apache Iggy topic creation, producer/consumer behavior, offsets, or retry handling
 - S3-compatible object storage behavior for retention tiers, backup, restore, or profile blobs
 - OpenFGA or another containerized policy engine where mock-only tests would miss wire or schema behavior
 
@@ -216,7 +216,7 @@ exceptions.
 
 1. PostgreSQL migration and repository tests for auth-service and query-api audit paths.
 2. ClickHouse repository tests for storage-writer inserts and query-api tenant-filtered reads.
-3. Redpanda producer/consumer tests for ingest-gateway and stream-processor queue boundaries.
+3. Apache Iggy producer/consumer tests for ingest-gateway and stream-processor queue boundaries.
 4. Object-storage tests when warm retention, backup/restore, profiling, or cold-tier work begins.
 
 ### 18.9 Kubernetes Test Strategy
@@ -239,7 +239,7 @@ additional gates at the manifest and cluster-level.
   the infrastructure Helm chart (`charts/observable-infra`), creates migration ConfigMaps,
   installs the application chart, and verifies each service health endpoint responds.
 - The smoke path sends an OTLP trace through ingest-gateway and queries it back via query-api,
-  proving the ingest→Redpanda→stream-processor→ClickHouse→query-api pipeline round-trips in k8s.
+  proving the ingest→Apache Iggy→stream-processor→ClickHouse→query-api pipeline round-trips in k8s.
 - Rollback verification: the test upgrades to revision 2 and executes `helm rollback 1`,
   then asserts Deployment replica counts match revision 1 values.
 - Run locally: `bash scripts/kind-test.sh`
@@ -257,7 +257,7 @@ additional gates at the manifest and cluster-level.
 | Gap | Mitigation |
 |-----|-----------|
 | Persistent volume behaviour | Docker Compose smoke test covers storage round-trip |
-| Multi-replica HA | ClickHouse/Redpanda Operator work deferred to Phase 4 |
+| Multi-replica HA | ClickHouse Operator work deferred to Phase 4; Apache Iggy clustering has no production-readiness statement yet (ADR-050) |
 | Network policy enforcement | Deferred; unit tests verify tenant isolation at code level |
 | Operator-managed stateful services | In-cluster single-pod infra used for kind tests |
 | Production resource sizing | Values tuned per environment via overrides file |

@@ -1,4 +1,4 @@
-//! Browser replacement for the production Redpanda transport.
+//! Browser replacement for the production Apache Iggy transport.
 //!
 //! The transport deliberately has no browser or async-runtime dependency. The
 //! embedded component graph owns one instance and advances consumers explicitly,

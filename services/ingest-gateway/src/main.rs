@@ -197,7 +197,7 @@ async fn main() -> anyhow::Result<()> {
     // Feeds the registry from admin-service's deployment.markers.v1 events
     // instead of querying Postgres directly (Phase 5 "clean ingest",
     // docs/component-decomposition.md). Runs unconditionally for the process
-    // lifetime; a Redpanda outage here only means stale/empty
+    // lifetime; an Apache Iggy outage here only means stale/empty
     // deployment_id stamping on ingested spans, not an ingest failure.
     let deployment_markers_topic = observable_config::require_env("DEPLOYMENT_MARKERS_TOPIC")?;
     let consumer_registry = deployment_registry.clone();

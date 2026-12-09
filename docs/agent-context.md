@@ -540,21 +540,16 @@ Fix: run `make reset-volumes` (or `bash scripts/reset-dev-volumes.sh`) to drop t
 then `docker compose up --build`. All 28+ migrations in `migrations/postgres/` re-apply
 automatically via `postgres-setup`. No data is lost — this is a local dev environment.
 
-### Redpanda version bump that skips logical versions also requires a volume reset
+### Apache Iggy upgrades are drain-and-wipe, not in-place
 
-Redpanda tracks an internal logical version and refuses to upgrade by more than a few steps
-at a time. A too-large version jump crashes with:
+Apache Iggy is pre-1.0 (ADR-050): there is no guaranteed on-disk compatibility across minor
+versions, so bumping the `apache/iggy` image tag requires wiping its data directory, not just
+restarting. Follow [docs/runbooks/iggy-upgrade.md](runbooks/iggy-upgrade.md) rather than a bare
+`make reset-volumes`; the `iggy` crate version and server image tag must change together.
 
-```
-Assert failure: 'false' Attempted to upgrade from incompatible logical version N to M!
-```
-
-Fix: same as above — `make reset-volumes` drops `redpanda_data`. The `telemetry.raw.v1` topic is
-re-created automatically by the `redpanda-setup` container on next startup.
-
-The same pattern applies if ClickHouse changes on-disk formats across major versions.
-`make reset-volumes` (default, no flags) now drops `postgres_data`, `shop_db_data`, and
-`redpanda_data`. Use `--all` to also wipe ClickHouse and Zitadel bootstrap volumes.
+The same drop-and-recreate pattern applies to ClickHouse if it changes on-disk formats across
+major versions. `make reset-volumes` (default, no flags) drops `postgres_data`, `shop_db_data`,
+and `iggy_data`. Use `--all` to also wipe ClickHouse and Zitadel bootstrap volumes.
 
 ### ClickHouse 26.9 requires Compression::None on the Rust client
 
@@ -644,7 +639,7 @@ internal port 8080.
 - Completed detailed task plans must be removed from `docs/superpowers/plans/` (retained
   privately, not in a public `archived/` directory), with active roadmap and agent-context links
   updated in the same PR.
-- Backend changes crossing PostgreSQL, ClickHouse, Redpanda/Kafka-compatible brokers, object
+- Backend changes crossing PostgreSQL, ClickHouse, Apache Iggy, object
   storage, OpenFGA, or similar real dependency boundaries need the narrowest applicable
   Testcontainers integration test unless the PR explains why a different regression signal applies.
 - Frontend work must reuse existing shared or feature components before adding new ones.
