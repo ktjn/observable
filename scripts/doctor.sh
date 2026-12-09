@@ -140,8 +140,9 @@ PORTS_TO_CHECK=(
   "4324:Admin Service"
   "8082:Zitadel IdP"
   "8090:Query API"
+  "8091:Apache Iggy Queue TCP"
   "8123:ClickHouse HTTP"
-  "9092:Redpanda Kafka Broker"
+  "13000:Apache Iggy HTTP"
 )
 
 if [[ "$PREFLIGHT" == "true" ]]; then
@@ -255,6 +256,7 @@ ENDPOINTS=(
   "http://localhost:4320/health|Storage Writer Health (4320)"
   "http://localhost:4323/health|Stream Processor Health (4323)"
   "http://localhost:8123/ping|ClickHouse Ping (8123)"
+  "http://localhost:13000/ping|Apache Iggy Ping (13000)"
   "http://localhost:8082/debug/ready|Zitadel Ready (8082)"
 )
 

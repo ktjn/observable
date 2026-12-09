@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Backing container stack + host-run services for the local gate.
 #
-# Only the stateful dependencies run in containers (ClickHouse, Redpanda,
+# Only the stateful dependencies run in containers (ClickHouse, Apache Iggy,
 # PostgreSQL); the Rust services run as host executables from target/debug,
 # which `cargo nextest run` already builds for integration tests. This avoids
 # the per-component Docker release builds that dominated scripts/local-ci.sh.
@@ -33,8 +33,8 @@ PG_USER=${PG_USER:-observable}
 PG_PASSWORD=${PG_PASSWORD:-observable}
 PG_DB=${PG_DB:-observable}
 
-BACKING=(clickhouse redpanda postgres)
-SETUP=(clickhouse-setup postgres-setup redpanda-setup)
+BACKING=(clickhouse iggy postgres)
+SETUP=(clickhouse-setup postgres-setup iggy-setup)
 # Start order matters only for health dependencies: ingest-gateway validates
 # keys through auth-service; query-api proxies to admin-service.
 SERVICES=(auth-service admin-service alert-evaluator catalog-service health-service ingest-gateway storage-writer stream-processor query-api)
@@ -81,17 +81,26 @@ service_env() {
         SESSION_SECRET=${SESSION_SECRET:-dev-session-secret-for-observable-00} \
         INTERNAL_SERVICE_TOKEN=${INTERNAL_SERVICE_TOKEN:-dev-internal-token-0000} ;;
     storage-writer)
-      printf '%s\n' "${ch[@]}" STORAGE_WRITER_PORT=4320 REDPANDA_BROKERS=localhost:9092 \
-        NORMALIZED_TOPIC=telemetry.normalized.v1 ;;
+      printf '%s\n' "${ch[@]}" STORAGE_WRITER_PORT=4320 \
+        QUEUE_URL=iggy://observable_store:${IGGY_STORE_PASSWORD:-observable_store}@127.0.0.1:8091 \
+        IGGY_STREAM=observable NORMALIZED_TOPIC=telemetry.normalized.v1 \
+        TELEMETRY_WATERMARKS_TOPIC=telemetry.watermarks.v1 ;;
     stream-processor)
-      printf '%s\n' REDPANDA_BROKERS=localhost:9092 INGEST_TOPIC=telemetry.raw.v1 \
+      printf '%s\n' QUEUE_URL=iggy://observable_process:${IGGY_PROCESS_PASSWORD:-observable_process}@127.0.0.1:8091 \
+        IGGY_STREAM=observable INGEST_TOPIC=telemetry.raw.v1 \
         NORMALIZED_TOPIC=telemetry.normalized.v1 STREAM_PROCESSOR_PLATFORM_PORT=4323 ;;
     ingest-gateway)
       printf '%s\n' INGEST_GATEWAY_HTTP_JSON_PORT=4318 INGEST_GATEWAY_GRPC_PORT=4317 \
-        INGEST_GATEWAY_PLATFORM_PORT=4321 REDPANDA_BROKERS=localhost:9092 INGEST_TOPIC=telemetry.raw.v1 \
+        INGEST_GATEWAY_PLATFORM_PORT=4321 \
+        QUEUE_URL=iggy://observable_ingest:${IGGY_INGEST_PASSWORD:-observable_ingest}@127.0.0.1:8091 \
+        IGGY_STREAM=observable INGEST_TOPIC=telemetry.raw.v1 \
         DEPLOYMENT_MARKERS_TOPIC=deployment.markers.v1 AUTH_SERVICE_URL=http://localhost:4319 ;;
     query-api)
       printf '%s\n' "${ch[@]}" "${internal[@]}" QUERY_API_PORT=8090 \
+        QUEUE_URL=iggy://observable_query:${IGGY_QUERY_PASSWORD:-observable_query}@127.0.0.1:8091 \
+        IGGY_STREAM=observable DEPLOYMENT_MARKERS_TOPIC=deployment.markers.v1 \
+        CHANGE_MARKERS_TOPIC=change.markers.v1 HEALTH_TRANSITIONS_TOPIC=health.transitions.v1 \
+        ALERTING_STATE_TOPIC=alerting.state.v1 TELEMETRY_WATERMARKS_TOPIC=telemetry.watermarks.v1 \
         ADMIN_SERVICE_URL=http://localhost:4324 ALERT_EVALUATOR_URL=http://localhost:4322 \
         CATALOG_URL=http://localhost:4325 HEALTH_URL=http://localhost:4326 ;;
     admin-service)
@@ -100,12 +109,15 @@ service_env() {
         CONTROL_DATABASE_URL=postgres://observable_control:observable_control@localhost:5432/observable \
         RESPONSE_DATABASE_URL=postgres://observable_response:observable_response@localhost:5432/observable \
         ALERT_EVALUATOR_URL=http://localhost:4322 \
-        REDPANDA_BROKERS=localhost:9092 DEPLOYMENT_MARKERS_TOPIC=deployment.markers.v1 \
+        QUEUE_URL=iggy://observable_control:${IGGY_CONTROL_PASSWORD:-observable_control}@127.0.0.1:8091 \
+        IGGY_STREAM=observable DEPLOYMENT_MARKERS_TOPIC=deployment.markers.v1 \
         CHANGE_MARKERS_TOPIC=change.markers.v1 ;;
     alert-evaluator)
       printf '%s\n' "${ch[@]}" "${internal[@]}" ALERT_EVALUATOR_PORT=4322 ALERT_EVAL_INTERVAL_SECONDS=60 \
         DATABASE_URL=postgres://observable_alerting:observable_alerting@localhost:5432/observable \
         ALERTING_DATABASE_URL=postgres://observable_alerting:observable_alerting@localhost:5432/observable \
+        QUEUE_URL=iggy://observable_alerting:${IGGY_ALERTING_PASSWORD:-observable_alerting}@127.0.0.1:8091 \
+        IGGY_STREAM=observable ALERTING_STATE_TOPIC=alerting.state.v1 \
         CATALOG_URL=http://localhost:4325 ADMIN_SERVICE_URL=http://localhost:4324 ;;
     catalog-service)
       printf '%s\n' "${ch[@]}" "${internal[@]}" CATALOG_SERVICE_PORT=4325 ADMIN_SERVICE_URL=http://localhost:4324 \
@@ -115,7 +127,8 @@ service_env() {
       printf '%s\n' "${ch[@]}" "${internal[@]}" HEALTH_SERVICE_PORT=4326 CATALOG_URL=http://localhost:4325 \
         ADMIN_SERVICE_URL=http://localhost:4324 \
         HEALTH_DATABASE_URL=postgres://observable_health:observable_health@localhost:5432/observable \
-        REDPANDA_BROKERS=localhost:9092 HEALTH_TRANSITIONS_TOPIC=health.transitions.v1
+        QUEUE_URL=iggy://observable_health:${IGGY_HEALTH_PASSWORD:-observable_health}@127.0.0.1:8091 \
+        IGGY_STREAM=observable HEALTH_TRANSITIONS_TOPIC=health.transitions.v1
       if [[ -f $STATE_DIR/health-worker.json ]]; then
         echo "HEALTH_WORKER_CREDENTIALS_FILE=$STATE_DIR/health-worker.json"
       fi
@@ -129,7 +142,7 @@ export OBSERVABLE_TEST_POSTGRES_URL=postgres://$PG_USER:$PG_PASSWORD@127.0.0.1:5
 export OBSERVABLE_TEST_CLICKHOUSE_URL=http://127.0.0.1:8123
 export OBSERVABLE_TEST_CLICKHOUSE_USER=$CH_USER
 export OBSERVABLE_TEST_CLICKHOUSE_PASSWORD=$CH_PASSWORD
-export OBSERVABLE_TEST_KAFKA_BROKERS=127.0.0.1:9092
+export OBSERVABLE_TEST_IGGY_URL=iggy://iggy:iggy@127.0.0.1:8091
 EOF
 }
 
