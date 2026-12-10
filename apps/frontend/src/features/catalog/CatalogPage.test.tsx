@@ -84,6 +84,7 @@ const catalogMock: Partial<CatalogRuntime> = {
   provider: vi.fn(),
   providerGaps: vi.fn(),
   ownerlessAssets: vi.fn(),
+  unregisteredObserved: vi.fn(),
   review: vi.fn(),
   reviews: vi.fn(),
   overview: vi.fn(),
@@ -510,5 +511,23 @@ describe("Catalog Phase 2 upgrades", () => {
     fireEvent.change(filter, { target: { value: "runbook" } });
     expect(screen.getByText("Runbook link")).toBeInTheDocument();
     expect(screen.queryByText("Latency objective")).not.toBeInTheDocument();
+  });
+
+  test("Discovered services view lists telemetry identities with no catalog record", async () => {
+    mockSearch = { view: "discovered" };
+    vi.mocked(catalogMock.unregisteredObserved ?? vi.fn()).mockResolvedValue([
+      {
+        id: "obs-1",
+        operational_name: "legacy-cache",
+        component_kind: "service",
+        last_observed_at: "2026-12-01T00:00:00Z",
+      },
+    ]);
+
+    render(wrap(<CatalogPage />));
+
+    const link = await screen.findByRole("link", { name: "legacy-cache" });
+    expect(link).toHaveAttribute("href", "/services/legacy-cache");
+    expect(screen.getByText("Unassigned")).toBeInTheDocument();
   });
 });

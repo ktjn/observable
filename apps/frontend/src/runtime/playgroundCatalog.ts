@@ -552,6 +552,16 @@ export const playgroundCatalog: CatalogRuntime = {
   async ownerlessAssets() {
     return page([]);
   },
+  async unregisteredObserved() {
+    return [
+      {
+        id: "a1b2c3d4-0000-4000-8000-000000000001",
+        operational_name: "legacy-session-cache",
+        component_kind: "service",
+        last_observed_at: new Date().toISOString(),
+      },
+    ];
+  },
   async review(_tenant, id, environmentClass) {
     const svc = SERVICES.find((s) => s.id === id);
     return svc ? { ...judged(svc, environmentClass), confidence: confidence(), period: period() } : null;

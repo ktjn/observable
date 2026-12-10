@@ -77,6 +77,7 @@ export default function CatalogPage() {
       {view === "review" && <ServiceReviewReport />}
       {view === "coverage" && <CoverageList />}
       {view === "gaps" && <Gaps />}
+      {view === "discovered" && <DiscoveredServices />}
       {view === "providers" && <Providers />}
       {view === "assets" && <OwnerlessAssets />}
       {!view && <ServiceList key={q} />}
@@ -549,6 +550,44 @@ function Gaps() {
                   gap.remediation_owner_id ?? "Unassigned",
                   gap.review_date ?? gap.due_date ?? "Unscheduled",
                   gap.acceptance_rationale ?? "—",
+                ],
+              }))}
+            />
+          )}
+        </ClientFilterList>
+      )}
+    </CatalogResult>
+  );
+}
+
+function DiscoveredServices() {
+  const query = useCatalogQuery(["discovered-services"], (catalog, tenant, signal) =>
+    catalog.unregisteredObserved(tenant, signal),
+  );
+  return (
+    <CatalogResult query={query} label="discovered services">
+      {(items) => (
+        <ClientFilterList
+          items={items}
+          label="discovered services"
+          placeholder="Filter by name or kind…"
+          matches={(observed, term) =>
+            observed.operational_name.toLowerCase().includes(term) ||
+            observed.component_kind.toLowerCase().includes(term)
+          }
+        >
+          {(visible) => (
+            <CatalogTable
+              title="Discovered services"
+              empty="No telemetry identities without a catalog record"
+              headings={["Operational name", "Kind", "Proposed owner", "Last observed"]}
+              rows={visible.map((observed) => ({
+                id: observed.id,
+                cells: [
+                  <OperationalServiceLink operationalName={observed.operational_name} />,
+                  labelOf(observed.component_kind),
+                  observed.proposed_owner_id ?? "Unassigned",
+                  <CatalogTimestamp iso={observed.last_observed_at} />,
                 ],
               }))}
             />
