@@ -46,6 +46,7 @@ async fn obs_10_01_dependency_exposure_shows_confirmed_and_unconfirmed_mappings(
                 tenant_id,
                 "stripe-api".into(),
                 DependentServiceEdge {
+                    business_service_id: Uuid::new_v4(),
                     business_service_name: "Checkout".into(),
                     criticality: "critical".into(),
                     journeys: vec!["Card Payment".into()],
@@ -57,6 +58,7 @@ async fn obs_10_01_dependency_exposure_shows_confirmed_and_unconfirmed_mappings(
                 tenant_id,
                 "stripe-api".into(),
                 DependentServiceEdge {
+                    business_service_id: Uuid::new_v4(),
                     business_service_name: "Subscription Billing".into(),
                     criticality: "high".into(),
                     journeys: vec!["Recurring Renewal".into()],

@@ -562,6 +562,10 @@ export const playgroundCatalog: CatalogRuntime = {
       },
     ];
   },
+  async confirmDependency() {
+    // No wasm route registered for /v1/impact/dependencies yet; nothing to confirm against.
+  },
+  async withdrawDependency() {},
   async review(_tenant, id, environmentClass) {
     const svc = SERVICES.find((s) => s.id === id);
     return svc ? { ...judged(svc, environmentClass), confidence: confidence(), period: period() } : null;

@@ -92,6 +92,7 @@ async fn an_observed_edge_with_no_declared_dependency_is_reported_unconfirmed() 
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "items": [{
                 "caller_name": "checkout-undeclared",
+                "business_service_id": "00000000-0000-0000-0000-00000000c0de",
                 "business_service_name": "Checkout",
                 "criticality": "critical",
                 "journeys": ["Place order"],
@@ -116,6 +117,10 @@ async fn an_observed_edge_with_no_declared_dependency_is_reported_unconfirmed() 
     assert_eq!(edges[0].business_service_name, "Checkout");
     assert_eq!(edges[0].criticality, "critical");
     assert_eq!(edges[0].journeys, vec!["Place order".to_string()]);
+    assert_eq!(
+        edges[0].business_service_id.to_string(),
+        "00000000-0000-0000-0000-00000000c0de"
+    );
     assert!(!edges[0].mapping_confirmed);
     assert_eq!(edges[0].mapping_source, "observed_unconfirmed");
 }
@@ -148,6 +153,7 @@ async fn a_confirmed_edge_is_reported_as_declared() {
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "items": [{
                 "caller_name": "checkout-declared",
+                "business_service_id": "00000000-0000-0000-0000-00000000c0de",
                 "business_service_name": "Checkout",
                 "criticality": "critical",
                 "journeys": [],
@@ -210,6 +216,7 @@ async fn service_exposure_reads_the_subjects_own_catalog_identity() {
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "items": [{
                 "caller_name": "checkout-exposure",
+                "business_service_id": "00000000-0000-0000-0000-00000000c0de",
                 "business_service_name": "Checkout",
                 "criticality": "critical",
                 "journeys": ["Place order"],

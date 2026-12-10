@@ -254,6 +254,9 @@ export interface CatalogRuntime {
   providerGaps(tenant: string, signal?: AbortSignal): Promise<CatalogPage<CatalogProviderGap>>;
   ownerlessAssets(tenant: string, signal?: AbortSignal): Promise<CatalogPage<CatalogAsset>>;
   unregisteredObserved(tenant: string, signal?: AbortSignal): Promise<CatalogUnregisteredObserved[]>;
+  /** Either side's owner may confirm an observed-but-undeclared dependency (OBS-10-09). */
+  confirmDependency(tenant: string, dependentServiceId: string, dependsOnServiceId: string): Promise<void>;
+  withdrawDependency(tenant: string, dependentServiceId: string, dependsOnServiceId: string): Promise<void>;
   review(
     tenant: string,
     id: string,

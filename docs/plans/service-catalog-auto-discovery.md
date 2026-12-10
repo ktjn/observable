@@ -130,11 +130,15 @@ Shipped:
   (`dependency_impact_integration.rs`), including a test proving the catalog is never called when
   nothing is observed.
 
-**Not yet built, deferred as a fast-follow (same precedent as Slice A's "register and bind"):**
-a frontend surface for confirming an unconfirmed edge. The API exists end-to-end; no UI calls it
-yet. `GET /v1/impact/dependencies` is also not yet called by the frontend at all (checked: no
-hits in `apps/frontend/src`), so this fast-follow covers both the new confirm action and wiring
-the existing (now-real) dependency-exposure read into a screen.
+**Fast-follow — done.** Added `business_service_id` to the HTTP response chain (catalog's
+`DependencyExposureItem` → query-api's `CatalogDependencyExposureItem`/`DependentServiceEdge` →
+public `GET /v1/impact/dependencies` response) so the frontend has a target id to confirm against
+— the original response shape had no id, only a name, which wasn't enough to call
+`POST .../confirm`. A new "Services depending on this service" panel on the catalog service
+detail page (`CatalogRecords.tsx`) calls `GET /v1/impact/dependencies?dependency=<operational_name>`
+and offers a Confirm/Withdraw action per row (`useMutation` + query invalidation, same pattern as
+`IncidentDetailPage`'s acknowledge/status actions). Playwright e2e (`catalog.spec.ts`,
+`visual.spec.ts`) and a new Vitest unit test both pass.
 
 ## 4. What this plan deliberately does not do
 

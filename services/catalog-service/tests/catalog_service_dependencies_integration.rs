@@ -60,6 +60,7 @@ async fn undeclared_edge_is_reported_unconfirmed_until_either_owner_confirms_it(
     let items = body["items"].as_array().expect("items");
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["caller_name"], "checkout-svc");
+    assert_eq!(items[0]["business_service_id"], checkout.to_string());
     assert_eq!(items[0]["business_service_name"], "Checkout");
     assert_eq!(items[0]["criticality"], "critical");
     assert_eq!(items[0]["confirmed"], false);

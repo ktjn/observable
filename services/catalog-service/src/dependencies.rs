@@ -128,6 +128,7 @@ struct BindingLookup {
 #[derive(Serialize)]
 pub struct DependencyExposureItem {
     pub caller_name: String,
+    pub business_service_id: Uuid,
     pub business_service_name: String,
     pub criticality: String,
     pub journeys: Vec<String>,
@@ -218,6 +219,7 @@ pub async fn internal_dependency_exposure(
 
         items.push(DependencyExposureItem {
             caller_name: binding.service_name,
+            business_service_id: binding.service_id,
             business_service_name,
             criticality,
             journeys,

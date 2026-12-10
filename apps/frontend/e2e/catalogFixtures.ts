@@ -136,6 +136,11 @@ export async function mockCatalog(page: Page) {
     if (url.pathname === `/v1/review/services/${checkout.id}`) return route.fulfill({ json: body });
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
+  await page.route("**/v1/impact/dependencies**", (route) =>
+    route.fulfill({
+      json: { dependency: "", confirmed_count: 0, unconfirmed_count: 0, immediate_exposure: [] },
+    }),
+  );
   await page.route("**/v1/catalog/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.slice("/v1/catalog".length);
