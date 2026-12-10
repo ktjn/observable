@@ -11,11 +11,9 @@
 //! `docs/superpowers/plans/2026-08-21-github-pages-wasm-playground.md`
 //! section 10.
 
-use slo_core::{
-    EvalResult, SloBurnRateCondition, calculate_burn_rate, evaluate_burn_rate,
-};
 use crate::sql_templates::escape_string_value;
 use serde::Serialize;
+use slo_core::{EvalResult, SloBurnRateCondition, calculate_burn_rate, evaluate_burn_rate};
 
 /// One aggregated row from the playground's DuckDB `spans` table.
 #[derive(serde::Deserialize)]

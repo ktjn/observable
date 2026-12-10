@@ -16,6 +16,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
+use query_core::TopologyParams;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use uuid::Uuid;
@@ -98,6 +99,199 @@ impl DependencyImpactSource for InMemoryDependencyImpactSource {
             .iter()
             .find(|(t, exp)| *t == tenant_id && exp.service_name.eq_ignore_ascii_case(service_name))
             .map(|(_, exp)| exp.clone()))
+    }
+}
+
+/// How far back the live ClickHouse topology is scanned for an edge whose callee matches the
+/// queried dependency. An observed-but-unconfirmed edge needs no separate expiry: once a
+/// dependency stops appearing in this window, it stops being reported at all (OBS-10-09).
+const DEPENDENCY_LOOKBACK_HOURS: i64 = 24;
+
+#[derive(Debug, Deserialize)]
+struct CatalogDependencyExposureItem {
+    /// Not read here; the enriched business identity is what callers of this source need.
+    #[allow(dead_code)]
+    caller_name: String,
+    business_service_name: String,
+    criticality: String,
+    journeys: Vec<String>,
+    confirmed: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct CatalogDependencyExposureResponse {
+    items: Vec<CatalogDependencyExposureItem>,
+}
+
+#[derive(serde::Deserialize, clickhouse::Row)]
+struct TopologyEdgeRow {
+    caller: String,
+    callee: String,
+    #[allow(dead_code)]
+    request_count: u64,
+    #[allow(dead_code)]
+    error_count: u64,
+    #[allow(dead_code)]
+    p95_latency_ns: f64,
+}
+
+/// Real `DependencyImpactSource`: observed edges are read live from ClickHouse span topology
+/// (never persisted — an edge that stops appearing simply stops being reported, with no
+/// separate cleanup needed), enriched and marked confirmed/unconfirmed by observable-catalog's
+/// declared `catalog.service_dependencies`.
+pub struct ClickHouseDependencyImpactSource {
+    pub ch: clickhouse::Client,
+    pub catalog_url: String,
+    pub internal_service_token: String,
+    pub http_client: reqwest::Client,
+}
+
+impl ClickHouseDependencyImpactSource {
+    /// Distinct callers observed in the topology lookback window whose callee is exactly
+    /// `dependency`. Reuses the same two-branch planner (`query_core::planner::QueryPlanner`)
+    /// as `GET /v1/topology`/`discovery.rs::get_topology` rather than a narrower hand-written
+    /// join, so a sparse-`parent_span_id` relationship caught only by the trace-level
+    /// co-occurrence branch is not silently missed here.
+    async fn observed_callers_of(
+        &self,
+        tenant_id: Uuid,
+        dependency: &str,
+    ) -> Result<Vec<String>, ()> {
+        let now_ns = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64;
+        let lookback_ns = (DEPENDENCY_LOOKBACK_HOURS as u64) * 3_600 * 1_000_000_000;
+        let start_ns = now_ns.saturating_sub(lookback_ns);
+
+        let params = TopologyParams {
+            environment: None,
+            from: None,
+            to: None,
+            service: Some(dependency.to_string()),
+        };
+        let plan = query_core::planner::QueryPlanner.plan_topology(&params);
+
+        // Binding order mirrors discovery.rs::get_topology: branch 1 (tenant_id, tenant_id,
+        // start_ns, service, service), then branch 2 with the same shape. No `environment`
+        // filter is applied here, so those optional binds are omitted in both branches.
+        let rows: Vec<TopologyEdgeRow> = self
+            .ch
+            .query(&plan.sql)
+            .bind(tenant_id)
+            .bind(tenant_id)
+            .bind(start_ns)
+            .bind(dependency)
+            .bind(dependency)
+            .bind(tenant_id)
+            .bind(tenant_id)
+            .bind(start_ns)
+            .bind(dependency)
+            .bind(dependency)
+            .fetch_all()
+            .await
+            .map_err(|e| {
+                tracing::error!(error = ?e, "ClickHouse dependency topology query failed");
+            })?;
+
+        let mut callers: Vec<String> = rows
+            .into_iter()
+            .filter(|row| row.callee == dependency)
+            .map(|row| row.caller)
+            .collect();
+        callers.sort();
+        callers.dedup();
+        Ok(callers)
+    }
+
+    async fn dependency_exposure(
+        &self,
+        tenant_id: Uuid,
+        depends_on: &str,
+        caller_names: &[String],
+    ) -> Result<Vec<CatalogDependencyExposureItem>, ()> {
+        if caller_names.is_empty() {
+            return Ok(Vec::new());
+        }
+        let url = format!(
+            "{}/internal/catalog/dependency-exposure",
+            self.catalog_url.trim_end_matches('/')
+        );
+        let response = self
+            .http_client
+            .get(url)
+            .query(&[
+                ("tenant_id", tenant_id.to_string()),
+                ("depends_on", depends_on.to_string()),
+                ("caller_names", caller_names.join(",")),
+            ])
+            .header("X-Internal-Token", &self.internal_service_token)
+            .send()
+            .await
+            .map_err(|e| {
+                tracing::error!(error = ?e, "catalog dependency-exposure call failed");
+            })?;
+        if !response.status().is_success() {
+            tracing::error!(status = %response.status(), "catalog dependency-exposure returned an error");
+            return Err(());
+        }
+        response
+            .json::<CatalogDependencyExposureResponse>()
+            .await
+            .map(|body| body.items)
+            .map_err(|e| {
+                tracing::error!(error = ?e, "catalog dependency-exposure body decode failed");
+            })
+    }
+}
+
+#[async_trait::async_trait]
+impl DependencyImpactSource for ClickHouseDependencyImpactSource {
+    async fn dependents_of(
+        &self,
+        tenant_id: Uuid,
+        dependency: &str,
+    ) -> Result<Vec<DependentServiceEdge>, ()> {
+        let callers = self.observed_callers_of(tenant_id, dependency).await?;
+        let exposure = self
+            .dependency_exposure(tenant_id, dependency, &callers)
+            .await?;
+        Ok(exposure
+            .into_iter()
+            .map(|item| DependentServiceEdge {
+                business_service_name: item.business_service_name,
+                criticality: item.criticality,
+                journeys: item.journeys,
+                mapping_confirmed: item.confirmed,
+                mapping_source: if item.confirmed {
+                    "declared".to_string()
+                } else {
+                    "observed_unconfirmed".to_string()
+                },
+            })
+            .collect())
+    }
+
+    async fn service_exposure(
+        &self,
+        tenant_id: Uuid,
+        service_name: &str,
+    ) -> Result<Option<ServiceBusinessExposure>, ()> {
+        // Self-pairing is only used to read the subject's own catalog identity; `confirmed` is
+        // unused here and is always false (a service cannot declare a dependency on itself).
+        let exposure = self
+            .dependency_exposure(tenant_id, service_name, &[service_name.to_string()])
+            .await?;
+        Ok(exposure
+            .into_iter()
+            .next()
+            .map(|item| ServiceBusinessExposure {
+                service_name: service_name.to_string(),
+                criticality: item.criticality,
+                critical_journeys: item.journeys,
+                // track-business-processes is not yet built; never fabricate a process list.
+                critical_processes: Vec::new(),
+            }))
     }
 }
 

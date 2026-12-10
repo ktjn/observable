@@ -7,6 +7,7 @@
 
 pub mod api;
 pub mod coverage;
+pub mod dependencies;
 pub mod governance;
 pub mod health_inputs;
 pub mod journeys;
@@ -190,6 +191,14 @@ pub fn app(state: CatalogState) -> Router {
             "/v1/catalog/services/{id}/dependencies",
             get(providers::service_dependencies),
         )
+        .route(
+            "/v1/catalog/services/{id}/dependencies/{depends_on_id}/confirm",
+            post(dependencies::confirm_dependency),
+        )
+        .route(
+            "/v1/catalog/services/{id}/dependencies/{depends_on_id}",
+            delete(dependencies::delete_dependency),
+        )
         .route("/v1/catalog/scope", get(journeys::scope))
         .route("/v1/catalog/contexts", get(journeys::contexts))
         .route(
@@ -252,6 +261,10 @@ pub fn app(state: CatalogState) -> Router {
         .route(
             "/internal/catalog/relationships",
             get(relationships::internal_relationships),
+        )
+        .route(
+            "/internal/catalog/dependency-exposure",
+            get(dependencies::internal_dependency_exposure),
         )
         .route(
             "/internal/catalog/assets/{kind}/{external_id}",
