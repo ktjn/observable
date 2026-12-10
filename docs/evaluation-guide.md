@@ -130,6 +130,25 @@ curl -X POST http://localhost:4318/v1/traces \
   }'
 ```
 
+### Using the OpenTelemetry Demo app
+
+The fastest way to see realistic, correlated traces, logs and metrics flowing in: a
+vendored copy of the [OpenTelemetry Demo](https://opentelemetry.io/docs/demo/) (a
+microservices storefront) is wired to send its telemetry straight to this stack's
+`ingest-gateway`.
+
+```bash
+bash scripts/run-otel-demo.sh
+# or: make otel-demo
+```
+
+This starts the main dev stack (if not already running) plus the demo's ~20
+microservices and its load generator, which starts sending traffic immediately. The
+demo's tenant, API key and catalog services are pre-seeded (migrations 034, 084) — no
+manual API key setup needed for this path. Sign in at http://localhost:5173 and switch
+to the **otel-demo** tenant to see data arrive. Stop everything with
+`bash scripts/run-otel-demo.sh --down`.
+
 ### Using Prometheus Remote Write
 
 ```bash

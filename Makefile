@@ -1,10 +1,16 @@
-.PHONY: demo-build demo dev dev-infra dev-down reset-volumes db-migrate test lint smoke-test ci doctor
+.PHONY: demo-build demo otel-demo otel-demo-down dev dev-infra dev-down reset-volumes db-migrate test lint smoke-test ci doctor
 
 demo-build:
 	bash scripts/demo-build.sh observable:demo-local
 
 demo:
 	docker run --rm --name observable-demo -p 127.0.0.1:8080:8080 -p 127.0.0.1:4317:4317 -p 127.0.0.1:4318:4318 -v observable-demo-data:/data observable:demo-local
+
+otel-demo:
+	bash scripts/run-otel-demo.sh
+
+otel-demo-down:
+	bash scripts/run-otel-demo.sh --down
 
 dev:
 	docker compose rm -sf postgres-setup clickhouse-setup
