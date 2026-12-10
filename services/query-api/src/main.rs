@@ -112,8 +112,20 @@ async fn main() -> anyhow::Result<()> {
         Arc::new(transactions::InMemoryTransactionSource::default());
     let tx_audit: Arc<dyn transactions::TransactionAuditSink> =
         Arc::new(transactions::InMemoryTransactionAuditSink::default());
-    let impact_source: Arc<dyn impact::DependencyImpactSource> =
-        Arc::new(impact::InMemoryDependencyImpactSource::default());
+    let impact_source: Arc<dyn impact::DependencyImpactSource> = match std::env::var("CATALOG_URL")
+    {
+        Ok(catalog) if !catalog.trim().is_empty() => {
+            Arc::new(impact::ClickHouseDependencyImpactSource {
+                ch: ch.clone(),
+                catalog_url: catalog,
+                internal_service_token: internal_service_token.clone(),
+                http_client: reqwest::Client::builder()
+                    .timeout(std::time::Duration::from_secs(5))
+                    .build()?,
+            })
+        }
+        _ => Arc::new(impact::InMemoryDependencyImpactSource::default()),
+    };
     let business_health_source: Arc<dyn business_health::BusinessHealthSource> =
         Arc::new(business_health::InMemoryBusinessHealthSource::default());
     let state = traces::AppState {

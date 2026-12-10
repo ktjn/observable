@@ -116,4 +116,17 @@ domain catalog {
     journeyId?: uuid
     function: string
   }
+
+  // A confirmed service-to-service dependency (table catalog.service_dependencies, migration
+  // 096; part of the coverage-record data model). An observed-but-unconfirmed edge is never
+  // stored as this entity -- it is recomputed live from telemetry topology on each read.
+  // Mirrors a future dependencies.rs ServiceDependencyRow.
+  @wire(json.fieldCase: "snake_case")
+  entity ServiceDependency @ 1 (additive) {
+    @key id: uuid
+    dependentServiceId: uuid
+    dependsOnServiceId: uuid
+    confirmedBy: uuid
+    confirmedAt: timestamp
+  }
 }

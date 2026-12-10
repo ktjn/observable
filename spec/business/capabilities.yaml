@@ -154,9 +154,22 @@ capabilities:
   - misattributed_cause
   - lost_investigation_context
 - id: map-dependencies-and-impact
-  version: 0.1.0
+  version: 0.2.0
   status: specified
-  description: 'Understand the blast radius and prioritize what matters. Planned provider: observable-catalog, domain service-model (not yet built).'
+  interface:
+    # OBS-10-01/02/07: confirmed/unconfirmed dependency exposure and business-weighted impact
+    # priority, read with the caller's credential against live observed topology and the
+    # catalog's declared dependencies. OBS-10-09: either side's owner may confirm an
+    # observed-but-undeclared edge; unconfirmed edges age out of the observed set on their own
+    # once the dependency stops appearing in the topology lookback window (no persisted
+    # suggestion to expire).
+    operation: GET /v1/impact/dependencies?dependency=, POST /v1/impact/assess, POST /v1/catalog/services/{id}/dependencies/{depends_on_id}/confirm, DELETE /v1/catalog/services/{id}/dependencies/{depends_on_id}, GET /internal/catalog/dependency-exposure?tenant_id=&depends_on=&caller_names=
+    auth: oidc_session
+    idempotent: true
+    errors:
+      unknown_dependency: unconfirmed
+      overstated_impact_precision: estimate_label_required
+  description: 'Understand the blast radius and prioritize what matters. Provider: observable-catalog, domain service-model (declared-dependency confirmation and storage; the dependency-exposure and impact-assessment reads run in the observable-query binary against live ClickHouse topology for store-telemetry access, same cross-binary pattern as its other test evidence already recorded here).'
   postconditions:
   - blast_radius_identified
   invariants:

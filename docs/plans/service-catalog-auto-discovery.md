@@ -87,28 +87,54 @@ create-service UI form exists anywhere in the frontend today (service creation i
 separate feature and would need its own scoping — adding it here would have exceeded "surface the
 existing discovery data" into "build service registration UI," a materially larger change.
 
-### Slice B — dependency graph wiring (`map-dependencies-and-impact`)
+### Slice B — dependency graph wiring (`map-dependencies-and-impact`) — backend done
 
-- Add `catalog.declared_dependencies` (new migration): `(tenant_id, service_id,
-  depends_on_service_id, declared_by, declared_at)` — an explicit owner-asserted dependency,
-  separate from the provider-dependency tables already present.
-- Add a real `DependencyImpactSource` implementation (new type, e.g.
-  `CatalogBackedDependencyImpactSource`) in query-api that:
-  1. Calls `plan_topology`'s existing ClickHouse query to get observed `(caller, callee)` edges.
-  2. Resolves each side through the catalog's bindings (internal read, same pattern as
-     `fetch_service_catalog_enrichment`) to a `business_service_name` + criticality + journeys.
-  3. Calls the new `declared_dependencies` read to get the declared edge set.
-  4. Feeds both sets into the already-tested `flag_undeclared_dependencies`: edges present in
-     observed but absent from declared get `mapping_confirmed: false, mapping_source:
-     "observed_unconfirmed"`; edges present in both get `mapping_confirmed: true, mapping_source:
-     "declared"`.
-- Replace `InMemoryDependencyImpactSource::default()` in `main.rs` production wiring with this
-  implementation; keep `InMemoryDependencyImpactSource` for unit/integration tests only (it
-  already has `#[allow(dead_code)] pub fn new(...)` for that purpose).
-- Web: surface `mapping_status: "unconfirmed"` edges in the dependency/impact view with an
-  owner-confirmation action that writes to `declared_dependencies` (the only mutation this slice
-  adds) — this is the OBS-10-09 "flagged for owner confirmation" UX, not currently wired to any
-  screen.
+Two corrections from the original plan, found before writing code:
+
+1. **COMP-03 budget.** `observable-catalog`'s migration-053 comment records a deliberate
+   four-data-model discipline ("coverage-record... folded in... so the catalog stays within four
+   owned data models"). A fifth top-level `declared-dependency` data model would contradict that,
+   even though no `context_budget.max_owns_data` is numerically set for this component in
+   `spec/system.yaml` (so nothing would have mechanically failed). Folded the new fields into the
+   existing `coverage-record` data model instead (`spec/system.yaml`, `models/catalog.mdl`
+   `ServiceDependency` entity) — same precedent as assets being folded into coverage-record in S7.
+2. **No persisted "observed" edges, so no expiry job needed.** Rather than storing observed edges
+   and sweeping stale ones, `ClickHouseDependencyImpactSource::observed_callers_of`
+   (`services/query-api/src/impact.rs`) recomputes them live from the ClickHouse topology lookback
+   window (24h, reusing `query_core::planner::QueryPlanner::plan_topology`, the same two-branch
+   query as `GET /v1/topology`) on every read. This satisfies the "auto-expire" decision for free:
+   an edge that stops appearing in telemetry simply stops being returned, with no cleanup job,
+   no staleness threshold to tune, and no risk of a stale suggestion surviving past its relevance.
+
+Shipped:
+
+- `catalog.service_dependencies` (migration 096): stores only **confirmed** edges —
+  `(tenant_id, dependent_service_id, depends_on_service_id, confirmed_by, confirmed_at)`.
+- `POST /v1/catalog/services/{id}/dependencies/{depends_on_id}/confirm` and
+  `DELETE /v1/catalog/services/{id}/dependencies/{depends_on_id}` (`catalog-service/src/dependencies.rs`):
+  either side's owner may confirm or withdraw (per your "either side" decision); both services
+  must be readable by the caller (existence-hiding applies to both ends); self-dependency rejected.
+- `GET /internal/catalog/dependency-exposure` (internal token): resolves observed telemetry
+  caller names to catalog business identity (name, criticality, critical journeys) and reports
+  confirmed/unconfirmed for a given `depends_on` name. A caller name with no catalog binding is
+  omitted, never fabricated (OBS-10-01 negative).
+- `ClickHouseDependencyImpactSource` (`query-api/src/impact.rs`) replaces the always-empty
+  `InMemoryDependencyImpactSource::default()` production wiring in `main.rs` (gated on
+  `CATALOG_URL` being set, same pattern as `review::ReviewProviders`/`investigation::InvestigationProviders`).
+  `service_exposure` reuses the same catalog endpoint self-paired to read the subject's own
+  identity; `critical_processes` stays empty (`track-business-processes` is not built — never
+  fabricated).
+- Tests: 6 catalog-service Testcontainers-Postgres integration tests
+  (`catalog_service_dependencies_integration.rs`) and 4 query-api tests against real
+  Testcontainers-ClickHouse plus a `wiremock` catalog double
+  (`dependency_impact_integration.rs`), including a test proving the catalog is never called when
+  nothing is observed.
+
+**Not yet built, deferred as a fast-follow (same precedent as Slice A's "register and bind"):**
+a frontend surface for confirming an unconfirmed edge. The API exists end-to-end; no UI calls it
+yet. `GET /v1/impact/dependencies` is also not yet called by the frontend at all (checked: no
+hits in `apps/frontend/src`), so this fast-follow covers both the new confirm action and wiring
+the existing (now-real) dependency-exposure read into a screen.
 
 ## 4. What this plan deliberately does not do
 
@@ -121,31 +147,30 @@ existing discovery data" into "build service registration UI," a materially larg
 
 ## 5. Sequencing and prerequisites
 
-1. **Slice A — done** (frontend-only; no spec, data model, or backend contract change was
-   needed, so no FEATURE.md impact/spec-edit cycle applied — only an existing read endpoint
-   gained a frontend consumer).
-2. **Slice B — spec first:** update `spec/business/capabilities.yaml`'s
-   `map-dependencies-and-impact` description (remove "not yet built"), add the
-   `catalog.declared_dependencies` data model to `spec/system.yaml`, and get explicit
-   requirement/test approval per `system-spec/FEATURE.md` before touching code (AGENTS.md
-   "Before Starting Any Implementation Task") — this slice does add a new table and a new
-   production data-source implementation, so the full flow applies.
-3. One component per PR (catalog changes separate from query-api changes), with its own
-   Testcontainers integration test (catalog-service touches Postgres; query-api touches
-   ClickHouse — both are real-dependency boundaries under the Testcontainers mandate).
-4. Run `bash scripts/check-breaking-changes.sh` if `DependencyImpactSource`'s trait signature
-   changes (it should not need to — only the implementation changes).
+1. **Slice A — done.**
+2. **Slice B backend — done.** Spec updated first (`spec/business/capabilities.yaml`,
+   `spec/system.yaml`, `models/catalog.mdl`) and `bash scripts/spec-gate.sh` passed before
+   implementation; `bash scripts/check-breaking-changes.sh origin/main HEAD` passed (no existing
+   model/projection version was retyped). No new ADR: this implements a capability already
+   listed under `observable-catalog`'s `provides` in `spec/system.yaml`, with no new component,
+   ownership change, or authorization-model change.
+3. **Slice B frontend — not started** (fast-follow, see above).
 
-## 6. Open decisions (need an answer before implementation starts)
+## 6. Decisions
 
-- **Confirmation authority:** who may confirm/reject an unconfirmed dependency edge — the
-  dependent service's owner, the depended-on service's owner, or either? Affects the
-  `declared_dependencies` write-authorization rule in catalog-service.
-- **Retention of resolved-unconfirmed edges:** when an observed edge disappears from telemetry
-  (traffic stopped), does the suggestion expire automatically or require explicit dismissal?
-  Mirrors the already-settled "estimated_impact_labeled_as_estimate" pattern but needs its own
-  decision for discovery staleness.
-- **Cross-tenant/external callees:** `plan_topology` edges where the callee is outside any bound
-  service (e.g., third-party API) should route to `manage-providers`, not
-  `declared_dependencies` — needs a disambiguation rule (likely: unresolvable callee falls back to
-  "external, unmapped" rather than silently entering the service-dependency suggestion list).
+Resolved before implementation:
+
+- **Confirmation authority: either side's owner.** Both services must be readable by the caller;
+  write access to either is sufficient (`require_write_on_either_service`,
+  `catalog-service/src/dependencies.rs`).
+- **Staleness: auto-expire — solved structurally, not with a timer.** No "observed" edge is ever
+  persisted, so there is nothing to expire. See the design note under Slice B above.
+- **External/unresolvable callees: route to `manage-providers`.** Not yet implemented — the
+  endpoints shipped in this slice (`GET /v1/impact/dependencies?dependency=`,
+  `POST /v1/impact/assess`) already accepted a provider name in `dependency`/`affected_service`
+  before this change (per `impact.rs`'s original module doc comment), so no new routing code was
+  needed to satisfy existing calls. A *dedicated discovery sweep* that walks all topology edges
+  tenant-wide and classifies each unresolved callee as a `manage-providers` gap is a separate,
+  larger feature (iterating the full topology rather than one named dependency at a time) and is
+  not part of this slice's scope — it was the one piece of the original three-decision set that
+  turned out not to be needed for the bug this slice fixes.
