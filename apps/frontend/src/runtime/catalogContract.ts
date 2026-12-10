@@ -85,6 +85,17 @@ export interface CatalogProviderGap {
   dependent?: CatalogDependent;
 }
 
+/** A telemetry identity observed in ingestion with no matching registered service or alias
+ * (`catalog.observed_unregistered`, OBS-02-07). Not yet a catalog record. */
+export interface CatalogUnregisteredObserved {
+  id: string;
+  operational_name: string;
+  component_kind: string;
+  proposed_owner_kind?: string;
+  proposed_owner_id?: string;
+  last_observed_at: string;
+}
+
 export interface CatalogAsset {
   kind: string;
   external_id: string;
@@ -242,6 +253,7 @@ export interface CatalogRuntime {
   provider(tenant: string, id: string, signal?: AbortSignal): Promise<CatalogProviderRecord | null>;
   providerGaps(tenant: string, signal?: AbortSignal): Promise<CatalogPage<CatalogProviderGap>>;
   ownerlessAssets(tenant: string, signal?: AbortSignal): Promise<CatalogPage<CatalogAsset>>;
+  unregisteredObserved(tenant: string, signal?: AbortSignal): Promise<CatalogUnregisteredObserved[]>;
   review(
     tenant: string,
     id: string,

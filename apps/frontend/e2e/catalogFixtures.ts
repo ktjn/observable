@@ -150,6 +150,22 @@ export async function mockCatalog(page: Page) {
           total: 1,
         },
       });
+    if (path === "/exceptions")
+      return route.fulfill({
+        json: {
+          items: [],
+          total: 0,
+          journeys: [],
+          unregistered_observed: [
+            {
+              id: "observed-1",
+              operational_name: "legacy-session-cache",
+              component_kind: "service",
+              last_observed_at: "2026-12-01T00:00:00Z",
+            },
+          ],
+        },
+      });
     if (path === "/gaps")
       return route.fulfill({
         json: {

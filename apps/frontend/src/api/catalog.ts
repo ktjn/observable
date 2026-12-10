@@ -1,4 +1,8 @@
-import { catalogPageSize, type CatalogRuntime } from "../runtime/catalogContract";
+import {
+  catalogPageSize,
+  type CatalogRuntime,
+  type CatalogUnregisteredObserved,
+} from "../runtime/catalogContract";
 
 async function get<T>(
   _tenant: string,
@@ -57,6 +61,14 @@ export const httpCatalog: CatalogRuntime = {
   provider: (tenant, id, signal) => record(tenant, `providers/${encodeURIComponent(id)}`, signal),
   providerGaps: (tenant, signal) => get(tenant, "providers/gaps", signal),
   ownerlessAssets: (tenant, signal) => get(tenant, "assets?ownerless=true", signal),
+  unregisteredObserved: async (tenant, signal) => {
+    const response = await get<{ unregistered_observed: CatalogUnregisteredObserved[] }>(
+      tenant,
+      "exceptions",
+      signal,
+    );
+    return response.unregistered_observed;
+  },
   // The service review is composed by observable-query from catalog, health and objectives.
   review: (tenant, id, environmentClass, signal) =>
     record(

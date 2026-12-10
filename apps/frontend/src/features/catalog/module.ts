@@ -7,6 +7,7 @@ export const catalogViews = [
   { id: "review", label: "Service review" },
   { id: "coverage", label: "Coverage" },
   { id: "gaps", label: "Gaps" },
+  { id: "discovered", label: "Discovered services" },
   { id: "providers", label: "Providers" },
   { id: "assets", label: "Ownerless assets" },
 ] as const;
