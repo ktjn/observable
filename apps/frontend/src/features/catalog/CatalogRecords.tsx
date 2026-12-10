@@ -5,9 +5,13 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { getRouteApi, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getDependencyExposure, type DependencyExposureItem } from "../../api/impact";
+import { Button } from "../../components/ui/button";
 import { DlRow } from "../../components/ui/dl-row";
 import { EmptyState } from "../../components/ui/empty-state";
 import { Panel } from "../../components/ui/panel";
+import { useRuntime } from "../../hooks/useRuntime";
 import type { CatalogServiceRecord, EnvironmentClass, ServiceReview } from "../../runtime/catalogContract";
 
 type ReviewHealth = NonNullable<ServiceReview["health"]>;
@@ -143,6 +147,13 @@ function ServiceRecord({ service }: { service: CatalogServiceRecord }) {
       <Panel title="Health and expectations">
         <ServiceReviewPanel serviceId={service.id} />
       </Panel>
+      <Panel title="Services depending on this service">
+        {service.operational_name ? (
+          <ServiceDependents serviceId={service.id} dependsOnName={service.operational_name} />
+        ) : (
+          <p>No telemetry identity is bound to this service.</p>
+        )}
+      </Panel>
       <Panel title="Business outcomes">
         <CatalogTable
           title="Business outcomes"
@@ -212,6 +223,67 @@ function ServiceAssessment({ serviceId }: { serviceId: string }) {
         )
       }
     </CatalogResult>
+  );
+}
+
+function ServiceDependents({ serviceId, dependsOnName }: { serviceId: string; dependsOnName: string }) {
+  const { catalog } = useRuntime();
+  const { tenantId } = useTenantContext();
+  const queryClient = useQueryClient();
+  const queryKey = ["catalog", "dependents", tenantId, dependsOnName] as const;
+
+  const query = useQuery({
+    queryKey,
+    queryFn: () => getDependencyExposure(dependsOnName),
+    retry: false,
+    gcTime: 0,
+  });
+
+  const toggle = useMutation({
+    mutationFn: (item: DependencyExposureItem) =>
+      item.mapping_status === "confirmed"
+        ? catalog.withdrawDependency(tenantId, item.business_service_id, serviceId)
+        : catalog.confirmDependency(tenantId, item.business_service_id, serviceId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
+  if (query.isPending) return <p>Loading dependents…</p>;
+  if (query.isError) return <p>Dependents could not be loaded.</p>;
+
+  const items = query.data?.immediate_exposure ?? [];
+  if (items.length === 0) {
+    return <p>No services observed depending on this service.</p>;
+  }
+
+  return (
+    <CatalogTable
+      title="Services depending on this service"
+      headings={["Business service", "Criticality", "Journeys", "Mapping", "Action"]}
+      rows={items.map((item) => {
+        const pending =
+          toggle.isPending && toggle.variables?.business_service_id === item.business_service_id;
+        const confirmed = item.mapping_status === "confirmed";
+        return {
+          id: item.business_service_id,
+          cells: [
+            <ServiceLink id={item.business_service_id}>{item.business_service_name}</ServiceLink>,
+            labelOf(item.criticality),
+            item.journeys.join(", ") || "—",
+            confirmed ? "Confirmed" : "Unconfirmed (observed)",
+            <Button
+              variant="secondary"
+              disabled={pending}
+              onClick={() => toggle.mutate(item)}
+              aria-label={`${confirmed ? "Withdraw" : "Confirm"} dependency from ${item.business_service_name}`}
+            >
+              {pending ? "Saving…" : confirmed ? "Withdraw" : "Confirm"}
+            </Button>,
+          ],
+        };
+      })}
+    />
   );
 }
 

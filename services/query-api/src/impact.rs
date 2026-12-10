@@ -25,6 +25,7 @@ use crate::middleware::auth::TenantContext;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DependentServiceEdge {
+    pub business_service_id: Uuid,
     pub business_service_name: String,
     pub criticality: String,
     pub journeys: Vec<String>,
@@ -112,6 +113,7 @@ struct CatalogDependencyExposureItem {
     /// Not read here; the enriched business identity is what callers of this source need.
     #[allow(dead_code)]
     caller_name: String,
+    business_service_id: Uuid,
     business_service_name: String,
     criticality: String,
     journeys: Vec<String>,
@@ -259,6 +261,7 @@ impl DependencyImpactSource for ClickHouseDependencyImpactSource {
         Ok(exposure
             .into_iter()
             .map(|item| DependentServiceEdge {
+                business_service_id: item.business_service_id,
                 business_service_name: item.business_service_name,
                 criticality: item.criticality,
                 journeys: item.journeys,
@@ -302,6 +305,7 @@ pub struct DependencyExposureQuery {
 
 #[derive(Debug, Serialize)]
 pub struct DependencyExposureItem {
+    pub business_service_id: Uuid,
     pub business_service_name: String,
     pub criticality: String,
     pub journeys: Vec<String>,
@@ -351,6 +355,7 @@ pub async fn get_dependency_exposure(
                 "unconfirmed".to_string()
             };
             DependencyExposureItem {
+                business_service_id: e.business_service_id,
                 business_service_name: e.business_service_name,
                 criticality: e.criticality,
                 journeys: e.journeys,

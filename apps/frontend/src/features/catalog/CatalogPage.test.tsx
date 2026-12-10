@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { TimeDisplayProvider } from "../../lib/timeDisplay";
@@ -74,6 +74,11 @@ vi.mock("../../hooks/useReadonlyViewSubscription", () => ({
   useReadonlyViewSubscription: () => ({ status: "connected", lastUpdatedAt: null }),
 }));
 
+const getDependencyExposureMock = vi.fn();
+vi.mock("../../api/impact", () => ({
+  getDependencyExposure: (...args: unknown[]) => getDependencyExposureMock(...args),
+}));
+
 const catalogMock: Partial<CatalogRuntime> = {
   services: vi.fn(),
   service: vi.fn(),
@@ -85,6 +90,8 @@ const catalogMock: Partial<CatalogRuntime> = {
   providerGaps: vi.fn(),
   ownerlessAssets: vi.fn(),
   unregisteredObserved: vi.fn(),
+  confirmDependency: vi.fn(),
+  withdrawDependency: vi.fn(),
   review: vi.fn(),
   reviews: vi.fn(),
   overview: vi.fn(),
@@ -110,6 +117,12 @@ describe("Catalog Phase 2 upgrades", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSearch = {};
+    getDependencyExposureMock.mockResolvedValue({
+      dependency: "",
+      confirmed_count: 0,
+      unconfirmed_count: 0,
+      immediate_exposure: [],
+    });
     vi.mocked(catalogMock.services ?? vi.fn()).mockResolvedValue({
       items: [
         {
@@ -279,6 +292,54 @@ describe("Catalog Phase 2 upgrades", () => {
 
     const apmLink = await screen.findByRole("link", { name: /Open telemetry & APM/i });
     expect(apmLink).toHaveAttribute("href", "/services/checkout-svc");
+  });
+
+  test("CatalogServicePage lists dependents and confirms an unconfirmed edge", async () => {
+    vi.mocked(catalogMock.service ?? vi.fn()).mockResolvedValue({
+      id: "payments-id",
+      business_name: "Payments",
+      operational_name: "payments-svc",
+      domain: "Commerce",
+      criticality: "critical",
+      lifecycle: "live",
+      description: "",
+      support_route: "",
+      aliases: [],
+      owners: [],
+      outcomes: [],
+      exceptions: [],
+    });
+    vi.mocked(catalogMock.assessment ?? vi.fn()).mockResolvedValue(null);
+    vi.mocked(catalogMock.review ?? vi.fn()).mockResolvedValue(null);
+    getDependencyExposureMock.mockResolvedValue({
+      dependency: "payments-svc",
+      confirmed_count: 0,
+      unconfirmed_count: 1,
+      immediate_exposure: [
+        {
+          business_service_id: "checkout-id",
+          business_service_name: "Checkout",
+          criticality: "critical",
+          journeys: ["Place order"],
+          mapping_status: "unconfirmed",
+          mapping_source: "observed_unconfirmed",
+        },
+      ],
+    });
+    vi.mocked(catalogMock.confirmDependency ?? vi.fn()).mockResolvedValue(undefined);
+
+    render(wrap(<CatalogServicePage />));
+
+    expect(await screen.findByRole("link", { name: "Checkout" })).toBeInTheDocument();
+    expect(getDependencyExposureMock).toHaveBeenCalledWith("payments-svc");
+    expect(screen.getByText("Unconfirmed (observed)")).toBeInTheDocument();
+
+    const confirmButton = screen.getByRole("button", { name: "Confirm dependency from Checkout" });
+    fireEvent.click(confirmButton);
+
+    await waitFor(() =>
+      expect(catalogMock.confirmDependency).toHaveBeenCalledWith("t-1", "checkout-id", "payments-id"),
+    );
   });
 
   test("CatalogServicePage formats latency objectives in ms instead of percentage", async () => {

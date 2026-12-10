@@ -41,6 +41,17 @@ async function record<T>(
   }
 }
 
+async function send(method: "POST" | "DELETE", path: string): Promise<void> {
+  const response = await fetch(`/v1/catalog/${path}`, {
+    method,
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!response.ok) {
+    throw new CatalogHttpError(response.status);
+  }
+}
+
 function paging(offset: number) {
   return new URLSearchParams({ offset: String(offset), limit: String(catalogPageSize) });
 }
@@ -69,6 +80,16 @@ export const httpCatalog: CatalogRuntime = {
     );
     return response.unregistered_observed;
   },
+  confirmDependency: (_tenant, dependentServiceId, dependsOnServiceId) =>
+    send(
+      "POST",
+      `services/${encodeURIComponent(dependentServiceId)}/dependencies/${encodeURIComponent(dependsOnServiceId)}/confirm`,
+    ),
+  withdrawDependency: (_tenant, dependentServiceId, dependsOnServiceId) =>
+    send(
+      "DELETE",
+      `services/${encodeURIComponent(dependentServiceId)}/dependencies/${encodeURIComponent(dependsOnServiceId)}`,
+    ),
   // The service review is composed by observable-query from catalog, health and objectives.
   review: (tenant, id, environmentClass, signal) =>
     record(
