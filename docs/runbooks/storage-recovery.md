@@ -8,14 +8,14 @@ This runbook guides operators through diagnosing and resolving telemetry storage
 
 Use this runbook when:
 - `storage-writer` reports continuous write failures, retries, or ClickHouse timeout errors.
-- Consumer lag on Redpanda topic `telemetry.normalized.v1` increases steadily.
+- Consumer lag on the Apache Iggy topic `telemetry.normalized.v1` increases steadily.
 - ClickHouse queries time out or fail with read-only/disk full errors.
 - `observable-query` or `observable-alerting` report 500/503 querying `observable.spans` or `observable.metric_points`.
 
 ## Architecture Context
 
 ```
-Redpanda: `telemetry.normalized.v1`
+Apache Iggy: `telemetry.normalized.v1`
           |
           v (consumer group: storage-writer)
   [storage-writer]  (:4320)
@@ -31,8 +31,8 @@ Redpanda: `telemetry.normalized.v1`
 
 1. `storage-writer` buffers batches from `telemetry.normalized.v1` by count and interval.
 2. Writes are idempotent and deduplicated per batch token.
-3. Redpanda consumer offsets are committed **only after** ClickHouse acknowledges the write.
-4. If ClickHouse is down, `storage-writer` retries infinitely without dropping data, relying on Redpanda topic retention as the durable buffer.
+3. Apache Iggy consumer offsets are committed **only after** ClickHouse acknowledges the write.
+4. If ClickHouse is down, `storage-writer` retries infinitely without dropping data, relying on the Apache Iggy topic's `persisted` durability as the durable buffer.
 
 ## Immediate Triage
 
@@ -44,7 +44,7 @@ Redpanda: `telemetry.normalized.v1`
 
 2. **Check consumer lag on `telemetry.normalized.v1`**:
    ```bash
-   kubectl exec -n observable -it deploy/redpanda -- rpk group describe storage-writer
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" consumer-group get observable telemetry.normalized.v1 storage-writer
    ```
 
 3. **Check ClickHouse cluster liveness and disk space**:
@@ -97,7 +97,7 @@ Redpanda: `telemetry.normalized.v1`
    ```
 3. Monitor `storage_writer_batches_written_total` and watch consumer lag decrease:
    ```bash
-   kubectl exec -n observable -it deploy/redpanda -- rpk group describe storage-writer
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" consumer-group get observable telemetry.normalized.v1 storage-writer
    ```
 4. Once lag returns to near-zero, scale `storage-writer` back to standard replica count (2).
 

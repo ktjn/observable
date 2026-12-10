@@ -1,6 +1,6 @@
 # Dependency Outage and Bounded Degradation Runbook
 
-**Incident class:** Temporary outage of PostgreSQL, ClickHouse, or Redpanda
+**Incident class:** Temporary outage of PostgreSQL, ClickHouse, or Apache Iggy
 
 This runbook defines the bounded-degradation behavior of the Observable platform during dependency outages and provides step-by-step procedures for safe recovery without data loss.
 
@@ -8,8 +8,8 @@ This runbook defines the bounded-degradation behavior of the Observable platform
 
 | Failed Dependency | Ingestion Impact | Query API Impact | Alerting Impact | Admin / Auth Impact |
 | :--- | :--- | :--- | :--- | :--- |
-| **ClickHouse** | Buffered in Redpanda (`telemetry.normalized.v1`); no data lost up to topic retention (24h default) | Returns 503 on trace/log/metric queries | Suspended evaluations; no false recoveries fired | Normal (runs on PostgreSQL) |
-| **Redpanda** | Fails closed (503); clients/collectors buffer and retry | Traces/logs already in ClickHouse remain queryable | Normal (reads directly from ClickHouse) | Normal (runs on PostgreSQL) |
+| **ClickHouse** | Buffered in Apache Iggy (`telemetry.normalized.v1`); no data lost (`telemetry.normalized.v1` has unlimited message expiry by default — see `docs/resource-requirements.md`) | Returns 503 on trace/log/metric queries | Suspended evaluations; no false recoveries fired | Normal (runs on PostgreSQL) |
+| **Apache Iggy** | Fails closed (503); clients/collectors buffer and retry | Traces/logs already in ClickHouse remain queryable | Normal (reads directly from ClickHouse) | Normal (runs on PostgreSQL) |
 | **PostgreSQL** | Ingest continues if API keys are cached in `auth-service` | Core queries function (zero PG dependency); audit events buffer in memory | Suspends rule/SLO updates; evaluates active rules | Login and tenant CRUD return 503 |
 | **OpenFGA** | No impact | Normal query operations succeed; admin checks fail closed | Internal rule evaluations continue | Mutating admin operations return 500/403 |
 | **Zitadel** | Ingest via API keys unaffected | Active user sessions valid until expiration | No impact | New user logins and OIDC callbacks return 503 |
@@ -51,30 +51,28 @@ This runbook defines the bounded-degradation behavior of the Observable platform
 4. Verify `storage-writer` drains the backlog from `telemetry.normalized.v1`:
    ```bash
    kubectl logs -n observable deploy/storage-writer --tail=50
-   kubectl exec -n observable -it deploy/redpanda -- rpk group describe storage-writer
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" consumer-group get observable telemetry.normalized.v1 storage-writer
    ```
 5. Confirm query API resumes serving without container restart:
    ```bash
    curl -fsS http://localhost:8090/v1/traces?limit=1
    ```
 
-### 2. Redpanda Outage Recovery
+### 2. Apache Iggy Outage Recovery
 
-**When Redpanda recovers after an outage**:
+**When Apache Iggy recovers after an outage**:
 
-1. Verify broker cluster health:
+1. Verify broker health:
    ```bash
-   kubectl exec -n observable -it deploy/redpanda -- rpk cluster info
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" ping
    ```
-2. Verify all three telemetry topics exist and partitions are healthy:
+2. Verify all telemetry topics exist:
    ```bash
-   kubectl exec -n observable -it deploy/redpanda -- rpk topic list
+   kubectl exec -n observable -it statefulset/iggy -- iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" topic list observable
    ```
-3. If topics were wiped during an unclean broker loss, recreate them immediately:
+3. If the data directory was wiped during an unclean broker loss (pre-1.0 upgrade procedure, or a lost PVC), rerun the `iggy-setup` provisioning Job to recreate the stream, topics (with `persisted` durability on the two telemetry topics), and per-service users:
    ```bash
-   kubectl exec -n observable -it deploy/redpanda -- rpk topic create telemetry.raw.v1 -p 3
-   kubectl exec -n observable -it deploy/redpanda -- rpk topic create telemetry.normalized.v1 -p 3
-   kubectl exec -n observable -it deploy/redpanda -- rpk topic create deployment.markers.v1 -p 1
+   kubectl create job --from=job/iggy-setup iggy-setup-$(date +%s) -n observable
    ```
 4. Restart ingest gateway and stream processor:
    ```bash
@@ -110,7 +108,7 @@ If the entire cluster was shut down or restarted, follow this strict dependency 
 
 ```
 Step 1: Storage Infrastructure
-        PostgreSQL  -->  ClickHouse  -->  Redpanda
+        PostgreSQL  -->  ClickHouse  -->  Apache Iggy
 
 Step 2: Identity & Authorization
         Zitadel  -->  OpenFGA

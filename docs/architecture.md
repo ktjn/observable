@@ -13,12 +13,12 @@ Clients (OTLP gRPC/HTTP, Prom Remote Write)
 ┌──────────────────┐
 │  ingest-gateway  │ ── API-key auth, rate limiting, validation
 └──────────────────┘
-    │ (Redpanda topic: telemetry.raw.v1)
+    │ (Apache Iggy topic: telemetry.raw.v1)
     ▼
 ┌──────────────────┐
 │ stream-processor │ ── Normalization, PII scrubbing, span metrics
 └──────────────────┘
-    │ (Redpanda topic: telemetry.normalized.v1)
+    │ (Apache Iggy topic: telemetry.normalized.v1)
     ▼
 ┌──────────────────┐
 │  storage-writer  │ ── Idempotent batch writes to ClickHouse
@@ -49,11 +49,11 @@ Clients (OTLP gRPC/HTTP, Prom Remote Write)
 
 1. **Ingestion**: Clients send OTLP or Prometheus Remote Write to
    `ingest-gateway`. The gateway validates API keys with `auth-service`, enforces rate limits,
-   and publishes validated envelopes to the `telemetry.raw.v1` Redpanda topic.
+   and publishes validated envelopes to the `telemetry.raw.v1` Apache Iggy topic.
 
 2. **Processing**: `stream-processor` consumes from `telemetry.raw.v1`, normalizes
    records, scrubs PII, computes span-derived metrics, and publishes normalized batches to
-   the `telemetry.normalized.v1` Redpanda topic.
+   the `telemetry.normalized.v1` Apache Iggy topic.
 
 3. **Storage**: `storage-writer` consumes from `telemetry.normalized.v1` and inserts
    batches into ClickHouse tables (`spans`, `logs`, `metric_points`), committing offsets only
@@ -77,7 +77,7 @@ Clients (OTLP gRPC/HTTP, Prom Remote Write)
 |-------|----------|
 | **ClickHouse** | Spans, logs, metric data points. Column-oriented storage optimized for time-range queries. Governed by `observable-store-clickhouse`. |
 | **PostgreSQL** | Partitioned into isolated component-owned schemas with dedicated credentials and zero cross-schema foreign keys: `auth` (users, sessions, API keys), `control` (tenants, config, dashboards, markers, change events), and `alerting` (alert rules, SLOs, firings, incidents). |
-| **Redpanda** | Durable streaming backbone. Enforces durable decoupling across `telemetry.raw.v1` (ingest → process) and `telemetry.normalized.v1` (process → storage). |
+| **Apache Iggy** | Durable streaming backbone. Enforces durable decoupling across `telemetry.raw.v1` (ingest → process) and `telemetry.normalized.v1` (process → storage); both are provisioned with `persisted` durability (ADR-050). |
 
 ### Authentication and authorization
 
@@ -103,7 +103,7 @@ startup failure with an actionable error when missing.
 | `SESSION_SECRET` | Yes (non-dev) | — | Secret for signing session cookies |
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string |
 | `CLICKHOUSE_URL` | Yes | — | ClickHouse HTTP endpoint |
-| `REDPANDA_BROKERS` | Yes | — | Comma-separated Kafka broker addresses |
+| `QUEUE_URL` | Yes | — | Apache Iggy connection URL (`iggy://user:pass@host:port`) |
 | `ZITADEL_URL` | Yes | — | Zitadel OIDC issuer URL |
 | `OPENFGA_API_URL` | Yes | — | OpenFGA API endpoint |
 
@@ -156,7 +156,7 @@ startup failure with an actionable error when missing.
 
 ### Recommended
 
-- Enable Redpanda authentication if the Redpanda cluster is shared.
+- Apache Iggy always requires authentication (ADR-050) — rotate the per-service credentials in `charts/observable-infra/templates/iggy-secret.yaml` / the production `existingSecret` away from their evaluation defaults.
 - Set ClickHouse user passwords and restrict network access.
 - Use PostgreSQL SSL connections in production.
 - Review OpenFGA authorization model for custom role requirements.
@@ -182,11 +182,11 @@ specific missing variable. Set it in your `.env` file or environment.
 1. **Ingest gateway**: Check `docker compose logs ingest-gateway` for rate
    limiting (429) or validation errors. Verify the API key is valid.
 
-2. **Redpanda**: Check that topics exist and have data:
+2. **Apache Iggy**: Check that topics exist and have data:
    ```bash
-   docker compose exec redpanda rpk topic list
-   docker compose exec redpanda rpk topic consume telemetry.raw.v1 --num 1
-   docker compose exec redpanda rpk topic consume telemetry.normalized.v1 --num 1
+   docker compose exec iggy iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" topic list observable
+   docker compose exec iggy iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" topic get observable telemetry.raw.v1
+   docker compose exec iggy iggy --tcp-server-address 127.0.0.1:8090 -u "$IGGY_ROOT_USERNAME" -p "$IGGY_ROOT_PASSWORD" topic get observable telemetry.normalized.v1
    ```
 
 3. **Stream processor**: Check `docker compose logs stream-processor` for
@@ -236,8 +236,8 @@ and [Capacity and Recovery](capacity-recovery.md) for tuning guidance.
 
 Observable is designed to recover automatically when dependencies come back:
 
-- **Redpanda down**: Ingestion fails (503). Data buffered in client retries is
-  accepted when Redpanda recovers.
+- **Apache Iggy down**: Ingestion fails (503). Data buffered in client retries is
+  accepted when Apache Iggy recovers.
 - **ClickHouse down**: Writes queue in storage-writer. Queries return errors.
   Both resume when ClickHouse recovers.
 - **PostgreSQL down**: Admin operations and auth fail. Ingestion continues if

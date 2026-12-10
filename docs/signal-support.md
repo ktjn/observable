@@ -76,10 +76,10 @@ These are known situations where data may be lost or degraded:
 
 1. **ExponentialHistogram and Summary metrics** are accepted by the OTLP endpoint without
    error but are not persisted — they are silently dropped during ingestion conversion.
-2. **Redpanda unavailability** during ingestion causes data to be rejected (fail-closed).
+2. **Apache Iggy unavailability** during ingestion causes data to be rejected (fail-closed).
    The ingest gateway does not buffer or retry.
 3. **ClickHouse unavailability** causes the storage writer to stop consuming from the queue.
-   Data remains in Redpanda until retention limits are reached.
+   Data remains in Apache Iggy until configured `message_expiry` is reached (unlimited by default).
 4. **Retention** is governed by ClickHouse TTL settings. No built-in tiered storage or
    archival is provided in 0.1.
 

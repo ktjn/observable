@@ -458,7 +458,7 @@ capabilities:
       - "Request carries a valid ingest api-key-credential with write scope"
       - "Payload conforms to OTLP v1 protobuf/JSON or deployment event schema"
     postconditions:
-      - "Accepted telemetry batch is enqueued to bounded workers or published to Kafka raw topics"
+      - "Accepted telemetry batch is enqueued to bounded workers or published to queue raw topics"
     invariants:
       - "Tenant quota and rate limits are enforced prior to queue admission"
       - "Queue saturation returns 429/503 without silent drop"
@@ -619,7 +619,7 @@ capabilities:
     preconditions:
       - "Records carry a valid tenant_id and conform to normalized ClickHouse table schemas"
     postconditions:
-      - "Batches are flushed to ClickHouse MergeTree tables before Kafka offsets are committed"
+      - "Batches are flushed to ClickHouse MergeTree tables before consumer offsets are committed"
     invariants:
       - "No acknowledged batch is silently lost before durable ClickHouse write"
     failure_modes:

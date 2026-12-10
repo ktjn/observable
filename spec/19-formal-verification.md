@@ -38,14 +38,14 @@ specifications / ADR invariants
               +--> CI gate
 ```
 
-Rust remains the production implementation. Redpanda and ClickHouse remain the production
+Rust remains the production implementation. Apache Iggy and ClickHouse remain the production
 infrastructure.
 
 ### Non-goals
 
 - No TLA+ execution in Observable services.
 - No generation of Rust from TLA+.
-- No model of Kafka/Redpanda internals.
+- No model of Apache Iggy internals.
 - No model of ClickHouse internals.
 - No attempt to prove network or disk hardware correctness.
 - No duplicate implementation of OTLP parsing, normalization, enrichment, or storage schemas.
@@ -256,7 +256,7 @@ distributed state space      concrete Rust behavior
 crash/interleaving search    Testcontainers/Compose/kind integration
 architectural invariants     contract/schema tests
 counterexample traces        chaos and regression scenarios
-small exhaustive model       realistic Redpanda/ClickHouse behavior
+small exhaustive model       realistic Apache Iggy/ClickHouse behavior
 ```
 
 For each formal transition, document its production correspondence:
@@ -264,7 +264,7 @@ For each formal transition, document its production correspondence:
 - `Produce` -> process publishes `telemetry.normalized.v1`;
 - `Consume` -> store consumes normalized telemetry;
 - `Store` -> storage component writes through its ClickHouse ownership boundary;
-- `Commit` -> durable Redpanda consumer progress;
+- `Commit` -> durable Apache Iggy consumer progress;
 - crash/recovery transitions -> store process lifecycle.
 
 Do not create a Rust copy of the TLA+ state machine merely to claim conformance.
@@ -334,10 +334,10 @@ runtime stack.
 
 ### Slice 3 — implementation correspondence
 
-- [x] Map each formal transition to the relevant process/store/Redpanda implementation boundary.
+- [x] Map each formal transition to the relevant process/store/Apache Iggy implementation boundary.
 - [x] Map invariants to Testcontainers, integration, and chaos tests where practical.
 - [ ] Add regression tests for bugs found by TLC.
-- [x] Document differences between the finite model and production Redpanda/ClickHouse behavior.
+- [x] Document differences between the finite model and production Apache Iggy/ClickHouse behavior.
 
 > The transition and regression-boundary mappings are in `formal/tla/README.md`. No TLC-found bug has
 > required a new regression test yet; the one behavioral discrepancy found (at-least-once duplicate
@@ -373,5 +373,5 @@ Retain the formal-verification layer when:
 - formal models stay materially smaller than the Rust/infrastructure implementation;
 - ADRs and `spec/` remain authoritative for architecture.
 
-If a model starts reproducing Redpanda, ClickHouse, or service implementation internals, reduce its
+If a model starts reproducing Apache Iggy, ClickHouse, or service implementation internals, reduce its
 scope.

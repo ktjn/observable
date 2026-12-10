@@ -257,7 +257,7 @@ developer workflows where a second instance is unnecessary.
 | Frontend runtime | React app served by nginx or equivalent frontend container | Browser OTel signals for route changes, API calls, Web Vitals, runtime errors, failed resource loads, and critical interaction latency |
 | OTel Collector gateway | Per-cluster collector Deployment receiving platform OTLP and infrastructure signals | OTLP receiver and exporter; processors add environment, cluster, namespace, workload, build, and deployment attributes |
 | OTel Collector node agent | DaemonSet for node, pod, container, filelog, and kubelet signals | OpenTelemetry host, Kubernetes, kubelet, and log receivers; Prometheus receiver only for dependencies without native OTLP |
-| Infrastructure dependencies | Kubernetes, ingress, service mesh if present, Redpanda, ClickHouse, PostgreSQL, object storage, and deployment controllers | Native OTel receivers where available; compatibility scraping converted to OTLP at the collector boundary |
+| Infrastructure dependencies | Kubernetes, ingress, service mesh if present, Apache Iggy, ClickHouse, PostgreSQL, object storage, and deployment controllers | Native OTel receivers where available; compatibility scraping converted to OTLP at the collector boundary |
 | Observer instance | Independent Observable deployment for production-like self-observability | Receives OTLP from the primary environment into its `system` tenant |
 
 **Required deployment configuration**
@@ -287,7 +287,7 @@ flowchart TB
 
         subgraph infra[Infrastructure dependencies]
             k8s[Kubernetes nodes, pods, ingress]
-            redpanda[Redpanda]
+            iggy[Apache Iggy]
             clickhouse[ClickHouse]
             postgres[PostgreSQL]
             objectstore[Object storage]
@@ -310,7 +310,7 @@ flowchart TB
     jobs -- OTLP traces metrics logs --> gateway
 
     k8s -- OTel receivers --> agent
-    redpanda -- OTel or compatibility receiver --> agent
+    iggy -- OTel or compatibility receiver --> agent
     clickhouse -- OTel or compatibility receiver --> agent
     postgres -- OTel or compatibility receiver --> agent
     objectstore -- OTel or compatibility receiver --> agent
@@ -362,7 +362,7 @@ E2E setup see `spec/15-frontend-local-dev.md`.
 | Service    | Image                        | Ports      | Purpose                      |
 |------------|------------------------------|------------|------------------------------|
 | clickhouse | clickhouse/clickhouse-server | 8123, 9000 | Telemetry store              |
-| redpanda   | redpandadata/redpanda        | 9092, 9644 | Durable queue / stream       |
+| iggy       | apache/iggy                  | 8090, 3000 | Durable queue / stream       |
 | postgres   | postgres:16                  | 5432       | Control plane metadata store |
 | openfga    | openfga/openfga              | 8080       | Fine-grained auth store      |
 
@@ -374,10 +374,10 @@ built from `apps/frontend/Dockerfile` and serves static Vite assets through ngin
 
 | Service          | Host port | Internal dependencies                    |
 |------------------|-----------|------------------------------------------|
-| ingest-gateway   | 4317, 4318, 4321 | auth-service, redpanda                   |
+| ingest-gateway   | 4317, 4318, 4321 | auth-service, iggy                       |
 | auth-service     | 4319      | postgres                                 |
 | storage-writer   | 4320      | clickhouse                               |
-| stream-processor | none      | redpanda, storage-writer                 |
+| stream-processor | none      | iggy, storage-writer                     |
 | alert-evaluator  | 4322      | postgres, clickhouse, auth-service       |
 | query-api        | 8090      | clickhouse, postgres, auth-service, admin-service, alert-evaluator |
 | frontend         | 5173      | query-api, auth-service, admin-service, alert-evaluator |
@@ -396,9 +396,9 @@ built from `apps/frontend/Dockerfile` and serves static Vite assets through ngin
 
 **Rules**
 
-- `docker compose up` must start cleanly from scratch with no manual seed steps. Setup and migrations are automated via `clickhouse-setup`, `postgres-setup`, and `redpanda-setup` containers.
+- `docker compose up` must start cleanly from scratch with no manual seed steps. Setup and migrations are automated via `clickhouse-setup`, `postgres-setup`, and `iggy-setup` containers.
 - Do not bake credentials into `docker-compose.yml`; read all values from environment variables or `.env.local`.
-- Local ports must not conflict across services: ClickHouse 8123/9000, Redpanda 9092/9644, Postgres 5432, OpenFGA 8080, ingest-gateway 4317 (gRPC), 4318 (HTTP/OTLP), 4321 (Platform API), auth-service 4319, storage-writer 4320, alert-evaluator 4322, query-api 8090, frontend 5173.
+- Local ports must not conflict across services: ClickHouse 8123/9000, Apache Iggy 8090/3000 (host-mapped 8091/13000), Postgres 5432, OpenFGA 8080, ingest-gateway 4317 (gRPC), 4318 (HTTP/OTLP), 4321 (Platform API), auth-service 4319, storage-writer 4320, alert-evaluator 4322, query-api 8090, frontend 5173.
 - `make dev` must be documented in the repo root README as the single starting point for new contributors.
 
 ### 19.7 Helm Chart Layout and Rollback
@@ -552,7 +552,7 @@ analysis (spec §19.3), replacing this script when that tooling is provisioned.
 - protobuf
 - Arrow
 - DataFusion only when federation/custom execution is justified by a benchmark (ADR-005)
-- Kafka/Redpanda class broker
+- Apache Iggy class broker
 - ClickHouse for logs, traces, and metrics by default; VictoriaMetrics/VictoriaLogs benchmark candidates only (ADR-045)
 - object storage
 - OTel Collector distribution

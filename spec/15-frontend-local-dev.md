@@ -137,8 +137,8 @@ export default defineConfig(({ mode }) => {
 |---------|---------|
 | ClickHouse HTTP | 8123 |
 | ClickHouse native | 9000 |
-| Redpanda Kafka | 9092 |
-| Redpanda Admin | 9644 |
+| Apache Iggy TCP | 8091 |
+| Apache Iggy HTTP | 13000 |
 | Postgres | 5432 |
 | OpenFGA | 8080 |
 | Control-plane API | 8090 |

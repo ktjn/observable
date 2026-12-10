@@ -1,14 +1,14 @@
 # Deployment Guide
 
 Observable ships as a set of container images plus external infrastructure
-(ClickHouse, PostgreSQL, Redpanda, OpenFGA, Zitadel). Two supported topologies
+(ClickHouse, PostgreSQL, Apache Iggy, OpenFGA, Zitadel). Two supported topologies
 are documented below.
 
 ## Services
 
 | Service | Default Port | Protocol | Description |
 |---------|-------------|----------|-------------|
-| **ingest-gateway** | 4317 (gRPC), 4318 (HTTP), 4321 (platform) | OTLP gRPC/HTTP, Prometheus Remote Write | Receives telemetry, authenticates API keys via auth-service, enqueues to Redpanda `telemetry.raw.v1` |
+| **ingest-gateway** | 4317 (gRPC), 4318 (HTTP), 4321 (platform) | OTLP gRPC/HTTP, Prometheus Remote Write | Receives telemetry, authenticates API keys via auth-service, enqueues to Apache Iggy `telemetry.raw.v1` |
 | **stream-processor** | 4323 (platform) | Internal | Consumes `telemetry.raw.v1`, normalizes/enriches, and publishes to `telemetry.normalized.v1` |
 | **storage-writer** | 4320 (platform) | Internal consumer | Consumes `telemetry.normalized.v1`, writes idempotent batches to ClickHouse |
 | **query-api** | 8090 | HTTP/JSON | Read-path API for traces, logs, metrics, correlation, and NLQ |
@@ -23,7 +23,7 @@ are documented below.
 |-----------|---------|----------|
 | **ClickHouse** | Span, log, and metric storage | Yes |
 | **PostgreSQL** | Component-owned schemas (`auth`, `control`, `alerting`) for tenant config, credentials, dashboards, alerts, SLOs | Yes |
-| **Redpanda** (Kafka-compatible) | Durable streaming backbone for raw (`telemetry.raw.v1`) and normalized (`telemetry.normalized.v1`) telemetry | Yes |
+| **Apache Iggy** | Durable streaming backbone for raw (`telemetry.raw.v1`) and normalized (`telemetry.normalized.v1`) telemetry | Yes |
 | **Zitadel** | OIDC identity provider | Yes (browser auth) |
 | **OpenFGA** | Fine-grained authorization | Yes (admin operations) |
 
@@ -37,12 +37,12 @@ Internet / Clients
 | ingest-gateway  |  <-- API-key authenticated
 +-----------------+
     |
-    v (Redpanda: telemetry.raw.v1)
+    v (Apache Iggy: telemetry.raw.v1)
 +-----------------+
 | stream-processor|  <-- Internal only
 +-----------------+
     |
-    v (Redpanda: telemetry.normalized.v1)
+    v (Apache Iggy: telemetry.normalized.v1)
 +-----------------+
 | storage-writer  |  <-- Internal consumer
 +-----------------+
@@ -118,9 +118,10 @@ string or omit it for non-development environments.
 | `CATALOG_ASSET_PULL_INTERVAL_SECONDS` | catalog-service | Interval for pulling control's dashboards into the asset registry (default `60`) |
 | `ALERT_EVALUATOR_URL` | query-api | Internal URL of alert-evaluator (alerting enrichment/correlation) |
 | `INTERNAL_SERVICE_TOKEN` | query-api, admin, alert-evaluator | Shared secret for `/internal/*` service-to-service calls |
-| `REDPANDA_BROKERS` | ingest-gateway, stream-processor, storage-writer | Kafka-compatible broker addresses |
-| `INGEST_TOPIC` | ingest-gateway, stream-processor | Kafka topic for raw telemetry (`telemetry.raw.v1`) |
-| `NORMALIZED_TOPIC` | stream-processor, storage-writer | Kafka topic for normalized telemetry (`telemetry.normalized.v1`) |
+| `QUEUE_URL` | ingest-gateway, stream-processor, storage-writer, query-api, admin-service, health-service, alert-evaluator | Apache Iggy connection URL (`iggy://user:pass@host:port`), one per service with scoped credentials |
+| `IGGY_STREAM` | same services as `QUEUE_URL` | Apache Iggy stream name (default `observable`) |
+| `INGEST_TOPIC` | ingest-gateway, stream-processor | Apache Iggy topic for raw telemetry (`telemetry.raw.v1`) |
+| `NORMALIZED_TOPIC` | stream-processor, storage-writer | Apache Iggy topic for normalized telemetry (`telemetry.normalized.v1`) |
 | `SESSION_SECRET` | auth-service | Session-signing secret (fail-closed if missing) |
 | `ZITADEL_ISSUER` | auth-service | Browser-reachable Zitadel URL |
 | `ZITADEL_API_BASE` | auth-service | In-cluster Zitadel URL for server-side calls |
@@ -157,7 +158,7 @@ docker compose --profile verification run --rm smoke-test
 The evaluation topology includes:
 - All 7 platform services (auth, admin, query-api, ingest-gateway, stream-processor, storage-writer, alert-evaluator)
 - Frontend
-- ClickHouse, PostgreSQL, Redpanda, Zitadel, OpenFGA
+- ClickHouse, PostgreSQL, Apache Iggy, Zitadel, OpenFGA
 - Migration and bootstrap init containers
 
 ## Helm (Kubernetes)
@@ -175,7 +176,7 @@ For production, override at minimum:
 - `postgres.existingSecret` (or `postgres.url`) — production PostgreSQL connection string
 - `clickhouse.existingSecret` (or `clickhouse.password`) — production ClickHouse password
 - `internalServiceTokenSecret` (or `internalServiceToken`) — shared service token for `/internal/*` routes
-- `redpanda.brokers` — production Kafka-compatible broker
+- `queue.existingSecret` (or per-service `services.<name>.queueExistingSecret`) — production Apache Iggy credentials
 - `identity.issuer`, `identity.apiBase`, `identity.clientId` — Zitadel/OIDC configuration
 
 ### Secret Hardening & Scoped Database Credentials

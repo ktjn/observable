@@ -31,7 +31,7 @@ To detect and debug failures in the platform itself (e.g., the `ingest-gateway` 
 | Ingest Latency | E2E | Time from `ingest-gateway` receive to `storage-writer` success. |
 | Query Availability | `query-api` | Success ratio of telemetry queries. |
 | Query Latency | `query-api` | P95/P99 latency of telemetry queries by signal type. |
-| Queue Health | `redpanda` | Consumer group lag for `stream-processor` and `storage-writer`. |
+| Queue Health | `iggy` | Consumer group lag for `stream-processor` and `storage-writer`. |
 | Write Latency | `storage-writer` | Batch write duration to ClickHouse. |
 | Alert Latency | `alert-evaluator` | Time from threshold breach to notification delivery. |
 
@@ -56,7 +56,7 @@ The following dashboards MUST be available in the `system` tenant:
 1. **Platform Overview:** High-level health of all services and SLI status.
 2. **Ingest Pipeline:** Ingest rate, gateway errors, queue lag, and storage write throughput.
 3. **Query Performance:** Query rate, P99 latency, and ClickHouse resource usage.
-4. **Dependency Health:** PostgreSQL connection pool, Redpanda throughput, and ClickHouse cluster status.
+4. **Dependency Health:** PostgreSQL connection pool, Apache Iggy throughput, and ClickHouse cluster status.
 
 ## 6. Alerting and SLOs
 
