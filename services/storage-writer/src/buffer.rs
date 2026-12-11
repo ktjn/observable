@@ -26,8 +26,11 @@ type Ack = Option<oneshot::Sender<()>>;
 /// Async write buffer for storage-writer.
 ///
 /// Accumulates rows and flushes to ClickHouse in large blocks on a count
-/// threshold or idle timeout. A flush that fails retries with backoff
-/// indefinitely rather than dropping the batch -- see `retry_until_success`.
+/// threshold, an idle timeout, or immediately whenever a durable (ack-bearing)
+/// send arrives -- that caller is already blocked waiting, so there's nothing
+/// to gain by letting it sit until the next timer tick. A flush that fails
+/// retries with backoff indefinitely rather than dropping the batch -- see
+/// `retry_until_success`.
 /// The channel-full case (`try_send` in `send_metrics`) remains a
 /// best-effort drop: that caller cannot block, so sustained backpressure
 /// still surfaces as data loss on that path, same as before. The durable
@@ -180,9 +183,10 @@ async fn spans_flush_loop(
             item = rx.recv() => {
                 match item {
                     Some((batch, ack)) => {
+                        let has_waiting_caller = ack.is_some();
                         buf.extend(batch);
                         acks.extend(ack);
-                        if buf.len() >= max_rows {
+                        if buf.len() >= max_rows || has_waiting_caller {
                             let to_flush = std::mem::replace(&mut buf, Vec::with_capacity(max_rows));
                             let to_ack = std::mem::take(&mut acks);
                             let watermarks = coalesce_span_watermarks(&to_flush);
@@ -233,9 +237,10 @@ async fn logs_flush_loop(
             item = rx.recv() => {
                 match item {
                     Some((batch, ack)) => {
+                        let has_waiting_caller = ack.is_some();
                         buf.extend(batch);
                         acks.extend(ack);
-                        if buf.len() >= max_rows {
+                        if buf.len() >= max_rows || has_waiting_caller {
                             let to_flush = std::mem::replace(&mut buf, Vec::with_capacity(max_rows));
                             let to_ack = std::mem::take(&mut acks);
                             let watermarks = coalesce_log_watermarks(&to_flush);
@@ -308,10 +313,11 @@ async fn metrics_flush_loop(
             item = rx.recv() => {
                 match item {
                     Some((series, points, ack)) => {
+                        let has_waiting_caller = ack.is_some();
                         series_buf.extend(series);
                         points_buf.extend(points);
                         acks.extend(ack);
-                        if series_buf.len() + points_buf.len() >= max_rows {
+                        if series_buf.len() + points_buf.len() >= max_rows || has_waiting_caller {
                             let s = std::mem::take(&mut series_buf);
                             let p = std::mem::take(&mut points_buf);
                             let to_ack = std::mem::take(&mut acks);
@@ -389,6 +395,60 @@ pub(crate) async fn test_accumulate_spans<F, Fut>(
                 if !buf.is_empty() {
                     let to_flush = std::mem::replace(&mut buf, Vec::with_capacity(max_rows));
                     retry_until_success(to_flush, &mut flush_fn, "spans").await;
+                }
+            }
+        }
+    }
+}
+
+// Test-only helper: same select-loop logic as spans_flush_loop, including the
+// ack-bearing-send-flushes-immediately trigger, but accepts a mock flush
+// function instead of a ClickHouse client.
+#[cfg(test)]
+pub(crate) async fn test_accumulate_spans_with_ack<F, Fut>(
+    rx: &mut tokio::sync::mpsc::Receiver<(Vec<Span>, Ack)>,
+    max_rows: usize,
+    flush_interval: Duration,
+    mut flush_fn: F,
+) where
+    F: FnMut(Vec<Span>) -> Fut,
+    Fut: std::future::Future<Output = anyhow::Result<()>>,
+{
+    let mut buf: Vec<Span> = Vec::with_capacity(max_rows);
+    let mut acks: Vec<oneshot::Sender<()>> = Vec::new();
+    let mut interval = tokio::time::interval(flush_interval);
+    interval.tick().await;
+
+    loop {
+        tokio::select! {
+            item = rx.recv() => {
+                match item {
+                    Some((batch, ack)) => {
+                        let has_waiting_caller = ack.is_some();
+                        buf.extend(batch);
+                        acks.extend(ack);
+                        if buf.len() >= max_rows || has_waiting_caller {
+                            let to_flush = std::mem::replace(&mut buf, Vec::with_capacity(max_rows));
+                            let to_ack = std::mem::take(&mut acks);
+                            retry_until_success(to_flush, &mut flush_fn, "spans").await;
+                            ack_all(to_ack);
+                            interval.reset();
+                        }
+                    }
+                    None => {
+                        if buf.is_empty() { return; }
+                        retry_until_success(buf, &mut flush_fn, "spans").await;
+                        ack_all(acks);
+                        return;
+                    }
+                }
+            }
+            _ = interval.tick() => {
+                if !buf.is_empty() {
+                    let to_flush = std::mem::replace(&mut buf, Vec::with_capacity(max_rows));
+                    let to_ack = std::mem::take(&mut acks);
+                    retry_until_success(to_flush, &mut flush_fn, "spans").await;
+                    ack_all(to_ack);
                 }
             }
         }
@@ -474,6 +534,53 @@ mod tests {
         let batches = flushed.lock().unwrap();
         assert_eq!(batches.len(), 1, "one flush on timeout");
         assert_eq!(batches[0].len(), 2, "partial batch of 2 flushed on timeout");
+    }
+
+    #[tokio::test]
+    async fn durable_send_flushes_immediately_without_waiting_for_timer() {
+        tokio::time::pause();
+
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<(Vec<Span>, Ack)>(16);
+        let (ack_tx, ack_rx) = oneshot::channel();
+        // Batch is far below max_rows, and the flush interval is an hour --
+        // under the old count-or-timer-only trigger this would never flush
+        // within a reasonable test deadline.
+        tx.send((vec![make_span(), make_span()], Some(ack_tx)))
+            .await
+            .unwrap();
+        drop(tx);
+
+        let flushed: Arc<Mutex<Vec<Vec<Span>>>> = Arc::new(Mutex::new(Vec::new()));
+        let flushed2 = flushed.clone();
+
+        let handle = tokio::spawn(async move {
+            test_accumulate_spans_with_ack(
+                &mut rx,
+                100_000,
+                Duration::from_secs(3600),
+                move |batch| {
+                    let f = flushed2.clone();
+                    async move {
+                        f.lock().unwrap().push(batch);
+                        Ok(())
+                    }
+                },
+            )
+            .await;
+        });
+
+        ack_rx
+            .await
+            .expect("ack resolves immediately, not after the hour-long timer");
+        handle.await.unwrap();
+
+        let batches = flushed.lock().unwrap();
+        assert_eq!(
+            batches.len(),
+            1,
+            "one immediate flush for the waiting caller"
+        );
+        assert_eq!(batches[0].len(), 2);
     }
 
     #[tokio::test]

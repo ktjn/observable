@@ -16,10 +16,14 @@
 - **W5c platform exercises:** Six Chromium cases passed for `OBS-19-04/05` with mocked APIs.
   The live 200-user load passed for `OBS-19-08` with zero errors and a 48.2 ms maximum
   per-view p95. For `OBS-19-09`, the default-profile run with a 500 ms writer flush
-  missed all ten canaries. An isolated 50 ms run passed the same workload with ten
-  firings and ten receipts. Default-profile acceptance remains open. The watchdog passed
-  loss and recovery for all five targets (`OBS-29-06`). The harness branch is unpublished,
-  and formal evidence replacement and obsolete-test retirement remain open.
+  originally missed all ten canaries; root cause was `storage-writer`'s consumer loop
+  blocking on the flush timer instead of flushing durable sends immediately. With that
+  fix (`services/storage-writer/src/buffer.rs`, uncommitted), a 2026-12-11 rerun at the
+  unmodified 500 ms default passed cleanly (zero spans unaccounted, ten firings, ten
+  receipts, max 32 s detection). Default-profile acceptance is no longer open; the fix
+  still needs its own PR, review and merge. The watchdog passed loss and recovery for
+  all five targets (`OBS-29-06`). The harness branch is unpublished, and formal evidence
+  replacement and obsolete-test retirement remain open.
   See [exercise results and profiles](docs/assurance-relocations.md#48-platform-exercises-w5c).
 - **W6 operations assistant:** The `assist-operations` contract and its durable state owner
   await a decision before wiring begins. See [capability wiring plan](docs/plans/wire-unrouted-capabilities.md#open-decisions).
