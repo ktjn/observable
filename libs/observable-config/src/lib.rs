@@ -135,6 +135,18 @@ pub fn require_response_database_url() -> anyhow::Result<String> {
     ))
 }
 
+/// Fetches the PostgreSQL URL for `observable-query`'s `assist` schema
+/// (`ASSIST_DATABASE_URL`, login `observable_assist`). No fallback: the assist
+/// schema is reachable only by its own role, so falling back to another
+/// component's credentials would fail or widen access.
+pub fn require_assist_database_url() -> anyhow::Result<String> {
+    let url = require_env("ASSIST_DATABASE_URL")?;
+    let sep = if url.contains('?') { '&' } else { '?' };
+    Ok(format!(
+        "{url}{sep}options=-c%20search_path%3Dassist,public"
+    ))
+}
+
 fn require_scoped_database_url(scoped_var: &str) -> anyhow::Result<String> {
     let url = match env::var(scoped_var) {
         Ok(val) if !val.trim().is_empty() => val,

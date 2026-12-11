@@ -26,6 +26,7 @@ reqwest            = { workspace = true }
 tracing            = { workspace = true }
 tracing-subscriber = { workspace = true }
 clickhouse         = { workspace = true }
+sqlx               = { workspace = true }
 observable-queue   = { path = "../../libs/observable-queue" }
 tokio-stream       = { version = "0.1" }
 async-openai       = { version = "0.43", features = ["chat-completion", "model"] }
@@ -34,7 +35,7 @@ prometheus         = { version = "0.14.0", features = ["process"] }
 
 [dev-dependencies]
 testcontainers         = "0.27.0"
-testcontainers-modules = { version = "0.15.0", features = ["clickhouse"] }
+testcontainers-modules = { version = "0.15.0", features = ["clickhouse", "postgres"] }
 tokio                  = { version = "1", features = ["full"] }
 uuid                   = { version = "1", features = ["v4"] }
 chrono                 = { workspace = true }

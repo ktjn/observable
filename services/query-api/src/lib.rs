@@ -1,4 +1,5 @@
 pub mod ai_observability;
+pub mod assist;
 pub mod audit;
 pub mod business_health;
 pub mod confidence;
