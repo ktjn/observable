@@ -85,6 +85,20 @@ export interface CatalogProviderGap {
   dependent?: CatalogDependent;
 }
 
+export interface CreateServiceInput {
+  business_name: string;
+  operational_name: string;
+  criticality: string;
+  domain?: string;
+  description?: string;
+  support_route?: string;
+}
+
+export interface CatalogBinding {
+  service_name: string;
+  environment: string;
+}
+
 /** A telemetry identity observed in ingestion with no matching registered service or alias
  * (`catalog.observed_unregistered`, OBS-02-07). Not yet a catalog record. */
 export interface CatalogUnregisteredObserved {
@@ -257,6 +271,8 @@ export interface CatalogRuntime {
   /** Either side's owner may confirm an observed-but-undeclared dependency (OBS-10-09). */
   confirmDependency(tenant: string, dependentServiceId: string, dependsOnServiceId: string): Promise<void>;
   withdrawDependency(tenant: string, dependentServiceId: string, dependsOnServiceId: string): Promise<void>;
+  createService(tenant: string, input: CreateServiceInput): Promise<CatalogServiceRecord>;
+  putBindings(tenant: string, serviceId: string, bindings: CatalogBinding[]): Promise<void>;
   review(
     tenant: string,
     id: string,

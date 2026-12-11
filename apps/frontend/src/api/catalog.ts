@@ -52,6 +52,20 @@ async function send(method: "POST" | "DELETE", path: string): Promise<void> {
   }
 }
 
+async function sendJson<T>(method: "POST" | "PUT", path: string, body: unknown): Promise<T> {
+  const response = await fetch(`/v1/catalog/${path}`, {
+    method,
+    credentials: "include",
+    cache: "no-store",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw new CatalogHttpError(response.status);
+  }
+  return response.json() as Promise<T>;
+}
+
 function paging(offset: number) {
   return new URLSearchParams({ offset: String(offset), limit: String(catalogPageSize) });
 }
@@ -90,6 +104,9 @@ export const httpCatalog: CatalogRuntime = {
       "DELETE",
       `services/${encodeURIComponent(dependentServiceId)}/dependencies/${encodeURIComponent(dependsOnServiceId)}`,
     ),
+  createService: (_tenant, input) => sendJson("POST", "services", input),
+  putBindings: (_tenant, serviceId, bindings) =>
+    sendJson("PUT", `services/${encodeURIComponent(serviceId)}/bindings`, { bindings }),
   // The service review is composed by observable-query from catalog, health and objectives.
   review: (tenant, id, environmentClass, signal) =>
     record(

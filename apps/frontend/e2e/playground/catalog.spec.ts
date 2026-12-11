@@ -36,3 +36,30 @@ test("service detail page shows dependents from the real topology and lets an ow
   await checkoutRow.getByRole("button", { name: "Confirm dependency from Checkout" }).click();
   await expect(checkoutRow.getByText("Confirmed")).toBeVisible();
 });
+
+// Proves the register-and-bind flow actually creates a catalog record in the playground's
+// in-memory dataset (playgroundCatalog.ts) rather than only appearing to -- it must be
+// findable afterward through the same search this page already uses for every other service.
+test("a discovered service can be registered and is then a real, searchable catalog record", async ({
+  page,
+}) => {
+  await page.goto("./#/catalog");
+  await page.getByRole("link", { name: "Discovered services" }).click();
+
+  const row = page.getByRole("row", { name: /legacy-session-cache/ });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Register" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Register discovered service" });
+  await expect(dialog).toBeVisible();
+  const businessNameInput = dialog.getByLabel("Business name");
+  await expect(businessNameInput).toHaveValue("Legacy Session Cache");
+  await dialog.getByRole("button", { name: "Register" }).click();
+  await expect(dialog).not.toBeVisible();
+
+  await page.getByRole("link", { name: "Service records" }).click();
+  const search = page.getByRole("searchbox", { name: "Search services" });
+  await search.fill("legacy session");
+  await search.press("Enter");
+  await expect(page.getByRole("link", { name: "Legacy Session Cache", exact: true })).toBeVisible();
+});

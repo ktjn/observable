@@ -90,6 +90,8 @@ const catalogMock: Partial<CatalogRuntime> = {
   providerGaps: vi.fn(),
   ownerlessAssets: vi.fn(),
   unregisteredObserved: vi.fn(),
+  createService: vi.fn(),
+  putBindings: vi.fn(),
   confirmDependency: vi.fn(),
   withdrawDependency: vi.fn(),
   review: vi.fn(),
@@ -590,5 +592,55 @@ describe("Catalog Phase 2 upgrades", () => {
     const link = await screen.findByRole("link", { name: "legacy-cache" });
     expect(link).toHaveAttribute("href", "/services/legacy-cache");
     expect(screen.getByText("Unassigned")).toBeInTheDocument();
+  });
+
+  test("Discovered services Register action creates and binds a catalog service", async () => {
+    mockSearch = { view: "discovered" };
+    vi.mocked(catalogMock.unregisteredObserved ?? vi.fn()).mockResolvedValue([
+      {
+        id: "obs-1",
+        operational_name: "legacy-cache",
+        component_kind: "service",
+        last_observed_at: "2026-12-01T00:00:00Z",
+      },
+    ]);
+    vi.mocked(catalogMock.createService ?? vi.fn()).mockResolvedValue({
+      id: "new-svc-id",
+      business_name: "Legacy Cache",
+      operational_name: "legacy-cache",
+      domain: "",
+      criticality: "standard",
+      lifecycle: "live",
+      description: "",
+      support_route: "",
+      aliases: [],
+      owners: [],
+      outcomes: [],
+      exceptions: [],
+    });
+    vi.mocked(catalogMock.putBindings ?? vi.fn()).mockResolvedValue(undefined);
+
+    render(wrap(<CatalogPage />));
+
+    await screen.findByRole("link", { name: "legacy-cache" });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    const businessNameInput = await screen.findByLabelText("Business name");
+    expect(businessNameInput).toHaveValue("Legacy Cache");
+
+    const submitButtons = screen.getAllByRole("button", { name: "Register" });
+    fireEvent.click(submitButtons[submitButtons.length - 1]);
+
+    await waitFor(() =>
+      expect(catalogMock.createService).toHaveBeenCalledWith("t-1", {
+        business_name: "Legacy Cache",
+        operational_name: "legacy-cache",
+        criticality: "standard",
+        domain: undefined,
+      }),
+    );
+    expect(catalogMock.putBindings).toHaveBeenCalledWith("t-1", "new-svc-id", [
+      { service_name: "legacy-cache", environment: "" },
+    ]);
   });
 });
