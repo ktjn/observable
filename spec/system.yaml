@@ -110,6 +110,9 @@ components:
     context_budget:
       max_provides: 6
       max_requires: 11
+      # W6a (docs/w6a-investigation-contract.md D1/section 6): assist-investigation and
+      # assist-action-audit, query's first owned data (migration 097).
+      max_owns_data: 2
     source_paths:
       - services/query-api
       - libs/query-core
@@ -138,6 +141,9 @@ components:
       - publish-health-readonly-changes@^0.1
       - publish-alert-readonly-changes@^0.1
       - publish-telemetry-readonly-changes@^0.1
+    owns_data:
+      - assist-investigation
+      - assist-action-audit
 
   - id: observable-control
     version: "0.1.0"
@@ -1438,6 +1444,61 @@ data_models:
       tenant_id: uuid
       expires_at: timestamp
       revoked_at: nullable<timestamp>
+
+  # W6a (migration 097, docs/w6a-investigation-contract.md): investigation lifecycle,
+  # hypotheses and the versioned policy gating automatic evidence gathering. Only
+  # creation/dedup (assist.investigations, assist.investigation_triggers,
+  # assist.investigation_policies) is implemented; hypotheses/evidence_refs tables exist
+  # but are not yet written to (W6a follow-up slice).
+  - id: assist-investigation
+    version: "0.1.0"
+    owner: observable-query
+    namespace: assist
+    storage_role: observable_assist_role
+    classification: confidential
+    derived_from:
+      - incident-record
+      - span-row
+      - log-row
+      - metric-point
+      - deployment-marker
+    schema_path: migrations/postgres/097_create_assist_schema.sql
+    fields:
+      investigation_id: uuid
+      tenant_id: uuid
+      primary_incident_id: uuid
+      state: string
+      scope_service_id: uuid
+      policy_id: uuid
+      owner_principal_id: nullable<uuid>
+      cost_used: integer
+      elapsed_used_seconds: integer
+      retries_used: integer
+      policy_missing: bool
+      opened_at: timestamp
+      closed_at: nullable<timestamp>
+
+  # W6a (migration 097): every incident event that fed an investigation, and the
+  # append-only audit trail (creation, triggers, transitions, evidence reads, budget
+  # checkpoints -- no proposal/approval/dispatch rows until W6b).
+  - id: assist-action-audit
+    version: "0.1.0"
+    owner: observable-query
+    namespace: assist
+    storage_role: observable_assist_role
+    classification: confidential
+    derived_from:
+      - assist-investigation
+    schema_path: migrations/postgres/097_create_assist_schema.sql
+    fields:
+      investigation_id: uuid
+      tenant_id: uuid
+      incident_id: uuid
+      event_ref: string
+      received_at: timestamp
+      kind: string
+      detail: json
+      recorded_at: timestamp
 
 
 requirements:
