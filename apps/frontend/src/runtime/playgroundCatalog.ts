@@ -7,6 +7,7 @@ import {
   type PlatformConfidence,
   type ServiceReview,
 } from "./catalogContract";
+import * as dependencyState from "./playgroundDependencies";
 
 const SERVICES: CatalogServiceRecord[] = [
   {
@@ -301,6 +302,13 @@ const SERVICES: CatalogServiceRecord[] = [
 
 const byOp = (op: string) => SERVICES.find((s) => s.operational_name === op)!;
 
+/** Resolves a telemetry identity (span `service_name`) to its catalog business service —
+ * shared with `wasmTransport.ts`'s `/v1/impact/dependencies` handler, which has its own,
+ * procedurally generated topology of the same operational names (`generator.rs::TOPOLOGY`). */
+export function findServiceByOperationalName(operationalName: string): CatalogServiceRecord | null {
+  return SERVICES.find((s) => s.operational_name === operationalName) ?? null;
+}
+
 const PROVIDERS: CatalogProviderRecord[] = [
   {
     id: "7a1c5e90-4b2d-4f18-8c31-6e9a2d4f7b11",
@@ -547,10 +555,29 @@ export const playgroundCatalog: CatalogRuntime = {
     return PROVIDERS.find((p) => p.id === id) ?? null;
   },
   async providerGaps() {
-    return page([]);
+    return page([
+      {
+        reason: "unregistered_provider",
+        provider_name: "Twilio SMS Gateway",
+        dependent: {
+          dependency_id: "9d1e4f72-6a3b-4c85-9e21-7b4d8f1a6c20",
+          function: "Send order confirmation SMS",
+          service: byOp("checkout"),
+        },
+      },
+    ]);
   },
   async ownerlessAssets() {
-    return page([]);
+    return page([
+      {
+        kind: "dashboard",
+        external_id: "checkout-funnel-dashboard",
+        owning_component: "control",
+        service_id: byOp("checkout").id,
+        name: "Checkout funnel",
+        owner_state: "none",
+      },
+    ]);
   },
   async unregisteredObserved() {
     return [
@@ -562,10 +589,12 @@ export const playgroundCatalog: CatalogRuntime = {
       },
     ];
   },
-  async confirmDependency() {
-    // No wasm route registered for /v1/impact/dependencies yet; nothing to confirm against.
+  async confirmDependency(_tenant, dependentServiceId, dependsOnServiceId) {
+    dependencyState.confirmDependency(dependentServiceId, dependsOnServiceId);
   },
-  async withdrawDependency() {},
+  async withdrawDependency(_tenant, dependentServiceId, dependsOnServiceId) {
+    dependencyState.withdrawDependency(dependentServiceId, dependsOnServiceId);
+  },
   async review(_tenant, id, environmentClass) {
     const svc = SERVICES.find((s) => s.id === id);
     return svc ? { ...judged(svc, environmentClass), confidence: confidence(), period: period() } : null;

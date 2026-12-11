@@ -108,6 +108,48 @@ registerWasmRoute("GET", "/v1/topology", async (_params, route) => {
   return { edges };
 });
 
+registerWasmRoute("GET", "/v1/impact/dependencies", async (_params, route) => {
+  const { executeTopology } = await import("../playground/engineClient");
+  const { findServiceByOperationalName } = await import("./playgroundCatalog");
+  const { isDependencyConfirmed } = await import("./playgroundDependencies");
+  const dependency = ((route.query?.dependency as string | undefined) ?? "").trim();
+  if (!dependency) {
+    return { dependency, confirmed_count: 0, unconfirmed_count: 0, immediate_exposure: [] };
+  }
+  const nowMs = Date.now();
+  const { edges } = await executeTopology({
+    fromNs: toNanos(nowMs - 3_600_000),
+    toNs: toNanos(nowMs),
+    service: dependency,
+  });
+  const callerNames = Array.from(
+    new Set(edges.filter((edge) => edge.callee === dependency).map((edge) => edge.caller)),
+  );
+  const dependsOnService = findServiceByOperationalName(dependency);
+  const items = callerNames
+    .map((callerName) => findServiceByOperationalName(callerName))
+    .filter((service): service is NonNullable<typeof service> => service !== null)
+    .map((service) => {
+      const confirmed = dependsOnService ? isDependencyConfirmed(service.id, dependsOnService.id) : false;
+      return {
+        business_service_id: service.id,
+        business_service_name: service.business_name,
+        criticality: service.criticality,
+        // The playground's demo dataset has no critical-journey entities yet.
+        journeys: [] as string[],
+        mapping_status: confirmed ? "confirmed" : "unconfirmed",
+        mapping_source: confirmed ? "declared" : "observed_unconfirmed",
+      };
+    });
+  const confirmed_count = items.filter((item) => item.mapping_status === "confirmed").length;
+  return {
+    dependency,
+    confirmed_count,
+    unconfirmed_count: items.length - confirmed_count,
+    immediate_exposure: items,
+  };
+});
+
 registerWasmRoute("GET", "/v1/events/changes", async (_params, route) => {
   const { executeChangeEvents } = await import("../playground/engineClient");
   const query = route.query ?? {};
@@ -480,6 +522,15 @@ registerWasmRoute("POST", "/v1/incidents/:incidentId/link-deployment", async (pa
   const repository = await incidentRepository();
   const { deployment_id, ...payload } = route.body as IncidentActionPayload & { deployment_id: string };
   return repository.linkDeployment(DEMO_TENANT_ID, params.incidentId, deployment_id, payload);
+});
+
+registerWasmRoute("POST", "/v1/incidents/:incidentId/escalate", async (params, route) => {
+  const repository = await incidentRepository();
+  return repository.escalate(
+    DEMO_TENANT_ID,
+    params.incidentId,
+    route.body as { target?: string; reason?: string; actor?: string },
+  );
 });
 
 let sloRepositoryPromise: Promise<import("./sqliteSloRepository").SqliteSloRepository> | undefined;

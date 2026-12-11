@@ -233,6 +233,35 @@ export class SqliteIncidentRepository {
     return updated;
   }
 
+  escalate(
+    tenantId: string,
+    incidentId: string,
+    payload?: { target?: string; reason?: string; actor?: string },
+  ): IncidentDetailResponse {
+    const detail = this.getDetail(tenantId, incidentId);
+    if (!detail) throw new Error("Incident not found");
+    const target = payload?.target?.trim();
+    if (!target) throw new Error("target is required");
+    const now = new Date().toISOString();
+    const actor = payload?.actor ?? "playground-user";
+    const reason = payload?.reason?.trim();
+    const message = reason ? `Escalated to ${target}: ${reason}` : `Escalated to ${target}`;
+    const updated: IncidentDetailResponse = {
+      ...detail,
+      timeline: [
+        ...detail.timeline,
+        {
+          event_time: now,
+          event_type: "escalated",
+          actor,
+          message,
+        },
+      ],
+    };
+    this.insert(tenantId, updated as unknown as IncidentItem);
+    return updated;
+  }
+
   private insert(tenantId: string, incident: IncidentItem): void {
     this.db.exec({
       sql: "INSERT OR REPLACE INTO incidents (tenant_id, incident_id, incident_json) VALUES ($tenant_id, $incident_id, $incident_json)",
