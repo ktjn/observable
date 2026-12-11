@@ -1,6 +1,6 @@
 # Operational assistance, investigation and evidence path (W6a, OBS-18-01/02/03/07, OBS-38-01/02/04/08/09/10/11/12/13/14/15/16/17/18/19): specification delta
 
-Status: **proposed, pending approval.** Owner decisions on ownership, the action pair, approver and policy-limit style are approved (2026-12-11, [W6 plan](plans/w6-operational-assistance.md#decisions-for-the-requester)); the behavioral detail below has not yet been reviewed. Approval scope: this document at this revision (system-spec/FEATURE.md, specification approval gate). Plan: [wire-unrouted-capabilities](plans/wire-unrouted-capabilities.md), slice W6, sub-slice W6a.
+Status: **approved** by Tommy on 2026-12-11 as recommended (D1 context_budget.max_requires override to 12, D2 stream-plus-reconciliation-poll discovery, D3 reuse the existing `investigation.rs` baseline comparator). Approval scope: this document at this revision (system-spec/FEATURE.md, specification approval gate). Implementation (the `spec/system.yaml` delta and code) is not started. Plan: [wire-unrouted-capabilities](plans/wire-unrouted-capabilities.md), slice W6, sub-slice W6a.
 
 ## 1. Request and baseline
 
@@ -23,13 +23,13 @@ Prohibited behaviour, from the negative criteria:
 - A restricted observation appears in a summary, citation or count for an ungranted caller, or for a caller granted a different purpose.
 - A denied read differs in status or body from a nonexistent one.
 
-## 3. Decisions (approval needed, beyond the 2026-12-11 decisions)
+## 3. Decisions (approved 2026-12-11, beyond the top-level 2026-12-11 decisions)
 
-| # | Decision | Recommended | Alternative |
-| --- | --- | --- | --- |
-| D1 | Incident read permission | `observable-query` declares a new dependency `manage-incidents@^0.1` (alerting). The existing `evaluate-alerts` dependency conveys no incident-read permission (per the wiring plan's own note). This needs a `context_budget.max_requires: 12` override on `observable-query` (currently at its budget of 11), recorded with this reason as model feedback, mirroring D2's precedent for alerting's `max_owns_data` override. | Fold incident-triggered investigation creation into alerting instead (`manage-incidents` provider calls into query). Keeps query's budget, but splits `assist-operations` across two providers, which the plan's "provider owns it" rule disallows without a capability split. |
-| D2 | Trigger consumption mechanism | A tenant-scoped worker in query consumes alerting's `alerting.state.v1` best-effort stream for *discovery* (fast path) and independently reconciles against `GET /internal/incidents?tenant_id=&since=` (new internal route on `manage-incidents`, durable checkpoint) to catch anything the stream missed. Matches the "durable checkpoint and reconciles gaps" rule from the wiring plan. | Poll the internal incidents route only, no stream. Simpler, slower discovery (bounded by poll interval instead of near-real-time). |
-| D3 | Evidence source for hypotheses | Hypotheses cite ClickHouse spans/logs/metrics (`store-telemetry`, already a query dependency) plus the incident's linked deployment markers (`manage-control-plane`, already a dependency). No new dependency needed for evidence itself, only for the triggering incident read (D1). | — |
+| # | Decision | Approved |
+| --- | --- | --- |
+| D1 | Incident read permission | `observable-query` declares a new dependency `manage-incidents@^0.1` (alerting). The existing `evaluate-alerts` dependency conveys no incident-read permission (per the wiring plan's own note). `context_budget.max_requires: 11 -> 12` override on `observable-query`, recorded with this reason as model feedback, mirroring D2's precedent for alerting's `max_owns_data` override. `assist-operations` stays entirely in query, one provider per the plan's "provider owns it" rule. |
+| D2 | Trigger consumption mechanism | A tenant-scoped worker in query consumes alerting's `alerting.state.v1` best-effort stream for *discovery* (fast path) and independently reconciles against `GET /internal/incidents?tenant_id=&since=` (new internal route on `manage-incidents`, durable checkpoint) to catch anything the stream missed. Matches the "durable checkpoint and reconciles gaps" rule from the wiring plan. |
+| D3 | Evidence source for hypotheses, significance scoring | Hypotheses cite ClickHouse spans/logs/metrics (`store-telemetry`, already a query dependency) plus the incident's linked deployment markers (`manage-control-plane`, already a dependency). No new dependency needed for evidence itself, only for the triggering incident read (D1). OBS-18-02 significance ranking reuses `services/query-api/src/investigation.rs`'s existing `BaselineMetricsSource`-driven baseline-vs-degraded comparator (OBS-09-03) rather than a new statistical method. |
 
 ## 4. Behaviour
 
