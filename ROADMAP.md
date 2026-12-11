@@ -25,8 +25,13 @@
   all five targets (`OBS-29-06`). The harness branch is unpublished, and formal evidence
   replacement and obsolete-test retirement remain open.
   See [exercise results and profiles](docs/assurance-relocations.md#48-platform-exercises-w5c).
-- **W6 operations assistant:** The `assist-operations` contract and its durable state owner
-  await a decision before wiring begins. See [capability wiring plan](docs/plans/wire-unrouted-capabilities.md#open-decisions).
+- **W6 operations assistant:** Owner decisions approved 2026-12-11 (query owns a dedicated
+  Postgres schema; silence-alert-rule as the ordinary action, incident-escalate as the
+  high-impact action with per-proposal catalog-owner approval; placeholder test-value
+  policy limits; health-service recovery check). See
+  [W6 plan](docs/plans/w6-operational-assistance.md#decisions-for-the-requester). The spec
+  delta (`spec/system.yaml`), `--impact`/`--compat` comparison and implementation are not
+  started.
 
 ## Direction
 
@@ -142,11 +147,18 @@ Merged from `observability-spec/docs/system-specification-alignment.md` and `CHA
   6. Independently run tests, collect criterion-level evidence, separate coverage from confidence, and accept or reject the change.
   7. For rewrites, verify the replacement against the same approved obligations; never use old source code as the behavioral oracle (`system-spec/REPLACEMENT.md`).
 - **Open owner decisions for `2.x` (areas 38–39, v2.7):**
-  - Autonomous actions permitted without human approval (`OBS-38-04`, `OBS-38-05`).
-  - Remediation success evidence sufficiency (`OBS-38-06`).
+  - ~~Autonomous actions permitted without human approval (`OBS-38-04`, `OBS-38-05`).~~
+    Decided 2026-12-11: none -- every remediation requires per-proposal catalog-owner
+    approval; only bounded evidence reads run automatically. See
+    [W6 plan](docs/plans/w6-operational-assistance.md#decisions-for-the-requester).
+  - ~~Remediation success evidence sufficiency (`OBS-38-06`).~~ Decided 2026-12-11:
+    an independent post-dispatch health-service read, not the provider's own receipt
+    (placeholder window/pass-rule values, see W6 plan).
   - Whether any agent or telemetry-policy objectives should be promoted to `P0`.
   - Regulated data classes permitted in operational context (`OBS-39-03`, `OBS-39-04`).
-  - Child requirement numeric thresholds (`OBS-38-08`..`28`, `OBS-39-06`..`20`).
+  - Child requirement numeric thresholds (`OBS-38-08`..`28`, `OBS-39-06`..`20`) --
+    placeholder test values set for the first W6 slice only (cost = 20 provider calls,
+    elapsed = 1h, retries = 3); production thresholds remain open.
 
 ## Independent verification and future modernization (parallel, not implicit release blockers)
 
