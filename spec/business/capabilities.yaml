@@ -8,7 +8,7 @@ capabilities:
     # OBS-16-03 (W2c): service records name internal or third-party operation; list filter operated_by.
     # W4a: /internal/catalog/relationships feeds the alerting guidance ledger (owners with
     # assigned_at, journey members, provider dependencies, open authoritative owner conflicts).
-    operation: GET /v1/catalog/services, /v1/catalog/services/{id}, /v1/catalog/services/{id}/bindings, /v1/catalog/search, /v1/catalog/exceptions, /internal/catalog/health-inputs, /internal/catalog/relationships?tenant_id=
+    operation: GET /v1/catalog/services, POST /v1/catalog/services, GET /v1/catalog/services/{id}, GET/PUT /v1/catalog/services/{id}/bindings, /v1/catalog/search, /v1/catalog/exceptions, /internal/catalog/health-inputs, /internal/catalog/relationships?tenant_id=
     auth: oidc_session
     idempotent: true
     # Business outcomes, not HTTP status codes. Transport authorization is specified separately.

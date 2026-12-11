@@ -595,6 +595,29 @@ export const playgroundCatalog: CatalogRuntime = {
   async withdrawDependency(_tenant, dependentServiceId, dependsOnServiceId) {
     dependencyState.withdrawDependency(dependentServiceId, dependsOnServiceId);
   },
+  async createService(_tenant, input) {
+    const record: CatalogServiceRecord = {
+      id: crypto.randomUUID(),
+      business_name: input.business_name,
+      operational_name: input.operational_name,
+      domain: input.domain ?? "",
+      criticality: input.criticality,
+      lifecycle: "live",
+      description: input.description ?? "",
+      support_route: input.support_route ?? "",
+      aliases: [],
+      owners: [],
+      outcomes: [],
+      exceptions: [],
+    };
+    SERVICES.push(record);
+    return record;
+  },
+  async putBindings() {
+    // The playground resolves discovery and dependency lookups directly by operational_name
+    // (see playgroundDependencies.ts, wasmTransport.ts's /v1/impact/dependencies route) rather
+    // than a separate binding registry, so there is nothing additional to persist here.
+  },
   async review(_tenant, id, environmentClass) {
     const svc = SERVICES.find((s) => s.id === id);
     return svc ? { ...judged(svc, environmentClass), confidence: confidence(), period: period() } : null;

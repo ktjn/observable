@@ -3,11 +3,15 @@
  * and wraps every cell in its own `<td key={headings[index]}>`, so these nodes
  * are element children, not array members, and React requires no key on them.
  */
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Dialog } from "@ktjn/designed-react";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Select, SelectOption } from "../../components/ui/select";
+import { useRuntime } from "../../hooks/useRuntime";
+import { useTenantContext } from "../../hooks/useTenantContext";
 import { catalogPageSize, type EnvironmentClass } from "../../runtime/catalogContract";
 import {
   CatalogPagination,
@@ -564,37 +568,172 @@ function DiscoveredServices() {
   const query = useCatalogQuery(["discovered-services"], (catalog, tenant, signal) =>
     catalog.unregisteredObserved(tenant, signal),
   );
+  const [registering, setRegistering] = useState<string | null>(null);
   return (
     <CatalogResult query={query} label="discovered services">
       {(items) => (
-        <ClientFilterList
-          items={items}
-          label="discovered services"
-          placeholder="Filter by name or kind…"
-          matches={(observed, term) =>
-            observed.operational_name.toLowerCase().includes(term) ||
-            observed.component_kind.toLowerCase().includes(term)
-          }
-        >
-          {(visible) => (
-            <CatalogTable
-              title="Discovered services"
-              empty="No telemetry identities without a catalog record"
-              headings={["Operational name", "Kind", "Proposed owner", "Last observed"]}
-              rows={visible.map((observed) => ({
-                id: observed.id,
-                cells: [
-                  <OperationalServiceLink operationalName={observed.operational_name} />,
-                  labelOf(observed.component_kind),
-                  observed.proposed_owner_id ?? "Unassigned",
-                  <CatalogTimestamp iso={observed.last_observed_at} />,
-                ],
-              }))}
-            />
-          )}
-        </ClientFilterList>
+        <>
+          <ClientFilterList
+            items={items}
+            label="discovered services"
+            placeholder="Filter by name or kind…"
+            matches={(observed, term) =>
+              observed.operational_name.toLowerCase().includes(term) ||
+              observed.component_kind.toLowerCase().includes(term)
+            }
+          >
+            {(visible) => (
+              <CatalogTable
+                title="Discovered services"
+                empty="No telemetry identities without a catalog record"
+                headings={["Operational name", "Kind", "Proposed owner", "Last observed", "Action"]}
+                rows={visible.map((observed) => ({
+                  id: observed.id,
+                  cells: [
+                    <OperationalServiceLink operationalName={observed.operational_name} />,
+                    labelOf(observed.component_kind),
+                    observed.proposed_owner_id ?? "Unassigned",
+                    <CatalogTimestamp iso={observed.last_observed_at} />,
+                    <Button variant="secondary" onClick={() => setRegistering(observed.operational_name)}>
+                      Register
+                    </Button>,
+                  ],
+                }))}
+              />
+            )}
+          </ClientFilterList>
+          <RegisterServiceDialog
+            open={registering !== null}
+            operationalName={registering ?? ""}
+            onClose={() => setRegistering(null)}
+          />
+        </>
       )}
     </CatalogResult>
+  );
+}
+
+function titleCaseOperationalName(name: string): string {
+  return name
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+const CRITICALITY_OPTIONS = ["critical", "high", "standard", "low"] as const;
+
+/** Registers a discovered telemetry identity as a catalog service and binds it, so coverage
+ * and health assessments can use it (OBS-02-07 remediation). Owner assignment is a separate,
+ * existing action (service record "Ownership" panel) -- not collected here. */
+function RegisterServiceDialog({
+  open,
+  operationalName,
+  onClose,
+}: {
+  open: boolean;
+  operationalName: string;
+  onClose: () => void;
+}) {
+  const { catalog } = useRuntime();
+  const { tenantId } = useTenantContext();
+  const queryClient = useQueryClient();
+  const [businessName, setBusinessName] = useState("");
+  const [criticality, setCriticality] = useState<(typeof CRITICALITY_OPTIONS)[number]>("standard");
+  const [domain, setDomain] = useState("");
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      const service = await catalog.createService(tenantId, {
+        business_name: businessName.trim(),
+        operational_name: operationalName,
+        criticality,
+        domain: domain.trim() || undefined,
+      });
+      await catalog.putBindings(tenantId, service.id, [{ service_name: operationalName, environment: "" }]);
+      return service;
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      onClose();
+    },
+  });
+
+  useEffect(() => {
+    if (open) {
+      setBusinessName(titleCaseOperationalName(operationalName));
+      setCriticality("standard");
+      setDomain("");
+      mutation.reset();
+    }
+  }, [open, operationalName, mutation.reset]);
+
+  function handleOpenChange(next: boolean) {
+    if (!next && !mutation.isPending) {
+      onClose();
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <Dialog.Content className="grid gap-4">
+        <Dialog.Title className="text-lg font-bold">Register discovered service</Dialog.Title>
+        <Dialog.Description className="m-0 text-sm text-[var(--muted)]">
+          Creates a catalog record for the telemetry identity <code>{operationalName}</code> and binds it, so
+          coverage and health assessments can use it. Add an owner afterward from the service record.
+        </Dialog.Description>
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            mutation.mutate();
+          }}
+        >
+          <label className="grid gap-1 text-sm">
+            <span className="font-semibold">Business name</span>
+            <Input value={businessName} onChange={(event) => setBusinessName(event.target.value)} required />
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="font-semibold">Operational name (telemetry identity)</span>
+            <Input value={operationalName} disabled />
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="font-semibold">Criticality</span>
+            <Select
+              value={criticality}
+              onChange={(event) => setCriticality(event.target.value as (typeof CRITICALITY_OPTIONS)[number])}
+            >
+              {CRITICALITY_OPTIONS.map((option) => (
+                <SelectOption key={option} value={option}>
+                  {labelOf(option)}
+                </SelectOption>
+              ))}
+            </Select>
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="font-semibold">Domain</span>
+            <Input
+              value={domain}
+              onChange={(event) => setDomain(event.target.value)}
+              placeholder="Optional"
+            />
+          </label>
+          {mutation.isError && (
+            <p role="alert" className="text-sm text-[var(--bad)]">
+              Registration failed. Try again.
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={onClose} disabled={mutation.isPending}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={mutation.isPending || !businessName.trim()}>
+              {mutation.isPending ? "Registering…" : "Register"}
+            </Button>
+          </div>
+        </form>
+      </Dialog.Content>
+    </Dialog>
   );
 }
 

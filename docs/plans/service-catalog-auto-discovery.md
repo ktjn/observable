@@ -81,11 +81,15 @@ The only real gap was that `apps/frontend/src` never called `/v1/catalog/excepti
   parity with sibling views (no dedicated e2e/visual spec added, matching that gaps/providers/
   assets/coverage views also have none beyond the unit-test level).
 
-**Not built, deliberately out of scope for this slice:** a "register and bind" action. No
-create-service UI form exists anywhere in the frontend today (service creation is API-only,
-`POST /v1/catalog/services`); building that form, with its own owner/criticality picker, is a
-separate feature and would need its own scoping — adding it here would have exceeded "surface the
-existing discovery data" into "build service registration UI," a materially larger change.
+**Fast-follow — done.** Added a "Register" action per discovered-service row, opening a
+`RegisterServiceDialog` (business name pre-filled from the operational name, criticality select,
+optional domain) that calls the already-existing `POST /v1/catalog/services` and then
+`PUT /v1/catalog/services/{id}/bindings` with the discovered telemetry identity. No owner picker:
+ownership is assigned afterward through the existing service record's Ownership panel, matching
+`create_service`'s own contract (only `business_name`/`operational_name`/`criticality` are
+required; owner assignment is a separate call). Added `createService`/`putBindings` to
+`CatalogRuntime` (both transports) and documented both operations in `manage-service-catalog`'s
+spec interface (they already existed in the backend, just undocumented and frontend-unused).
 
 ### Slice B — dependency graph wiring (`map-dependencies-and-impact`) — backend done
 
