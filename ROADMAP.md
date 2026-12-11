@@ -29,9 +29,12 @@
   Postgres schema; silence-alert-rule as the ordinary action, incident-escalate as the
   high-impact action with per-proposal catalog-owner approval; placeholder test-value
   policy limits; health-service recovery check). See
-  [W6 plan](docs/plans/w6-operational-assistance.md#decisions-for-the-requester). The spec
-  delta (`spec/system.yaml`), `--impact`/`--compat` comparison and implementation are not
-  started.
+  [W6 plan](docs/plans/w6-operational-assistance.md#decisions-for-the-requester). Split into
+  W6a (investigations, hypotheses, bounded evidence reads)/W6b (proposals, approval,
+  execution, recovery, review)/W6c (platform onboarding). W6a's behavioral contract is
+  drafted and awaiting approval: [docs/w6a-investigation-contract.md](docs/w6a-investigation-contract.md).
+  The `spec/system.yaml` delta, `--impact`/`--compat` comparison and implementation have
+  not started.
 
 ## Direction
 
