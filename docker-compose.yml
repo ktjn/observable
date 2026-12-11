@@ -502,7 +502,7 @@ services:
 
   # --- VERIFICATION ---
   otel-collector-verification:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     profiles: ["verification"]
     volumes:
       - ./tests/e2e/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
@@ -591,7 +591,7 @@ services:
   # host.docker.internal resolves to the host on Docker Desktop natively and on
   # Linux through the host-gateway mapping.
   otel-collector-host:
-    image: otel/opentelemetry-collector-contrib:0.166.0
+    image: otel/opentelemetry-collector-contrib:0.167.0
     profiles: ["host-verification"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     # Published for the host-side smoke runner (scripts/local-stack.sh smoke).
