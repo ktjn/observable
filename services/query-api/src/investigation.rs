@@ -71,6 +71,24 @@ pub struct PeriodMetrics {
     pub expected_buckets: u64,
 }
 
+/// Latency delta (ms) above which a degraded period counts as deviated from baseline
+/// (OBS-09-03). Shared with `assist::significance`'s citation ranking (OBS-18-02).
+pub const DEVIATION_LATENCY_MS_THRESHOLD: f64 = 50.0;
+/// Error-rate delta above which a degraded period counts as deviated from baseline.
+pub const DEVIATION_ERROR_RATE_THRESHOLD: f64 = 0.01;
+
+/// `(latency_delta_ms, error_rate_delta, deviation_detected)` comparing `degraded` against
+/// `baseline`. Pulled out of the OBS-09-03 handler so other callers (the assist-operations
+/// significance ranking, OBS-18-02) can reuse the same comparison instead of a second
+/// statistical method.
+pub fn compare_periods(baseline: &PeriodMetrics, degraded: &PeriodMetrics) -> (f64, f64, bool) {
+    let lat_delta = degraded.p95_latency_ms - baseline.p95_latency_ms;
+    let err_delta = degraded.error_rate - baseline.error_rate;
+    let deviated =
+        lat_delta > DEVIATION_LATENCY_MS_THRESHOLD || err_delta > DEVIATION_ERROR_RATE_THRESHOLD;
+    (lat_delta, err_delta, deviated)
+}
+
 #[async_trait::async_trait]
 pub trait BaselineMetricsSource: Send + Sync {
     async fn read_period(
@@ -435,9 +453,7 @@ pub async fn get_investigation_context(
     let (latency_delta_ms, error_rate_delta, deviation_detected) =
         match (&baseline, &degraded, baseline_status.as_str()) {
             (Some(b), Some(d), "complete") => {
-                let lat_delta = d.p95_latency_ms - b.p95_latency_ms;
-                let err_delta = d.error_rate - b.error_rate;
-                let deviated = lat_delta > 50.0 || err_delta > 0.01;
+                let (lat_delta, err_delta, deviated) = compare_periods(b, d);
                 (Some(lat_delta), Some(err_delta), deviated)
             }
             _ => (None, None, false),
@@ -723,5 +739,33 @@ mod p1_investigation_tests {
         let bottleneck = identify_bottleneck_step(&steps).expect("bottleneck");
         assert_eq!(bottleneck.service_name, "fraud-scoring");
         assert_eq!(bottleneck.self_duration_ms, 840);
+    }
+
+    fn metrics(p95_latency_ms: f64, error_rate: f64) -> PeriodMetrics {
+        PeriodMetrics {
+            p95_latency_ms,
+            error_rate,
+            request_count: 100,
+            observed_buckets: 1,
+            expected_buckets: 1,
+        }
+    }
+
+    #[test]
+    fn obs_09_03_deltas_above_threshold_are_deviated() {
+        let baseline = metrics(100.0, 0.001);
+        let degraded = metrics(200.0, 0.001);
+        let (lat_delta, err_delta, deviated) = compare_periods(&baseline, &degraded);
+        assert_eq!(lat_delta, 100.0);
+        assert_eq!(err_delta, 0.0);
+        assert!(deviated, "100ms latency delta exceeds the 50ms threshold");
+    }
+
+    #[test]
+    fn obs_09_03_deltas_at_or_below_threshold_are_not_deviated() {
+        let baseline = metrics(100.0, 0.001);
+        let degraded = metrics(140.0, 0.0015);
+        let (_, _, deviated) = compare_periods(&baseline, &degraded);
+        assert!(!deviated);
     }
 }
