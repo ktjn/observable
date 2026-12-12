@@ -140,11 +140,19 @@
       "enabled": false
     },
     {
-      "description": "Group non-major dependencies into a single PR",
+      "description": "Group non-major dependencies into a single PR and automerge once CI passes",
       "groupName": "all-dependencies",
       "groupSlug": "all-dependencies",
       "matchPackageNames": ["/.*/", "!testcontainers", "!testcontainers-modules", "!vite", "!@vitejs/plugin-react", "!/^wasm-bindgen/", "!js-sys", "!web-sys", "!iggy", "!apache/iggy"],
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"]
+      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
+      "automerge": true,
+      "automergeType": "pr",
+      "platformAutomerge": true
+    },
+    {
+      "description": "Never automerge a major version bump, regardless of grouping",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
     },
     {
       "description": "Group the iggy crate and apache/iggy server image together and never automerge: pre-1.0 Iggy upgrades are drain-and-wipe and client/server must stay in lockstep (ADR-050)",
@@ -160,7 +168,7 @@
       "pinDigests": true
     },
     {
-      "description": "Tag testcontainer images with manual-update label",
+      "description": "Tag testcontainer images with manual-update label and never automerge them",
       "matchManagers": ["custom.regex", "docker-compose"],
       "matchPackageNames": [
         "apache/iggy",
@@ -169,7 +177,8 @@
         "openfga/openfga",
         "rabbitmq"
       ],
-      "addLabels": ["manual-update", "testcontainers"]
+      "addLabels": ["manual-update", "testcontainers"],
+      "automerge": false
     }
   ]
 }
