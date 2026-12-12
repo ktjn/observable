@@ -3,5 +3,6 @@
 //! recovery here -- that is W6b.
 
 pub mod budget;
+pub mod hypotheses;
 pub mod investigations;
 pub mod lifecycle;
