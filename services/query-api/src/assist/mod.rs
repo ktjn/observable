@@ -2,6 +2,7 @@
 //! reads. See docs/w6a-investigation-contract.md. No remediation dispatch, approval or
 //! recovery here -- that is W6b.
 
+pub mod access;
 pub mod budget;
 pub mod hypotheses;
 pub mod investigations;
