@@ -3,3 +3,4 @@
 //! recovery here -- that is W6b.
 
 pub mod investigations;
+pub mod lifecycle;
