@@ -32,8 +32,8 @@ prometheus         = { version = "0.14.0", features = ["process"] }
 [dev-dependencies]
 observable-storage-contracts = { path = "../../libs/observable-storage-contracts" }
 test-support           = { path = "../../libs/test-support" }
-testcontainers         = "0.27.0"
-testcontainers-modules = { version = "0.15.0", features = ["postgres", "clickhouse"] }
+testcontainers         = "0.29.0"
+testcontainers-modules = { version = "0.16.0", features = ["postgres", "clickhouse"] }
 tokio                  = { version = "1", features = ["full"] }
 uuid                   = { version = "1", features = ["v4"] }
 tower                  = { version = "0.5", features = ["util"] }
