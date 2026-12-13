@@ -12,8 +12,8 @@ tokio                  = { workspace = true }
 sqlx                   = { workspace = true }
 clickhouse             = { workspace = true }
 observable-config      = { path = "../observable-config" }
-testcontainers         = "0.27.0"
-testcontainers-modules  = { version = "0.15.0", features = ["postgres", "clickhouse"] }
+testcontainers         = "0.29.0"
+testcontainers-modules  = { version = "0.16.0", features = ["postgres", "clickhouse"] }
 uuid                   = { workspace = true }
 dtor                   = "1"
 

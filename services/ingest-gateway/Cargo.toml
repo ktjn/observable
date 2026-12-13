@@ -42,6 +42,6 @@ prometheus         = { version = "0.14.0", features = ["process"] }
 test-support           = { path = "../../libs/test-support" }
 axum-test              = "21"
 tokio-stream           = { version = "0.1", features = ["net"] }
-testcontainers         = "0.27.0"
+testcontainers         = "0.29.0"
 tower              = { version = "0.5", features = ["util"] }
 http-body-util     = "0.1"
