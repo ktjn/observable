@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
-FROM clickhouse/clickhouse-server:26.11@sha256:4ad0a49e59049a6a1782b8ab586f3e90597f4b2c20386a3bb62c6e9b9b484aea AS clickhouse-src
+FROM clickhouse/clickhouse-server:26.11@sha256:a581b6745403c57466aff97858daf571e8fc0c897ac9c758e133f506345cadd5 AS clickhouse-src
 FROM apache/iggy:0.10.0@sha256:176125a0580f526b0fee8b98ccf4ed5f77e243066183243d87282abce4851bf3 AS iggy-src
 FROM ghcr.io/zitadel/zitadel:v4.22.0@sha256:03f2e7d52ca60eee277cc8938b2fe65c4d72c19fe86fa9bfc43710e92939d322 AS zitadel-src
 FROM ghcr.io/astral-sh/uv:0.13.15@sha256:9e1afff0fa28872489c48436636abdb8b81f1a7cb4ad2052e73cb28b834f0027 AS uv-src
