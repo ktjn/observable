@@ -54,12 +54,22 @@ def versioned_refs(graph: dict) -> dict[str, dict]:
     return refs
 
 
-def field_lines(describe_output: str) -> set[str]:
-    return {line for line in describe_output.splitlines() if line.startswith("- ")}
+def field_lines(inspect_output: str) -> set[str]:
+    fields = set()
+    for raw in inspect_output.splitlines():
+        if raw.startswith("WARNING"):
+            continue
+        if not raw.startswith("    ") or raw.startswith("      "):
+            continue
+        stripped = raw.strip()
+        if stripped.startswith("from "):
+            continue
+        fields.add(stripped)
+    return fields
 
 
-def is_additive(describe_output: str) -> bool:
-    return "change: additive" in describe_output
+def is_additive(inspect_output: str) -> bool:
+    return "(additive)" in inspect_output
 
 
 def main() -> int:
@@ -77,8 +87,8 @@ def main() -> int:
     findings = []
 
     for ref in shared_refs:
-        base_describe = run_modelable("describe", ref, "--path", str(args.base))
-        head_describe = run_modelable("describe", ref, "--path", str(args.head))
+        base_describe = run_modelable("inspect", ref, "--path", str(args.base))
+        head_describe = run_modelable("inspect", ref, "--path", str(args.head))
 
         base_fields = field_lines(base_describe)
         head_fields = field_lines(head_describe)
