@@ -14,7 +14,8 @@
   "x-modelable-por": {
     "model": "tracing.Span.v1",
     "issuer": "modelable-registry.local",
-    "issuedAt": "1970-01-01T00:00:00Z"
+    "issuedAt": "1970-01-01T00:00:00Z",
+    "verified": false
   },
   "properties": {
     "spanId": {
