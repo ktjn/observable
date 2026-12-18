@@ -1446,10 +1446,11 @@ data_models:
       revoked_at: nullable<timestamp>
 
   # W6a (migration 097, docs/w6a-investigation-contract.md): investigation lifecycle,
-  # hypotheses and the versioned policy gating automatic evidence gathering. Only
-  # creation/dedup (assist.investigations, assist.investigation_triggers,
-  # assist.investigation_policies) is implemented; hypotheses/evidence_refs tables exist
-  # but are not yet written to (W6a follow-up slice).
+  # hypotheses and the versioned policy gating automatic evidence gathering. Implemented:
+  # creation/dedup, pause/resume/cancel/takeover, budget enforcement, hypotheses/evidence_refs
+  # with significance ranking, and the investigation-level service access check. Not yet
+  # implemented: the D1/D2 incident-discovery worker that triggers creation from real
+  # incident events, the per-citation decide-access re-check, and HTTP routes.
   - id: assist-investigation
     version: "0.1.0"
     owner: observable-query
@@ -5545,13 +5546,13 @@ evidence:
     requirement_id: OBS-10-01
     requirement_version: "0.1.0"
     subject_id: map-dependencies-and-impact
-    subject_revision: "0.1.0"
+    subject_revision: "0.2.0"
     method: test
     passed: true
     provenance: "services/query-api/tests/it/impact_integration.rs::obs_10_01_dependency_exposure_shows_confirmed_and_unconfirmed_mappings"
     criteria:
       - "Acceptance: A dependency failure shows its immediate business service exposure."
-    timestamp: "2026-11-14T11:17:40Z"
+    timestamp: "2026-12-18T21:27:03Z"
     verifier: cargo-test
     environment: local
 
@@ -5559,13 +5560,13 @@ evidence:
     requirement_id: OBS-10-01
     requirement_version: "0.1.0"
     subject_id: map-dependencies-and-impact
-    subject_revision: "0.1.0"
+    subject_revision: "0.2.0"
     method: test
     passed: true
     provenance: "services/query-api/tests/it/impact_integration.rs::obs_10_01_dependency_exposure_shows_confirmed_and_unconfirmed_mappings"
     criteria:
       - "Negative: A dependency with unconfirmed mapping is shown as unconfirmed, not omitted."
-    timestamp: "2026-11-14T11:17:40Z"
+    timestamp: "2026-12-18T21:27:03Z"
     verifier: cargo-test
     environment: local
 
@@ -5573,13 +5574,13 @@ evidence:
     requirement_id: OBS-10-02
     requirement_version: "0.1.0"
     subject_id: map-dependencies-and-impact
-    subject_revision: "0.1.0"
+    subject_revision: "0.2.0"
     method: test
     passed: true
     provenance: "services/query-api/tests/it/impact_integration.rs::obs_10_02_identical_symptoms_with_different_business_exposure_receive_different_priorities"
     criteria:
       - "Acceptance: Two incidents with similar technical symptoms can receive different impact priorities."
-    timestamp: "2026-11-14T11:17:40Z"
+    timestamp: "2026-12-18T21:27:03Z"
     verifier: cargo-test
     environment: local
 
@@ -5587,13 +5588,13 @@ evidence:
     requirement_id: OBS-10-02
     requirement_version: "0.1.0"
     subject_id: map-dependencies-and-impact
-    subject_revision: "0.1.0"
+    subject_revision: "0.2.0"
     method: test
     passed: true
     provenance: "services/query-api/tests/it/impact_integration.rs::obs_10_02_identical_symptoms_with_different_business_exposure_receive_different_priorities"
     criteria:
       - "Negative: Two incidents with identical symptoms but different business exposure receive different priorities."
-    timestamp: "2026-11-14T11:17:40Z"
+    timestamp: "2026-12-18T21:27:03Z"
     verifier: cargo-test
     environment: local
 
@@ -5601,13 +5602,13 @@ evidence:
     requirement_id: OBS-10-07
     requirement_version: "0.1.0"
     subject_id: map-dependencies-and-impact
-    subject_revision: "0.1.0"
+    subject_revision: "0.2.0"
     method: test
     passed: true
     provenance: "services/query-api/tests/it/impact_integration.rs::obs_10_07_distinguishes_confirmed_transactions_from_labeled_estimates_and_unknown_not_zero"
     criteria:
       - "Acceptance: An incident review labels affected transactions confirmed by evidence separately from estimated customer exposure."
-    timestamp: "2026-11-14T11:17:40Z"
+    timestamp: "2026-12-18T21:27:03Z"
     verifier: cargo-test
     environment: local
 
@@ -5615,13 +5616,13 @@ evidence:
     requirement_id: OBS-10-07
     requirement_version: "0.1.0"
     subject_id: map-dependencies-and-impact
-    subject_revision: "0.1.0"
+    subject_revision: "0.2.0"
     method: test
     passed: true
     provenance: "services/query-api/tests/it/impact_integration.rs::obs_10_07_distinguishes_confirmed_transactions_from_labeled_estimates_and_unknown_not_zero"
     criteria:
       - "Negative: An estimate is never shown without its estimate label, and unknown impact is never shown as zero."
-    timestamp: "2026-11-14T11:17:40Z"
+    timestamp: "2026-12-18T21:27:03Z"
     verifier: cargo-test
     environment: local
 
@@ -7591,20 +7592,20 @@ evidence:
     requirement_id: OBS-10-03
     requirement_version: 0.1.0
     subject_id: map-dependencies-and-impact
-    subject_revision: 0.1.0
+    subject_revision: 0.2.0
     method: test
     passed: true
     provenance: services/query-api/tests/it/impact_integration.rs::obs_10_p1_dependency_and_impact_checks
     criteria:
     - 'Acceptance: A second-order dependency is discoverable during impact assessment.'
     verifier: cargo-test
-    timestamp: '2026-11-14T13:47:00Z'
+    timestamp: "2026-12-18T21:27:03Z"
     environment: local
   - id: ev-p1-obs-10-04
     requirement_id: OBS-10-04
     requirement_version: 0.1.0
     subject_id: map-dependencies-and-impact
-    subject_revision: 0.1.0
+    subject_revision: 0.2.0
     method: test
     passed: true
     provenance: services/query-api/tests/it/impact_integration.rs::obs_10_p1_dependency_and_impact_checks
@@ -7612,13 +7613,13 @@ evidence:
     - 'Acceptance: A representative shared-service outage identifies potentially affected
       consumers.'
     verifier: cargo-test
-    timestamp: '2026-11-14T13:47:00Z'
+    timestamp: "2026-12-18T21:27:03Z"
     environment: local
   - id: ev-p1-obs-10-08
     requirement_id: OBS-10-08
     requirement_version: 0.1.0
     subject_id: map-dependencies-and-impact
-    subject_revision: 0.1.0
+    subject_revision: 0.2.0
     method: test
     passed: true
     provenance: services/query-api/tests/it/impact_integration.rs::obs_10_p1_dependency_and_impact_checks
@@ -7626,20 +7627,20 @@ evidence:
     - 'Acceptance: A service incident report identifies the affected business products
       and unsuccessful transaction outcomes without claiming unsupported precision.'
     verifier: cargo-test
-    timestamp: '2026-11-14T13:47:00Z'
+    timestamp: "2026-12-18T21:27:03Z"
     environment: local
   - id: ev-p1-obs-10-09
     requirement_id: OBS-10-09
     requirement_version: 0.1.0
     subject_id: map-dependencies-and-impact
-    subject_revision: 0.1.0
+    subject_revision: 0.2.0
     method: test
     passed: true
     provenance: services/query-api/tests/it/impact_integration.rs::obs_10_p1_dependency_and_impact_checks
     criteria:
     - 'Acceptance: An observed but undeclared dependency is flagged for owner confirmation.'
     verifier: cargo-test
-    timestamp: '2026-11-14T13:47:00Z'
+    timestamp: "2026-12-18T21:27:03Z"
     environment: local
   - id: ev-p1-obs-12-03
     requirement_id: OBS-12-03
@@ -9577,14 +9578,14 @@ evidence:
     requirement_id: OBS-10-06
     requirement_version: 0.1.0
     subject_id: map-dependencies-and-impact
-    subject_revision: 0.1.0
+    subject_revision: 0.2.0
     method: test
     passed: true
     provenance: services/catalog-service/tests/p2_catalog_assurance.rs::obs_10_06_impact_view_uses_approved_business_measure_and_marks_estimate
     criteria:
     - 'Acceptance: An impact view provides the agreed measure and marks estimates as estimates.'
     verifier: cargo-test
-    timestamp: '2026-11-14T18:34:00Z'
+    timestamp: "2026-12-18T21:27:03Z"
     environment: local
   - id: ev-p2b-obs-12-06
     requirement_id: OBS-12-06
