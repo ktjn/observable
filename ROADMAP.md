@@ -11,19 +11,19 @@
 
 ## Open verification and decisions
 
-- **W2b cost governance:** `OBS-17-03/04/05/08` have unit-test evidence and await a cost
-  data source for runtime coverage. See [cost governance](docs/cost-governance.md#not-covered).
+- **W2b cost governance (deferred to 2.x):** `OBS-17-03/04/05/08` have unit-test evidence and
+  await a cost data source for runtime coverage. Not a 2.0.0 blocker; see
+  [cost governance](docs/cost-governance.md#not-covered).
 - **W5c platform exercises:** Six Chromium cases passed for `OBS-19-04/05` with mocked APIs.
   The live 200-user load passed for `OBS-19-08` with zero errors and a 48.2 ms maximum
   per-view p95. For `OBS-19-09`, the default-profile run with a 500 ms writer flush
   originally missed all ten canaries; root cause was `storage-writer`'s consumer loop
-  blocking on the flush timer instead of flushing durable sends immediately. With that
-  fix (`services/storage-writer/src/buffer.rs`, uncommitted), a 2026-12-11 rerun at the
+  blocking on the flush timer instead of flushing durable sends immediately. The fix
+  (`services/storage-writer/src/buffer.rs`) is merged (`f6de5c1a`); a 2026-12-11 rerun at the
   unmodified 500 ms default passed cleanly (zero spans unaccounted, ten firings, ten
-  receipts, max 32 s detection). Default-profile acceptance is no longer open; the fix
-  still needs its own PR, review and merge. The watchdog passed loss and recovery for
-  all five targets (`OBS-29-06`). The harness branch is unpublished, and formal evidence
-  replacement and obsolete-test retirement remain open.
+  receipts, max 32 s detection). Default-profile acceptance is no longer open. The watchdog
+  passed loss and recovery for all five targets (`OBS-29-06`). The harness branch is
+  unpublished, and formal evidence replacement and obsolete-test retirement remain open.
   See [exercise results and profiles](docs/assurance-relocations.md#48-platform-exercises-w5c).
 - **W6 operations assistant:** Owner decisions approved 2026-12-11 (query owns a dedicated
   Postgres schema; silence-alert-rule as the ordinary action, incident-escalate as the
@@ -31,10 +31,19 @@
   policy limits; health-service recovery check). See
   [W6 plan](docs/plans/w6-operational-assistance.md#decisions-for-the-requester). Split into
   W6a (investigations, hypotheses, bounded evidence reads)/W6b (proposals, approval,
-  execution, recovery, review)/W6c (platform onboarding). W6a's behavioral contract is
-  drafted and awaiting approval: [docs/w6a-investigation-contract.md](docs/w6a-investigation-contract.md).
-  The `spec/system.yaml` delta, `--impact`/`--compat` comparison and implementation have
-  not started.
+  execution, recovery, review)/W6c (platform onboarding). W6a's behavioral contract was
+  approved 2026-12-11: [docs/w6a-investigation-contract.md](docs/w6a-investigation-contract.md).
+  Implementation is underway in `services/query-api/src/assist/` (migration 097; investigation
+  creation/dedup, pause/resume/cancel/takeover, budget enforcement, hypotheses and evidence
+  citations with significance ranking, and the investigation-level service access check --
+  all with real-Postgres integration tests). Not yet started: the D1/D2 incident-discovery
+  worker and its `manage-incidents@^0.1` dependency and `context_budget.max_requires: 11 -> 12`
+  bump on `observable-query`, the per-citation `decide-access` re-check (OBS-18-07's other
+  half, itself a further budget bump once scoped), the `/v1/assist/*` HTTP routes, and
+  `main.rs` wiring. The `spec/system.yaml` data models (`assist-investigation`,
+  `assist-action-audit`) are declared; new evidence entries replacing the unit-test-only
+  `ops_assistant.rs` baseline for the OBS-18/38 IDs now covered by integration tests have not
+  been added, and the `--impact`/`--compat` comparison has not been run.
 
 ## Direction
 
@@ -42,7 +51,7 @@
 - Refactor the existing Rust/React platform. Breaking changes are allowed: no migrations, data
   preservation or compatibility with 0.x.
 - Every change, including spec- and docs-only changes, passes `bash scripts/spec-gate.sh`
-  (verification stage with `system-spec-ref 0.16.0`, baseline integrity, UX contracts UXC-01..09, strict readiness evidence policy).
+  (verification stage with `system-spec-ref 0.17.5`, baseline integrity, UX contracts UXC-01..09, strict readiness evidence policy).
   Track progress with `uv run --project models python scripts/spec-readiness.py --priority P0`.
 - The 2.0.0 release requires a clean `--stage release` with `system.release_scope: [P0]`,
   including `EXP-07` and risks mitigated by P0. P1/P2 are reported as `deferred`. Expand the scope deliberately for 2.x.
@@ -60,7 +69,7 @@ Detailed acceptance and handoff rules: [phase-0 assurance plan](docs/plans/phase
 ## Specification alignment
 
 - **Current authority:** `spec/system.yaml` plus included `spec/business/`, derived from `observability-spec` v2.7.3 (`a064fe2`). Prior snapshots (`v2.5/`, `v2.6/`) are retained for provenance.
-- **Validation authority:** `system-spec-ref>=0.16.0` in `models/pyproject.toml` and the synced [System Specification 0.16.0 toolkit](system-spec/CHANGELOG.md#0160).
+- **Validation authority:** `system-spec-ref>=0.17.5` in `models/pyproject.toml` and the synced [System Specification 0.17.5 toolkit](system-spec/CHANGELOG.md#0175), the latest released version as of 2026-12-12.
 - **Evidence:** enforce criterion IDs, holder-specific methods and explicit criterion coverage (`REQ-10`, `EV-07`, `EV-08`); use the validator's `--evidence-report` rather than interpreting unrelated passing tests as verified business obligations.
 - **UX:** 68 interactions, 137 scenarios, 15 workflows (`UX-01`–`UX-10` for `2.0.0`, `UX-11`–`UX-15` for `2.x`); `EXP-09..12` and `scripts/check-ux-contracts.py` validate action coverage, reachable states and one-interaction negative failure scenarios. Browser and accessibility execution evidence remains a separate obligation.
 - **Historical proof debt:** `req-ingest-delivery`, `req-component-compat`, `req-query-latency` and `req-ingest-throughput` are `specified` pending complete criterion coverage or a representative benchmark. Original records and provenance remain available; no new result is manufactured.

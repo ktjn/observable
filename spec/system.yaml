@@ -1446,10 +1446,11 @@ data_models:
       revoked_at: nullable<timestamp>
 
   # W6a (migration 097, docs/w6a-investigation-contract.md): investigation lifecycle,
-  # hypotheses and the versioned policy gating automatic evidence gathering. Only
-  # creation/dedup (assist.investigations, assist.investigation_triggers,
-  # assist.investigation_policies) is implemented; hypotheses/evidence_refs tables exist
-  # but are not yet written to (W6a follow-up slice).
+  # hypotheses and the versioned policy gating automatic evidence gathering. Implemented:
+  # creation/dedup, pause/resume/cancel/takeover, budget enforcement, hypotheses/evidence_refs
+  # with significance ranking, and the investigation-level service access check. Not yet
+  # implemented: the D1/D2 incident-discovery worker that triggers creation from real
+  # incident events, the per-citation decide-access re-check, and HTTP routes.
   - id: assist-investigation
     version: "0.1.0"
     owner: observable-query
