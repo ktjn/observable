@@ -60,12 +60,21 @@
   `manual_creation_rejected`, `inconsistent_investigation_state`, `accountability_unassigned`).
   Real-Postgres + wiremock evidence in
   `services/query-api/tests/it/assist_routes_integration.rs`, recorded against
-  OBS-18-01/03, OBS-38-11/12/13/14/15/16 in `spec/system.yaml`. **Not implemented**: the
-  per-citation `decide-access` re-check (section 4.4's second bullet, OBS-18-07's other half --
-  citations are returned as recorded, without a second per-row grant check; needs its own
-  `decide-access` dependency/budget decision on `observable-query`). The `spec/system.yaml` data
-  models (`assist-investigation`, `assist-action-audit`) are declared; the `--impact`/`--compat`
-  comparison has not been run.
+  OBS-18-01/03, OBS-38-11/12/13/14/15/16 in `spec/system.yaml`. The `spec/system.yaml` data
+  models (`assist-investigation`, `assist-action-audit`) are declared. The `--impact`/`--compat`
+  comparison is done (2026-12-19): `--impact assist-operations` confirms the expected
+  `observable-query`/`observable-web` surface; `--compat git:ccbb1e3f` reports the three new
+  failure modes as an expected breaking change, resolved by bumping `assist-operations` to
+  `1.0.0` (`COMPAT-08`) and refreshing all 50 of its evidence records' `subject_revision` after
+  re-running the underlying tests -- see
+  [docs/w6a-investigation-contract.md section 6](docs/w6a-investigation-contract.md#6-contract-changes-outside-query)
+  for the full report. **Still not implemented, and blocked on a scoping decision**: the
+  per-citation `decide-access` re-check (section 4.4's second bullet, OBS-18-07's other half) --
+  citations are returned as recorded, without a second per-row grant check. This needs a new
+  `decide-access` dependency on `observable-query` (another `context_budget.max_requires` bump,
+  now from 12) with its own owner-approved decision before implementation, the same way D1/D2
+  went through an explicit approval step -- unlike D1/D2, this one has not been scoped or
+  approved yet.
 
 ## Direction
 

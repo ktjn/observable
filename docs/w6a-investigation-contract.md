@@ -125,6 +125,30 @@ Implementation: `services/query-api/src/assist/discovery.rs`, migration 098
 `services/query-api/tests/it/assist_discovery_integration.rs`, recorded against
 OBS-38-01/08/09/10 in `spec/system.yaml` (`ev-p10-obs-38-*-discovery`).
 
+**`/v1/assist/*` HTTP routes (2026-12-19):** done, per section 4.5's route table.
+`services/query-api/src/assist/{reads,routes}.rs`, mounted in `main.rs` via
+`Extension<PgPool>`/`AssistAccessConfig` (not `AppState`). Integration evidence:
+`services/query-api/tests/it/assist_routes_integration.rs`, recorded against
+OBS-18-01/03 and OBS-38-11/12/13/14/15/16. **Not implemented:** section 4.4's second
+bullet (the per-citation `decide-access` re-check, OBS-18-07's other half) -- still
+needs its own `decide-access` dependency/budget decision on `observable-query`, not yet
+scoped or approved.
+
+**`--impact`/`--compat` comparison (2026-12-19):**
+`uv run --project models python system-spec/reference-implementation/metamodel.py
+spec/system.yaml --impact assist-operations` confirms the affected surface is exactly
+`observable-query`/`observable-web` and the expected capability/requirement set (OBS-09,
+18, 19, 23, 31, 35, 38, PUSH-*), nothing unexpected.
+`--compat git:ccbb1e3f` (the commit before this sub-slice's work started) reports
+`[COMPAT-04] Added failure modes: accountability_unassigned, inconsistent_investigation_state,
+manual_creation_rejected` for `assist-operations` -- an accurate, expected diff, not a defect.
+Because adding failure modes is a breaking interface change under the toolkit's semver rule
+(`COMPAT-08`), `assist-operations` is bumped `0.1.0 -> 1.0.0` in
+`spec/business/capabilities.yaml`, with all 50 of its evidence records' `subject_revision`
+and timestamps refreshed in `spec/system.yaml` after re-running the underlying tests
+(`cargo test -p query-api --lib ops_assistant`: 6 passed; the discovery/routes integration
+suites: 21 passed). No other evidence content changed.
+
 ## 7. Verification specification
 
 Integration tests through the routes and worker, on real PostgreSQL as the new `observable_query` login and real ClickHouse.
