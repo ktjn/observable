@@ -193,6 +193,9 @@ services:
     queueUrl: ""
     queueExistingSecret: "observable-query-queue-credentials"
     queueExistingSecretKey: "QUEUE_URL"
+    assistDatabaseUrl: ""
+    assistExistingSecret: "observable-query-assist-db-credentials"
+    assistExistingSecretKey: "ASSIST_DATABASE_URL"
     resources:
       requests:
         cpu: 500m

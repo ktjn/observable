@@ -13,7 +13,7 @@
 use crate::AppState;
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
 };
 use chrono::{DateTime, Utc};
@@ -209,6 +209,92 @@ pub async fn handle_alerting_correlation(
     })?;
 
     Ok(Json(AlertingCorrelationResponse { incidents, slos }))
+}
+
+#[derive(Deserialize)]
+pub struct IncidentDiscoveryListParams {
+    pub tenant_id: Uuid,
+    pub since: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct IncidentDiscoveryItem {
+    pub incident_id: Uuid,
+    pub tenant_id: Uuid,
+    pub severity: String,
+    pub status: String,
+    pub affected_services: Vec<String>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+pub struct IncidentDiscoveryListResponse {
+    pub items: Vec<IncidentDiscoveryItem>,
+}
+
+const INCIDENT_DISCOVERY_PAGE_LIMIT: i64 = 500;
+
+/// GET /internal/incidents?tenant_id=&since=
+///
+/// W6b D2 reconciliation leg: incidents updated since a worker-held checkpoint, oldest first, so
+/// `observable-query`'s discovery worker can catch up on anything `alerting.state.v1` missed.
+pub async fn handle_list_incidents_for_discovery(
+    State(state): State<AppState>,
+    Query(params): Query<IncidentDiscoveryListParams>,
+) -> Result<Json<IncidentDiscoveryListResponse>, StatusCode> {
+    let since = params
+        .since
+        .unwrap_or(DateTime::<Utc>::from_timestamp(0, 0).expect("epoch is a valid timestamp"));
+
+    let items: Vec<IncidentDiscoveryItem> = sqlx::query_as(
+        "SELECT incident_id, tenant_id, severity, status, affected_services, updated_at \
+         FROM incidents \
+         WHERE tenant_id = $1 AND updated_at > $2 \
+         ORDER BY updated_at ASC \
+         LIMIT $3",
+    )
+    .bind(params.tenant_id)
+    .bind(since)
+    .bind(INCIDENT_DISCOVERY_PAGE_LIMIT)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "failed to list incidents for discovery");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    Ok(Json(IncidentDiscoveryListResponse { items }))
+}
+
+#[derive(Deserialize)]
+pub struct IncidentDiscoveryGetParams {
+    pub tenant_id: Uuid,
+}
+
+/// GET /internal/incidents/{incident_id}?tenant_id=
+///
+/// W6b D2 stream fast-path leg: a full incident row for an `alerting.state.v1` event, which
+/// carries no `affected_services`. A tenant mismatch answers 404, same as not-found.
+pub async fn handle_get_incident_for_discovery(
+    State(state): State<AppState>,
+    Path(incident_id): Path<Uuid>,
+    Query(params): Query<IncidentDiscoveryGetParams>,
+) -> Result<Json<IncidentDiscoveryItem>, StatusCode> {
+    let item: Option<IncidentDiscoveryItem> = sqlx::query_as(
+        "SELECT incident_id, tenant_id, severity, status, affected_services, updated_at \
+         FROM incidents \
+         WHERE incident_id = $1 AND tenant_id = $2",
+    )
+    .bind(incident_id)
+    .bind(params.tenant_id)
+    .fetch_optional(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = %e, "failed to fetch incident for discovery");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    item.map(Json).ok_or(StatusCode::NOT_FOUND)
 }
 
 /// Equivalent pre- and post-change evaluation windows around a change timestamp (OBS-11-02).

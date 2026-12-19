@@ -267,6 +267,10 @@ pub fn app(state: CatalogState) -> Router {
             get(dependencies::internal_dependency_exposure),
         )
         .route(
+            "/internal/catalog/service-id",
+            get(dependencies::internal_service_id_lookup),
+        )
+        .route(
             "/internal/catalog/assets/{kind}/{external_id}",
             put(coverage::internal_put_asset).delete(coverage::internal_delete_asset),
         );

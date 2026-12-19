@@ -409,6 +409,14 @@ async fn main() -> anyhow::Result<()> {
             "/internal/alerting/self-status",
             get(alert_evaluator::self_status::handle_self_status),
         )
+        .route(
+            "/internal/incidents",
+            get(internal::handle_list_incidents_for_discovery),
+        )
+        .route(
+            "/internal/incidents/{incident_id}",
+            get(internal::handle_get_incident_for_discovery),
+        )
         .layer(axum_middleware::from_fn(
             middleware::auth::require_internal_service,
         ))

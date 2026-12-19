@@ -251,6 +251,12 @@ services:
     queueUrl: "iggy://observable_query:observable_query@iggy:8090"
     queueExistingSecret: ""
     queueExistingSecretKey: "QUEUE_URL"
+    # W6b (docs/w6a-investigation-contract.md): the assist discovery worker's own Postgres
+    # login (observable_assist, schema assist, migrations 097/098). No fallback to the global
+    # postgres.url -- the schema is reachable only by this role.
+    assistDatabaseUrl: "postgres://observable_assist:observable_assist@postgres:5432/observable"
+    assistExistingSecret: ""
+    assistExistingSecretKey: "ASSIST_DATABASE_URL"
     resources:
       requests:
         cpu: 200m

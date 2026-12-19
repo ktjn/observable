@@ -36,14 +36,22 @@
   Implementation is underway in `services/query-api/src/assist/` (migration 097; investigation
   creation/dedup, pause/resume/cancel/takeover, budget enforcement, hypotheses and evidence
   citations with significance ranking, and the investigation-level service access check --
-  all with real-Postgres integration tests). Not yet started: the D1/D2 incident-discovery
-  worker and its `manage-incidents@^0.1` dependency and `context_budget.max_requires: 11 -> 12`
-  bump on `observable-query`, the per-citation `decide-access` re-check (OBS-18-07's other
-  half, itself a further budget bump once scoped), the `/v1/assist/*` HTTP routes, and
-  `main.rs` wiring. The `spec/system.yaml` data models (`assist-investigation`,
-  `assist-action-audit`) are declared; new evidence entries replacing the unit-test-only
-  `ops_assistant.rs` baseline for the OBS-18/38 IDs now covered by integration tests have not
-  been added, and the `--impact`/`--compat` comparison has not been run.
+  all with real-Postgres integration tests). The D1/D2 incident-discovery worker is done
+  (2026-12-19): `manage-incidents@^0.1` dependency and `context_budget.max_requires: 11 -> 12`
+  bump on `observable-query`; `services/query-api/src/assist/discovery.rs` (migration 098,
+  `assist.discovery_checkpoints`) consumes alerting's `alerting.state.v1` stream (fast path) and
+  reconciles against two new internal routes on `observable-alerting`
+  (`GET /internal/incidents?tenant_id=&since=`, `GET /internal/incidents/{incident_id}`) plus
+  one new internal route on `observable-catalog` (`GET /internal/catalog/service-id`, resolving
+  an incident's telemetry service name to a catalog service id) to start/link assist
+  investigations automatically, with real-Postgres + wiremock integration evidence
+  (`services/query-api/tests/it/assist_discovery_integration.rs`) recorded against
+  OBS-38-01/08/09/10. Deviations from the original D1/D2 table are recorded in
+  [docs/w6a-investigation-contract.md section 6](docs/w6a-investigation-contract.md#6-contract-changes-outside-query).
+  Not yet started: the per-citation `decide-access` re-check (OBS-18-07's other half, itself a
+  further budget bump once scoped), the `/v1/assist/*` HTTP routes, and their `main.rs` wiring.
+  The `spec/system.yaml` data models (`assist-investigation`, `assist-action-audit`) are
+  declared; the `--impact`/`--compat` comparison has not been run.
 
 ## Direction
 

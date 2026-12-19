@@ -1,4 +1,5 @@
 mod ai_observability;
+mod assist;
 mod audit;
 mod business_health;
 mod confidence;
@@ -28,6 +29,7 @@ use axum::{
     routing::{get, post},
 };
 use clickhouse::Client;
+use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use tower_http::trace::TraceLayer;
 
@@ -62,6 +64,25 @@ async fn main() -> anyhow::Result<()> {
     let admin_service_url = observable_config::require_env("ADMIN_SERVICE_URL")?;
     let alert_evaluator_url = observable_config::require_env("ALERT_EVALUATOR_URL")?;
     let internal_service_token = observable_config::require_env("INTERNAL_SERVICE_TOKEN")?;
+
+    // W6b D1/D2 (docs/w6a-investigation-contract.md section 6): the assist discovery worker's
+    // own Postgres login (migration 097/098) and incident-read/service-lookup clients. Started
+    // below once the router itself is defined, so a worker failure never prevents the HTTP
+    // server from binding.
+    let assist_db = PgPoolOptions::new()
+        .max_connections(5)
+        .connect(&observable_config::require_assist_database_url()?)
+        .await?;
+    let discovery_clients = assist::discovery::DiscoveryClients {
+        http: reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()?,
+        alert_evaluator_url: alert_evaluator_url.clone(),
+        catalog_url: std::env::var("CATALOG_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty()),
+        internal_service_token: internal_service_token.clone(),
+    };
     // Service review (C4) needs the catalog and health providers; without them it answers 503.
     let review_providers = match (std::env::var("CATALOG_URL"), std::env::var("HEALTH_URL")) {
         (Ok(catalog), Ok(health)) if !catalog.trim().is_empty() && !health.trim().is_empty() => {
@@ -279,6 +300,35 @@ async fn main() -> anyhow::Result<()> {
         ))
         .layer(TraceLayer::new_for_http())
         .with_state(state);
+
+    let reconciliation_poll_interval = std::env::var("ASSIST_DISCOVERY_POLL_INTERVAL_SECONDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .map(std::time::Duration::from_secs)
+        .unwrap_or(std::time::Duration::from_secs(30));
+    tokio::spawn(assist::discovery::run_reconciliation_worker(
+        assist_db.clone(),
+        discovery_clients.clone(),
+        reconciliation_poll_interval,
+    ));
+
+    let queue_url = observable_config::require_env("QUEUE_URL")?;
+    let iggy_stream = std::env::var("IGGY_STREAM").ok();
+    let alerting_state_topic = observable_config::require_env("ALERTING_STATE_TOPIC")?;
+    tokio::spawn(async move {
+        if let Err(e) = assist::discovery::run_stream_worker(
+            assist_db,
+            discovery_clients,
+            queue_url,
+            iggy_stream,
+            alerting_state_topic,
+        )
+        .await
+        {
+            tracing::error!(error = %e, "assist discovery stream worker stopped");
+        }
+    });
+
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!(port, "query-api listening");
     axum::serve(listener, app).await?;
