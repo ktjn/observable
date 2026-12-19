@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.29@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
-FROM clickhouse/clickhouse-server:26.11@sha256:2a9c32a8ec9f899200b2a7def69829d895274f26bf2651e6c1a6e8970fcda3e7 AS clickhouse-src
+FROM clickhouse/clickhouse-server:26.11@sha256:ed6637bcf984284c9f19dd9ca90e4414934eac7fa7ff0549f324603bcb2d1e19 AS clickhouse-src
 FROM apache/iggy:0.10.0@sha256:176125a0580f526b0fee8b98ccf4ed5f77e243066183243d87282abce4851bf3 AS iggy-src
 FROM ghcr.io/zitadel/zitadel:v4.22.1@sha256:51439038cac3dfeaf866581875ef38152538cc9068f66eed8066581f303cb228 AS zitadel-src
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv-src
@@ -57,7 +57,7 @@ ENV VITE_OBSERVABLE_SELF_OBSERVABILITY_MODE=$VITE_OBSERVABLE_SELF_OBSERVABILITY_
 ENV VITE_OBSERVABLE_SELF_OBSERVABILITY_OTLP_ENDPOINT=$VITE_OBSERVABLE_SELF_OBSERVABILITY_OTLP_ENDPOINT
 RUN npm run build
 
-FROM postgres:19@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553 AS seed-deps
+FROM postgres:19@sha256:063f4a764cad949f953a00cc1495682c3f4cffdf8412b2c9270984041e274027 AS seed-deps
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update \
@@ -69,7 +69,7 @@ COPY scripts/seed/pyproject.toml scripts/seed/uv.lock ./
 RUN uv sync --locked --no-dev --python /usr/bin/python3
 COPY scripts/seed/ ./seed/
 
-FROM postgres:19@sha256:ffa9a6909478743bc0d0ad74a0540bba05b2986730665aa4ad8b092ec0422553 AS demo-runtime
+FROM postgres:19@sha256:063f4a764cad949f953a00cc1495682c3f4cffdf8412b2c9270984041e274027 AS demo-runtime
 
 ARG VERSION=0.1.0
 ARG VCS_REF=unknown
