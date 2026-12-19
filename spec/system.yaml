@@ -109,7 +109,11 @@ components:
     consistency: strong
     context_budget:
       max_provides: 6
-      max_requires: 11
+      # W6b D1 (docs/w6a-investigation-contract.md section 3/6): +1 for manage-incidents, the
+      # discovery worker's incident read -- evaluate-alerts conveys no incident-read permission.
+      # Approved by the requester 2026-12-11 as a recorded model-feedback override, mirroring
+      # alerting's existing max_owns_data override above.
+      max_requires: 12
       # W6a (docs/w6a-investigation-contract.md D1/section 6): assist-investigation and
       # assist-action-audit, query's first owned data (migration 097).
       max_owns_data: 2
@@ -129,6 +133,9 @@ components:
       - manage-control-plane@^0.1
       - evaluate-alerts@^0.1
       - store-telemetry@^0.1
+      # W6b D1/D2: the discovery worker's reconciliation + stream-fast-path incident reads
+      # (GET /internal/incidents, GET /internal/incidents/{id}), internal-service-token auth.
+      - manage-incidents@^0.1
       # Phase 1 C4: service review composes the catalog record, health and approved objective
       # compliance with the caller's own credential (GET /v1/review/services).
       # Phase 2 E6: reviews and GET /v1/overview/services add freshness, issues and fitness;
@@ -9064,6 +9071,24 @@ evidence:
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
     environment: local
+  - id: ev-p10-obs-38-01-discovery
+    requirement_id: OBS-38-01
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    # W6b D1/D2 (docs/w6a-investigation-contract.md section 6): real-Postgres integration
+    # evidence for the discovery worker, supplementing ops_assistant.rs's unit-level evidence
+    # above (which also covers this requirement's other, not-yet-reimplemented OBS-18/38
+    # criteria from W6b's remediation half, so it is retained rather than replaced).
+    provenance: "services/query-api/tests/it/assist_discovery_integration.rs::two_updates_for_one_incident_link_to_one_investigation_and_replay_dedupes,concurrent_processing_of_the_same_incident_creates_one_investigation"
+    criteria:
+    - 'Acceptance: A qualifying incident starts one investigation with its triggering event recorded.'
+    - 'Negative: A duplicate event does not launch unbounded duplicate investigations.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
+    environment: local
   - id: ev-p10-obs-38-02
     requirement_id: OBS-38-02
     requirement_version: 0.1.0
@@ -9162,6 +9187,22 @@ evidence:
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
     environment: local
+  - id: ev-p10-obs-38-08-discovery
+    requirement_id: OBS-38-08
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    # W6b D1/D2: real-Postgres integration evidence for the discovery worker's own eligibility
+    # check (reuses assist::investigations::create_or_link, already unit-evidenced separately).
+    provenance: "services/query-api/tests/it/assist_discovery_integration.rs::eligible_incident_with_resolvable_scope_creates_an_investigation,ineligible_severity_creates_no_investigation"
+    criteria:
+    - 'Acceptance: An event matching an eligibility rule starts an investigation and the matching rule is shown.'
+    - 'Negative: An ineligible event starts no investigation.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
+    environment: local
   - id: ev-p10-obs-38-09
     requirement_id: OBS-38-09
     requirement_version: 0.1.0
@@ -9176,6 +9217,20 @@ evidence:
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
     environment: local
+  - id: ev-p10-obs-38-09-discovery
+    requirement_id: OBS-38-09
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    provenance: "services/query-api/tests/it/assist_discovery_integration.rs::two_updates_for_one_incident_link_to_one_investigation_and_replay_dedupes"
+    criteria:
+    - 'Acceptance: Two events for one incident attach to one investigation.'
+    - 'Negative: A repeated event does not create an additional investigation.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
+    environment: local
   - id: ev-p10-obs-38-10
     requirement_id: OBS-38-10
     requirement_version: 0.1.0
@@ -9189,6 +9244,23 @@ evidence:
     - 'Negative: An investigation without a recorded triggering event cannot be created.'
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
+    environment: local
+  - id: ev-p10-obs-38-10-discovery
+    requirement_id: OBS-38-10
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    # The negative case here is "no resolvable scope" rather than a missing event id -- the
+    # discovery worker never calls create_or_link without first resolving scope_service_id, so
+    # no investigation or trigger row is ever written for an unresolvable incident.
+    provenance: "services/query-api/tests/it/assist_discovery_integration.rs::incident_with_no_affected_service_is_skipped_not_partially_recorded,two_updates_for_one_incident_link_to_one_investigation_and_replay_dedupes"
+    criteria:
+    - 'Acceptance: An investigation lists its triggering event references and incident.'
+    - 'Negative: An investigation without a recorded triggering event cannot be created.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
     environment: local
   - id: ev-p10-obs-38-11
     requirement_id: OBS-38-11

@@ -106,6 +106,25 @@ Data models (new, in `spec/system.yaml`): `assist-investigation` (owner `observa
 | observable-alerting | New internal route `GET /internal/incidents?tenant_id=&since=` (internal token, oldest first) for D2's reconciliation pass, added to `manage-incidents`'s operation list. No change to `alerting.state.v1` (best-effort stream, already exists per the wiring plan's description). |
 | observable-query | `context_budget.max_requires: 11 -> 12` with D1's reason recorded as model feedback; add `requires: manage-incidents@^0.1`; add `context_budget.max_owns_data` (currently absent/0) to `1` for the new `assist` schema. |
 
+**D1/D2 implementation status (2026-12-19):** done. Two deviations from the table above, both
+necessary and within D1/D2's intent:
+- A second new alerting route, `GET /internal/incidents/{incident_id}?tenant_id=` (also added to
+  `manage-incidents`'s operation list), backs the stream fast-path leg -- the
+  `alerting.state.v1` event carries no `affected_services`, so the worker always re-fetches the
+  full incident before processing it.
+- A new `observable-catalog` internal route, `GET /internal/catalog/service-id?tenant_id=&name=`
+  (added to `manage-service-catalog`'s existing operation list, not a new dependency --
+  `manage-service-catalog@^0.1` is already a query dependency), resolves an incident's
+  `affected_services` telemetry name to the catalog service id that `scope_service_id` requires.
+  This was not called out above; D1/D2 covered the incident-read permission but not this
+  separate name-to-id resolution gap.
+
+Implementation: `services/query-api/src/assist/discovery.rs`, migration 098
+(`assist.discovery_checkpoints`), `services/alert-evaluator/src/internal.rs`,
+`services/catalog-service/src/dependencies.rs`. Integration evidence:
+`services/query-api/tests/it/assist_discovery_integration.rs`, recorded against
+OBS-38-01/08/09/10 in `spec/system.yaml` (`ev-p10-obs-38-*-discovery`).
+
 ## 7. Verification specification
 
 Integration tests through the routes and worker, on real PostgreSQL as the new `observable_query` login and real ClickHouse.

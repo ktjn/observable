@@ -229,3 +229,46 @@ pub async fn internal_dependency_exposure(
 
     Ok(Json(DependencyExposureResponse { items }))
 }
+
+#[derive(Deserialize)]
+pub struct ServiceIdLookupQuery {
+    pub tenant_id: Uuid,
+    pub name: String,
+}
+
+#[derive(Serialize)]
+pub struct ServiceIdLookupResponse {
+    pub service_id: Uuid,
+}
+
+/// `GET /internal/catalog/service-id?tenant_id=&name=` (internal token): resolves a telemetry
+/// service name to its catalog business service id, when every matching binding names the same
+/// service. Used by `observable-query`'s W6b discovery worker (docs/w6a-investigation-contract.md
+/// D1/D2) to set `assist.investigations.scope_service_id` from an incident's `affected_services`
+/// entry -- incidents store telemetry names (migration 077), not catalog ids. An unknown or
+/// ambiguous name answers 404: no investigation is created rather than guessing a scope.
+pub async fn internal_service_id_lookup(
+    State(state): State<CatalogState>,
+    headers: HeaderMap,
+    Query(q): Query<ServiceIdLookupQuery>,
+) -> ApiResult<Json<ServiceIdLookupResponse>> {
+    internal_auth(&state, &headers)?;
+    let name = q.name.trim();
+    if name.is_empty() {
+        return Err(ApiError::NotFound);
+    }
+
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT service_id FROM catalog.service_bindings \
+         WHERE tenant_id = $1 AND service_name = $2",
+    )
+    .bind(q.tenant_id)
+    .bind(name)
+    .fetch_all(&state.db)
+    .await?;
+
+    match ids.as_slice() {
+        [only] => Ok(Json(ServiceIdLookupResponse { service_id: *only })),
+        _ => Err(ApiError::NotFound),
+    }
+}

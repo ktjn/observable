@@ -8,7 +8,10 @@ capabilities:
     # OBS-16-03 (W2c): service records name internal or third-party operation; list filter operated_by.
     # W4a: /internal/catalog/relationships feeds the alerting guidance ledger (owners with
     # assigned_at, journey members, provider dependencies, open authoritative owner conflicts).
-    operation: GET /v1/catalog/services, POST /v1/catalog/services, GET /v1/catalog/services/{id}, GET/PUT /v1/catalog/services/{id}/bindings, /v1/catalog/search, /v1/catalog/exceptions, /internal/catalog/health-inputs, /internal/catalog/relationships?tenant_id=
+    # W6b D1 (docs/w6a-investigation-contract.md section 6): /internal/catalog/service-id
+    # resolves an incident's telemetry affected_services name to a catalog service id for
+    # observable-query's discovery worker; ambiguous or unbound names answer 404.
+    operation: GET /v1/catalog/services, POST /v1/catalog/services, GET /v1/catalog/services/{id}, GET/PUT /v1/catalog/services/{id}/bindings, /v1/catalog/search, /v1/catalog/exceptions, /internal/catalog/health-inputs, /internal/catalog/relationships?tenant_id=, GET /internal/catalog/service-id?tenant_id=&name=
     auth: oidc_session
     idempotent: true
     # Business outcomes, not HTTP status codes. Transport authorization is specified separately.
@@ -122,7 +125,12 @@ capabilities:
     # W5a (OBS-09-07): PUT /cause records the confirmed cause of a resolved incident (owner or
     # tenant admin, as a person); GET /similar lists the tenant's prior incidents sharing the
     # triggering rule or an affected service at the same severity, confirmed causes first.
-    operation: GET/POST /v1/incidents, GET /v1/incidents/{incident_id}, POST /v1/incidents/{incident_id}/milestones, /acknowledge, /escalate, /status, /resolve, /comments, /link-deployment, PUT /v1/incidents/{incident_id}/cause, GET /v1/incidents/{incident_id}/similar?limit=
+    # W6b D1/D2 (docs/w6a-investigation-contract.md section 6): the two /internal/incidents
+    # routes are the service-to-service reads observable-query's discovery worker uses to start
+    # or link assist investigations -- the since-cursor list is the reconciliation/catch-up leg,
+    # the single fetch is the alerting.state.v1 stream fast-path leg (the stream event carries
+    # no affected_services). Internal-token auth, not api_key_or_oidc_session.
+    operation: GET/POST /v1/incidents, GET /v1/incidents/{incident_id}, POST /v1/incidents/{incident_id}/milestones, /acknowledge, /escalate, /status, /resolve, /comments, /link-deployment, PUT /v1/incidents/{incident_id}/cause, GET /v1/incidents/{incident_id}/similar?limit=, GET /internal/incidents?tenant_id=&since=, GET /internal/incidents/{incident_id}?tenant_id=
     auth: api_key_or_oidc_session
     idempotent: false
     errors:

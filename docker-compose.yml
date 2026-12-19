@@ -314,6 +314,7 @@ services:
       CLICKHOUSE_USER: ${CH_USER:-default}
       CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-observable}
       QUEUE_URL: iggy://observable_query:${IGGY_QUERY_PASSWORD:-observable_query}@iggy:8090
+      ASSIST_DATABASE_URL: postgres://observable_assist:observable_assist@postgres:5432/observable
       IGGY_STREAM: observable
       DEPLOYMENT_MARKERS_TOPIC: deployment.markers.v1
       CHANGE_MARKERS_TOPIC: change.markers.v1
@@ -341,6 +342,7 @@ services:
       iggy-setup: { condition: service_completed_successfully }
       ingest-gateway: { condition: service_healthy }
       admin-service: { condition: service_healthy }
+      alert-evaluator: { condition: service_healthy }
 
   admin-service:
     image: observable-control:local

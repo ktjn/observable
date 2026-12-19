@@ -2109,8 +2109,8 @@ requirements:
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a ops_assistant.rs unit evidence plus W6b D1/D2 discovery-worker integration tests (services/query-api/tests/it/assist_discovery_integration.rs); ev-p10-obs-38-01 and ev-p10-obs-38-01-discovery in spec/system.yaml."
   OBS-38-02:
     priority: P1
     holder: platform
@@ -2158,22 +2158,22 @@ requirements:
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a ops_assistant.rs unit evidence plus W6b D1/D2 discovery-worker integration tests (services/query-api/tests/it/assist_discovery_integration.rs); ev-p10-obs-38-08 and ev-p10-obs-38-08-discovery in spec/system.yaml."
   OBS-38-09:
     priority: P1
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a ops_assistant.rs unit evidence plus W6b D1/D2 discovery-worker integration tests (services/query-api/tests/it/assist_discovery_integration.rs); ev-p10-obs-38-09 and ev-p10-obs-38-09-discovery in spec/system.yaml."
   OBS-38-10:
     priority: P1
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a ops_assistant.rs unit evidence plus W6b D1/D2 discovery-worker integration tests (services/query-api/tests/it/assist_discovery_integration.rs); ev-p10-obs-38-10 and ev-p10-obs-38-10-discovery in spec/system.yaml."
   OBS-38-11:
     priority: P1
     holder: platform

@@ -61,6 +61,14 @@ fn build_app(db: PgPool) -> Router {
             "/internal/alerting-correlation",
             get(internal::handle_alerting_correlation),
         )
+        .route(
+            "/internal/incidents",
+            get(internal::handle_list_incidents_for_discovery),
+        )
+        .route(
+            "/internal/incidents/{incident_id}",
+            get(internal::handle_get_incident_for_discovery),
+        )
         .layer(axum_middleware::from_fn(
             alert_evaluator::middleware::auth::require_internal_service,
         ))
@@ -337,4 +345,109 @@ async fn alerting_correlation_filters_service_environment_and_interval() {
     let slos = body["slos"].as_array().expect("slos array");
     assert_eq!(slos.len(), 1, "only the prod checkout SLO");
     assert_eq!(slos[0]["firing"], true);
+}
+
+async fn insert_incident_with_services(
+    db: &PgPool,
+    tenant_id: Uuid,
+    title: &str,
+    severity: &str,
+    affected_services: &[&str],
+) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO incidents \
+         (incident_id, tenant_id, title, severity, status, dedup_key, affected_services) \
+         VALUES (gen_random_uuid(), $1, $2, $3, 'triggered', $4, $5) \
+         RETURNING incident_id",
+    )
+    .bind(tenant_id)
+    .bind(title)
+    .bind(severity)
+    .bind(title)
+    .bind(affected_services)
+    .fetch_one(db)
+    .await
+    .expect("incident inserted")
+}
+
+#[tokio::test]
+async fn discovery_list_incidents_orders_by_updated_at_since_cursor() {
+    let (db, _container) = start_postgres().await;
+    let tenant_id = Uuid::new_v4();
+    insert_tenant(&db, tenant_id).await;
+
+    let first =
+        insert_incident_with_services(&db, tenant_id, "First incident", "warning", &["checkout"])
+            .await;
+    // Force a distinguishable updated_at ordering without relying on real-time sleeps.
+    sqlx::query(
+        "UPDATE incidents SET updated_at = NOW() - INTERVAL '2 minutes' WHERE incident_id = $1",
+    )
+    .bind(first)
+    .execute(&db)
+    .await
+    .expect("backdated first incident");
+
+    let cutoff: chrono::DateTime<Utc> = sqlx::query_scalar("SELECT NOW() - INTERVAL '1 minute'")
+        .fetch_one(&db)
+        .await
+        .expect("cutoff fetched");
+
+    let second =
+        insert_incident_with_services(&db, tenant_id, "Second incident", "critical", &["payments"])
+            .await;
+
+    let other_tenant = Uuid::new_v4();
+    insert_tenant(&db, other_tenant).await;
+    insert_incident_with_services(&db, other_tenant, "Other tenant", "critical", &["checkout"])
+        .await;
+
+    let app = build_app(db);
+    let uri = format!(
+        "/internal/incidents?tenant_id={tenant_id}&since={}",
+        cutoff.to_rfc3339_opts(chrono::SecondsFormat::Nanos, true)
+    );
+    let resp = app.oneshot(authed_request(uri)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let body = response_body_json(resp.into_body()).await;
+    let items = body["items"].as_array().expect("items array");
+    assert_eq!(items.len(), 1, "only the incident after the since cutoff");
+    assert_eq!(items[0]["incident_id"], second.to_string());
+    assert_eq!(items[0]["affected_services"][0], "payments");
+}
+
+#[tokio::test]
+async fn discovery_get_incident_returns_404_for_wrong_tenant() {
+    let (db, _container) = start_postgres().await;
+    let tenant_id = Uuid::new_v4();
+    insert_tenant(&db, tenant_id).await;
+    let other_tenant = Uuid::new_v4();
+    insert_tenant(&db, other_tenant).await;
+
+    let incident_id =
+        insert_incident_with_services(&db, tenant_id, "Checkout down", "critical", &["checkout"])
+            .await;
+
+    let app = build_app(db);
+
+    let ok = app
+        .clone()
+        .oneshot(authed_request(format!(
+            "/internal/incidents/{incident_id}?tenant_id={tenant_id}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(ok.status(), StatusCode::OK);
+    let body = response_body_json(ok.into_body()).await;
+    assert_eq!(body["severity"], "critical");
+    assert_eq!(body["affected_services"][0], "checkout");
+
+    let wrong_tenant = app
+        .oneshot(authed_request(format!(
+            "/internal/incidents/{incident_id}?tenant_id={other_tenant}"
+        )))
+        .await
+        .unwrap();
+    assert_eq!(wrong_tenant.status(), StatusCode::NOT_FOUND);
 }

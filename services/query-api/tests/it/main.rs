@@ -1,5 +1,6 @@
 mod ai_observability_integration;
 mod assist_access_integration;
+mod assist_discovery_integration;
 mod business_health_integration;
 mod clickhouse_fetch_label_keys_integration;
 mod clickhouse_integration;
