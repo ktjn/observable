@@ -9,4 +9,6 @@ pub mod discovery;
 pub mod hypotheses;
 pub mod investigations;
 pub mod lifecycle;
+pub mod reads;
+pub mod routes;
 pub mod significance;
