@@ -311,7 +311,7 @@ capabilities:
   - unwarned_overrun
   - process_not_followed
 - id: assist-operations
-  version: 0.1.0
+  version: 1.0.0
   status: specified
   interface:
     # W6a (docs/w6a-investigation-contract.md section 4.5): investigations are created only by
