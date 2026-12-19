@@ -313,6 +313,26 @@ capabilities:
 - id: assist-operations
   version: 0.1.0
   status: specified
+  interface:
+    # W6a (docs/w6a-investigation-contract.md section 4.5): investigations are created only by
+    # the discovery worker (POST always 409 worker_only); every read forwards the caller's
+    # credential to manage-service-catalog for the investigation's scope_service_id, a denial
+    # answering 404 identically to a nonexistent investigation. The per-citation decide-access
+    # re-check (section 4.4's second bullet, OBS-18-07's other half) is not yet implemented --
+    # it needs its own decide-access dependency/budget decision, tracked separately.
+    operation: GET/POST /v1/assist/investigations, GET /v1/assist/investigations/{id}, POST /v1/assist/investigations/{id}/pause, /resume, /cancel, /takeover, GET /v1/assist/audit?investigation_id=
+    auth: api_key_or_oidc_session
+    idempotent: false
+    errors:
+      manual_creation_rejected: 409
+      inconsistent_investigation_state: 409
+      accountability_unassigned: 422
+      # Both answer 404, same as a nonexistent investigation: the investigation-level
+      # visibility check (assist::access) is what currently guards each read and lifecycle
+      # action. ai_disclosure_across_access_boundary's full mitigation (the per-citation
+      # decide-access re-check) is the still-open gap noted above.
+      ai_disclosure_across_access_boundary: 404
+      unauthorized_automated_action: 404
   description: Reduce repetitive work while preserving human accountability. Provided by observable-query.
   postconditions:
   - assistance_linked_to_evidence
@@ -321,6 +341,9 @@ capabilities:
   failure_modes:
   - ai_disclosure_across_access_boundary
   - unauthorized_automated_action
+  - manual_creation_rejected
+  - inconsistent_investigation_state
+  - accountability_unassigned
 - id: investigate-incidents-ui
   version: 0.1.0
   status: specified

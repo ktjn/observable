@@ -48,10 +48,24 @@
   (`services/query-api/tests/it/assist_discovery_integration.rs`) recorded against
   OBS-38-01/08/09/10. Deviations from the original D1/D2 table are recorded in
   [docs/w6a-investigation-contract.md section 6](docs/w6a-investigation-contract.md#6-contract-changes-outside-query).
-  Not yet started: the per-citation `decide-access` re-check (OBS-18-07's other half, itself a
-  further budget bump once scoped), the `/v1/assist/*` HTTP routes, and their `main.rs` wiring.
-  The `spec/system.yaml` data models (`assist-investigation`, `assist-action-audit`) are
-  declared; the `--impact`/`--compat` comparison has not been run.
+  The `/v1/assist/*` HTTP routes are done (2026-12-19):
+  `services/query-api/src/assist/{reads,routes}.rs`, mounted in `main.rs` via
+  `Extension<PgPool>` and a new `AssistAccessConfig` (not `AppState`, to avoid touching every
+  unrelated `AppState{...}` test construction site). List/detail/pause/resume/cancel/takeover/
+  audit per [docs/w6a-investigation-contract.md section 4.5](docs/w6a-investigation-contract.md#45-reads-and-actions-routes);
+  `POST /v1/assist/investigations` always `409 worker_only`; every read/action checks the
+  investigation's `scope_service_id` via `assist::access` first, so a restricted or nonexistent
+  investigation both answer `404` identically. Added to `contracts/openapi/query-v1.yaml` and
+  `spec/business/capabilities.yaml`'s `assist-operations` interface (three new failure modes:
+  `manual_creation_rejected`, `inconsistent_investigation_state`, `accountability_unassigned`).
+  Real-Postgres + wiremock evidence in
+  `services/query-api/tests/it/assist_routes_integration.rs`, recorded against
+  OBS-18-01/03, OBS-38-11/12/13/14/15/16 in `spec/system.yaml`. **Not implemented**: the
+  per-citation `decide-access` re-check (section 4.4's second bullet, OBS-18-07's other half --
+  citations are returned as recorded, without a second per-row grant check; needs its own
+  `decide-access` dependency/budget decision on `observable-query`). The `spec/system.yaml` data
+  models (`assist-investigation`, `assist-action-audit`) are declared; the `--impact`/`--compat`
+  comparison has not been run.
 
 ## Direction
 

@@ -181,6 +181,113 @@ paths:
     post:
       summary: Create saved view
       operationId: createSavedView
+  /v1/assist/investigations:
+    get:
+      summary: List assist investigations (W6a section 4.5)
+      operationId: listAssistInvestigations
+      parameters:
+        - name: scope_service_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: state
+          in: query
+          schema: { type: string, enum: [open, paused, cancelled, resolved, budget_exhausted] }
+      responses:
+        "200":
+          description: Investigations visible to the caller; a restricted or nonexistent row is omitted, not counted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistInvestigationListResponse"
+    post:
+      summary: Rejected -- investigations are only created by the discovery worker in W6a
+      operationId: createAssistInvestigation
+      responses:
+        "409":
+          description: "worker_only"
+  /v1/assist/investigations/{id}:
+    get:
+      summary: Assist investigation detail (W6a section 4.5)
+      operationId: getAssistInvestigation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: State, triggers, hypotheses with evidence, budget usage, suggested_actions (empty until W6b)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistInvestigationDetail"
+        "404": { description: Not found or restricted -- identical to a nonexistent investigation }
+  /v1/assist/investigations/{id}/pause:
+    post:
+      summary: Pause an open investigation
+      operationId: pauseAssistInvestigation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Transitioned to paused }
+        "404": { description: Not found or restricted }
+        "409": { description: "invalid_transition" }
+  /v1/assist/investigations/{id}/resume:
+    post:
+      summary: Resume a paused investigation
+      operationId: resumeAssistInvestigation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Transitioned to open }
+        "404": { description: Not found or restricted }
+        "409": { description: "invalid_transition" }
+  /v1/assist/investigations/{id}/cancel:
+    post:
+      summary: Cancel an open or paused investigation
+      operationId: cancelAssistInvestigation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Transitioned to cancelled }
+        "404": { description: Not found or restricted }
+        "409": { description: "invalid_transition" }
+  /v1/assist/investigations/{id}/takeover:
+    post:
+      summary: Reassign owner_principal_id to the calling principal
+      operationId: takeoverAssistInvestigation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Owner reassigned; state unchanged }
+        "404": { description: Not found or restricted }
+        "422": { description: "principal_required -- caller has no user_id (service credential)" }
+  /v1/assist/audit:
+    get:
+      summary: Investigation and step-level audit trail (W6a section 4.5)
+      operationId: listAssistAudit
+      parameters:
+        - name: investigation_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Audit entries for the investigation, oldest first
+        "400": { description: "investigation_id_required" }
+        "404": { description: Not found or restricted }
 components:
   securitySchemes:
     BearerAuth:
@@ -211,5 +318,25 @@ components:
           items:
             type: object
         total: { type: integer }
+    AssistInvestigationListResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+    AssistInvestigationDetail:
+      type: object
+      properties:
+        investigation_id: { type: string, format: uuid }
+        state: { type: string }
+        scope_service_id: { type: string, format: uuid }
+        opened_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time, nullable: true }
+        policy_missing: { type: boolean }
+        budget: { type: object }
+        triggers: { type: array, items: { type: object } }
+        hypotheses: { type: array, items: { type: object } }
+        suggested_actions: { type: array, items: { type: object } }
 security:
   - BearerAuth: []

@@ -245,6 +245,32 @@ async fn main() -> anyhow::Result<()> {
             post(investigation::evaluate_causes),
         )
         .route(
+            "/v1/assist/investigations",
+            get(assist::routes::list_investigations)
+                .post(assist::routes::create_investigation_rejected),
+        )
+        .route(
+            "/v1/assist/investigations/{id}",
+            get(assist::routes::get_investigation_detail),
+        )
+        .route(
+            "/v1/assist/investigations/{id}/pause",
+            post(assist::routes::pause_investigation),
+        )
+        .route(
+            "/v1/assist/investigations/{id}/resume",
+            post(assist::routes::resume_investigation),
+        )
+        .route(
+            "/v1/assist/investigations/{id}/cancel",
+            post(assist::routes::cancel_investigation),
+        )
+        .route(
+            "/v1/assist/investigations/{id}/takeover",
+            post(assist::routes::takeover_investigation),
+        )
+        .route("/v1/assist/audit", get(assist::routes::list_audit))
+        .route(
             "/v1/transactions/lookup",
             get(transactions::lookup_transaction),
         )
@@ -286,6 +312,11 @@ async fn main() -> anyhow::Result<()> {
         .layer(axum::Extension(tx_audit))
         .layer(axum::Extension(investigation_providers))
         .layer(axum::Extension(baseline_source))
+        .layer(axum::Extension(assist_db.clone()))
+        .layer(axum::Extension(assist::routes::AssistAccessConfig {
+            catalog_url: discovery_clients.catalog_url.clone(),
+            client: discovery_clients.http.clone(),
+        }))
         .layer(axum::Extension(review_providers))
         .layer(axum::Extension(platform_signals))
         .layer(axum_middleware::from_fn(middleware::auth::require_tenant))

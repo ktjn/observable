@@ -8939,6 +8939,21 @@ evidence:
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
     environment: local
+  - id: ev-p10-obs-18-01-http
+    requirement_id: OBS-18-01
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    # W6a /v1/assist/* routes: real-Postgres + HTTP integration evidence via GET
+    # /v1/assist/investigations/{id}, supplementing the ops_assistant.rs unit baseline.
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::detail_returns_full_shape_with_separate_hypotheses_and_empty_suggested_actions"
+    criteria:
+    - 'Acceptance: A responder can request a plain-language summary linked to supporting evidence.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
+    environment: local
   - id: ev-p10-obs-18-02
     requirement_id: OBS-18-02
     requirement_version: 0.1.0
@@ -8964,6 +8979,19 @@ evidence:
     - 'Acceptance: An operator can distinguish a proposed action from a verified root cause.'
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
+    environment: local
+  - id: ev-p10-obs-18-03-http
+    requirement_id: OBS-18-03
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::detail_returns_full_shape_with_separate_hypotheses_and_empty_suggested_actions"
+    criteria:
+    - 'Acceptance: An operator can distinguish a proposed action from a verified root cause.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
     environment: local
   - id: ev-p10-obs-18-04
     requirement_id: OBS-18-04
@@ -9276,6 +9304,19 @@ evidence:
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
     environment: local
+  - id: ev-p10-obs-38-11-http
+    requirement_id: OBS-38-11
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::detail_returns_full_shape_with_separate_hypotheses_and_empty_suggested_actions"
+    criteria:
+    - 'Acceptance: Deployment and database hypotheses are both evaluated for one incident.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
+    environment: local
   - id: ev-p10-obs-38-12
     requirement_id: OBS-38-12
     requirement_version: 0.1.0
@@ -9289,6 +9330,20 @@ evidence:
     - 'Negative: Contradicting evidence is never omitted from a hypothesis summary.'
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
+    environment: local
+  - id: ev-p10-obs-38-12-http
+    requirement_id: OBS-38-12
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::detail_returns_full_shape_with_separate_hypotheses_and_empty_suggested_actions"
+    criteria:
+    - 'Acceptance: A hypothesis lists cited supporting and contradicting observations.'
+    - 'Negative: Contradicting evidence is never omitted from a hypothesis summary.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
     environment: local
   - id: ev-p10-obs-38-13
     requirement_id: OBS-38-13
@@ -9304,6 +9359,19 @@ evidence:
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
     environment: local
+  - id: ev-p10-obs-38-13-http
+    requirement_id: OBS-38-13
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::detail_returns_full_shape_with_separate_hypotheses_and_empty_suggested_actions"
+    criteria:
+    - 'Acceptance: A hypothesis shows its confidence and the evidence still missing.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
+    environment: local
   - id: ev-p10-obs-38-14
     requirement_id: OBS-38-14
     requirement_version: 0.1.0
@@ -9317,6 +9385,21 @@ evidence:
     - 'Negative: An interruption does not discard collected evidence.'
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
+    environment: local
+  - id: ev-p10-obs-38-14-http
+    requirement_id: OBS-38-14
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    # Covers the pause->resume HTTP transition only; the negative criterion (interruption does
+    # not discard collected evidence) is a worker-side concern, not re-evidenced here.
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::pause_resume_cancel_happy_path_and_one_invalid_transition"
+    criteria:
+    - 'Acceptance: A paused investigation resumes with the same evidence and scope.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
     environment: local
   - id: ev-p10-obs-38-15
     requirement_id: OBS-38-15
@@ -9332,6 +9415,22 @@ evidence:
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
     environment: local
+  - id: ev-p10-obs-38-15-http
+    requirement_id: OBS-38-15
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    # Covers the cancel HTTP transition reaching 'cancelled' and the subsequent invalid
+    # transition (409). The negative criterion about blocking a further privileged tool call is
+    # a worker-side concern (assist::lifecycle::is_open has no caller yet), not re-evidenced here.
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::pause_resume_cancel_happy_path_and_one_invalid_transition"
+    criteria:
+    - 'Acceptance: A cancelled investigation keeps its evidence and timeline.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
+    environment: local
   - id: ev-p10-obs-38-16
     requirement_id: OBS-38-16
     requirement_version: 0.1.0
@@ -9345,6 +9444,20 @@ evidence:
     - 'Negative: An unauthorized user cannot take over or control an investigation.'
     verifier: cargo-test
     timestamp: '2026-11-14T18:10:00Z'
+    environment: local
+  - id: ev-p10-obs-38-16-http
+    requirement_id: OBS-38-16
+    requirement_version: 0.1.0
+    subject_id: assist-operations
+    subject_revision: 0.1.0
+    method: test
+    passed: true
+    provenance: "services/query-api/tests/it/assist_routes_integration.rs::takeover_with_a_user_id_reassigns_the_owner,an_unauthorized_caller_cannot_take_over_a_restricted_investigation"
+    criteria:
+    - 'Acceptance: A responder takes over an investigation and sees its evidence and scope.'
+    - 'Negative: An unauthorized user cannot take over or control an investigation.'
+    verifier: cargo-test
+    timestamp: '2026-12-19T00:00:00Z'
     environment: local
   - id: ev-p10-obs-38-17
     requirement_id: OBS-38-17

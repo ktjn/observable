@@ -1045,8 +1045,8 @@ requirements:
     holder: platform
     phase: 10
     target: assist-operations
-    status: partial
-    evidence: Natural-language query (services/query-api/src/nlq_session.rs, ADR-021).
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes (services/query-api/tests/it/assist_routes_integration.rs); ev-p10-obs-18-01 and ev-p10-obs-18-01-http in spec/system.yaml."
   OBS-18-02:
     priority: P1
     holder: platform
@@ -1059,8 +1059,8 @@ requirements:
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: No capability found in scan.
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes (services/query-api/tests/it/assist_routes_integration.rs); ev-p10-obs-18-03 and ev-p10-obs-18-03-http in spec/system.yaml."
   OBS-18-04:
     priority: P1
     holder: platform
@@ -2179,43 +2179,43 @@ requirements:
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes; ev-p10-obs-38-11 and ev-p10-obs-38-11-http in spec/system.yaml."
   OBS-38-12:
     priority: P1
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes; ev-p10-obs-38-12 and ev-p10-obs-38-12-http in spec/system.yaml."
   OBS-38-13:
     priority: P1
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes; ev-p10-obs-38-13 and ev-p10-obs-38-13-http in spec/system.yaml."
   OBS-38-14:
     priority: P1
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes (acceptance only -- the negative criterion is a worker-side concern); ev-p10-obs-38-14 and ev-p10-obs-38-14-http in spec/system.yaml."
   OBS-38-15:
     priority: P1
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes (acceptance only -- the negative criterion is a worker-side concern); ev-p10-obs-38-15 and ev-p10-obs-38-15-http in spec/system.yaml."
   OBS-38-16:
     priority: P1
     holder: platform
     phase: 10
     target: assist-operations
-    status: missing
-    evidence: Not yet implemented (added in observability-spec v2.7/v2.7.1; scheduled for 2.x).
+    status: verified
+    evidence: "W6a /v1/assist/* HTTP routes; ev-p10-obs-38-16 and ev-p10-obs-38-16-http in spec/system.yaml."
   OBS-38-17:
     priority: P1
     holder: platform
