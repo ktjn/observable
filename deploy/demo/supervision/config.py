@@ -23,6 +23,7 @@ except ImportError:
 VOLUME_FORMAT_VERSION = "2"
 _ALLOWED_LOOPBACK_HOSTS = {"localhost", "127.0.0.1"}
 _ALLOWED_LOG_LEVELS = {"error", "warn", "info", "debug"}
+_ALLOWED_PROFILES = {"default", "pi"}
 _ALNUM = string.ascii_letters + string.digits
 
 
@@ -48,6 +49,7 @@ class DemoConfig:
     live_traffic: bool
     admin_password_override: str | None
     log_level: str
+    profile: str
     data_dir: Path
     run_dir: Path
 
@@ -91,7 +93,12 @@ def parse_demo_config(env: Mapping[str, str] | None = None) -> DemoConfig:
     if explicit_port is not None:
         canonical_url = f"{canonical_url}:{port}"
 
-    seed_enabled = _parse_bool(source.get("DEMO_SEED"), True, "DEMO_SEED")
+    profile = source.get("DEMO_PROFILE", "default").strip().lower() or "default"
+    if profile not in _ALLOWED_PROFILES:
+        raise ConfigError(f"DEMO_PROFILE must be one of {sorted(_ALLOWED_PROFILES)}, got {profile!r}")
+
+    # The pi profile receives real host telemetry, so demo data is opt-in there.
+    seed_enabled = _parse_bool(source.get("DEMO_SEED"), profile != "pi", "DEMO_SEED")
     live_traffic = _parse_bool(source.get("DEMO_LIVE_TRAFFIC"), False, "DEMO_LIVE_TRAFFIC")
 
     log_level = source.get("DEMO_LOG_LEVEL", "info").strip().lower()
@@ -123,6 +130,7 @@ def parse_demo_config(env: Mapping[str, str] | None = None) -> DemoConfig:
         live_traffic=live_traffic,
         admin_password_override=admin_password_override,
         log_level=log_level,
+        profile=profile,
         data_dir=data_dir,
         run_dir=run_dir,
     )

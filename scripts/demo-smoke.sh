@@ -108,13 +108,15 @@ PORT_ALT=18081
 VOL_MAIN="obs-demo-smoke-${SUFFIX}"
 VOL_NOSEED="obs-demo-noseed-${SUFFIX}"
 VOL_ALT="obs-demo-alt-${SUFFIX}"
+VOL_PI="obs-demo-pi-${SUFFIX}"
 NET_OFFLINE="obs-demo-offline-${SUFFIX}"
-VOLUMES+=("$VOL_MAIN" "$VOL_NOSEED" "$VOL_ALT")
+VOLUMES+=("$VOL_MAIN" "$VOL_NOSEED" "$VOL_ALT" "$VOL_PI")
 NETWORKS+=("$NET_OFFLINE")
 
 docker volume create "$VOL_MAIN" >/dev/null
 docker volume create "$VOL_NOSEED" >/dev/null
 docker volume create "$VOL_ALT" >/dev/null
+docker volume create "$VOL_PI" >/dev/null
 docker network create --internal "$NET_OFFLINE" >/dev/null
 
 log_step "T01: Single-container offline startup (isolated --internal network)"
@@ -441,6 +443,58 @@ KILL_EXIT="$(docker inspect -f '{{.State.ExitCode}}' "$C_MAIN2")"
 [[ "$KILL_EXIT" != "0" ]] || fail "T11 expected nonzero exit after killing critical child query-api"
 pass "T11 critical child kill produced nonzero exit (rc=$KILL_EXIT)"
 
+log_step "T14: Raspberry Pi profile (DEMO_PROFILE=pi): no seed, no ClickHouse system logs, bounded Iggy topics, ingest"
+PORT_PI_HTTP=18082
+PORT_PI_OTLP=14319
+C_PI="obs-demo-pi-${SUFFIX}"
+CONTAINERS+=("$C_PI")
+docker run -d --name "$C_PI" \
+  -p "127.0.0.1:${PORT_PI_HTTP}:8080" \
+  -p "127.0.0.1:${PORT_PI_OTLP}:4318" \
+  "${SECCOMP_ARGS[@]}" \
+  -e "DEMO_PUBLIC_URL=http://localhost:${PORT_PI_HTTP}" \
+  -e "DEMO_PROFILE=pi" \
+  -v "${VOL_PI}:/data" \
+  "$IMAGE" >/dev/null
+wait_ready "$C_PI" "$PORT_PI_HTTP" 180
+docker logs "$C_PI" 2>&1 | grep -q "Runtime profile: pi" || fail "T14 supervisor did not report the pi profile"
+pi_query() {
+  docker exec "$C_PI" python3 -c "
+import json, subprocess, sys
+s = json.load(open('/data/secrets/secrets.json'))
+print(subprocess.check_output(['clickhouse-client', '--host', '127.0.0.1', '--user', 'default', '--password', s['ch_password'], '--query', sys.argv[1]], text=True).strip())
+" "$1"
+}
+PI_SYSLOGS="$(pi_query "SELECT count() FROM system.tables WHERE database = 'system' AND name IN ('query_log','part_log','metric_log','asynchronous_metric_log','trace_log','text_log')")"
+[[ "$PI_SYSLOGS" == "0" ]] || fail "T14 expected no ClickHouse system log tables, found $PI_SYSLOGS"
+PI_MEM="$(pi_query "SELECT value FROM system.server_settings WHERE name = 'max_server_memory_usage'")"
+[[ "$PI_MEM" == "1073741824" ]] || fail "T14 expected ClickHouse max_server_memory_usage 1 GiB, got $PI_MEM"
+PI_SPANS="$(pi_query "SELECT count() FROM observable.spans")"
+[[ "$PI_SPANS" == "0" ]] || fail "T14 pi profile must not seed demo data, found $PI_SPANS spans"
+PI_IGGY_PW="$(docker exec "$C_PI" python3 -c "import json; print(json.load(open('/data/secrets/secrets.json'))['iggy_root_password'])")"
+pi_topic() {
+  docker exec "$C_PI" env IGGY_USERNAME=iggy "IGGY_PASSWORD=$PI_IGGY_PW" iggy --tcp-server-address 127.0.0.1:18091 topic get observable "$1"
+}
+for topic in telemetry.raw.v1 telemetry.normalized.v1 telemetry.watermarks.v1; do
+  out="$(pi_topic "$topic")"
+  echo "$out" | grep -E "message_expiry +\| +86400000000 " >/dev/null || fail "T14 $topic missing 1-day message expiry"
+  echo "$out" | grep -E "segment_size +\| +16777216 " >/dev/null || fail "T14 $topic missing 16 MiB segment size"
+done
+pi_topic deployment.markers.v1 | grep -E "message_expiry +\| +18446744073709551615 " >/dev/null \
+  || fail "T14 deployment.markers.v1 must stay unbounded (replayed from earliest offset)"
+PI_RAW="$(docker exec "$C_PI" observable-demo-credentials)"
+PI_INGEST_KEY="$(echo "$PI_RAW" | awk -F': ' '/^Demo Ingest Key:/{gsub(/^[ \t]+/, "", $2); print $2}')"
+PI_TRACE_ID="$(printf '%032x' "$(( $(date +%s) + 14 ))")"
+PI_NOW_NS="$(python3 -c 'import time; print(time.time_ns())')"
+curl -sf -X POST "http://127.0.0.1:${PORT_PI_OTLP}/v1/traces" \
+  -H "Authorization: Bearer $PI_INGEST_KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"resourceSpans\":[{\"resource\":{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"pi-smoke\"}}]},\"scopeSpans\":[{\"spans\":[{\"traceId\":\"$PI_TRACE_ID\",\"spanId\":\"00f067aa0ba902b7\",\"name\":\"pi-smoke-op\",\"startTimeUnixNano\":\"$PI_NOW_NS\",\"endTimeUnixNano\":\"$((PI_NOW_NS + 5000000))\",\"status\":{\"code\":1}}]}]}]}" >/dev/null
+# The pi profile flushes storage-writer every 10 s, so allow longer than T07.
+wait_json_count "T14 trace ingested under pi profile" "http://127.0.0.1:${PORT_PI_HTTP}/v1/traces/${PI_TRACE_ID}" "$PI_INGEST_KEY" '.spans | length' 45
+docker rm -f "$C_PI" >/dev/null
+pass "T14 pi profile verified"
+
 log_step "T10b: Incompatible .format-version fails without mutating volume"
 docker run --rm --entrypoint /bin/sh -v "${VOL_MAIN}:/data" "$IMAGE" -c "printf '999\n' > /data/.format-version"
 set +e
@@ -452,4 +506,4 @@ echo "$VER_OUT" | grep -qi "Incompatible data volume format" || fail "T10b unexp
 pass "T10b incompatible .format-version rejected cleanly (rc=$VER_RC)"
 
 echo ""
-echo "=== ALL DEMO SMOKE CHECKS PASSED (T01-T11, T13) ==="
+echo "=== ALL DEMO SMOKE CHECKS PASSED (T01-T11, T13, T14) ==="

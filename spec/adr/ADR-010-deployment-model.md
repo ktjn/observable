@@ -25,6 +25,7 @@ An additive single-container OCI image (`Dockerfile.demo`) is permitted exclusiv
 - Production Kubernetes/Helm deployments and the Docker Compose development stack remain unchanged.
 - No service or domain boundaries are collapsed; existing binaries run as separate processes under a container supervisor on loopback ports.
 - Loopback host binding (`127.0.0.1`), generated per-volume credentials, and synthetic demo data are mandatory; this topology must never be used for production workloads, HA, or external exposure.
+- Amended by [ADR-051](ADR-051-raspberry-pi-single-host-profile.md) (proposed): the `pi` profile of the same image may hold one person's own non-sensitive home telemetry on a single arm64 host, still loopback-only and never production or HA.
 
 ## Consequences
 

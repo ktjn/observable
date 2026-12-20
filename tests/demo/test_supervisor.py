@@ -14,8 +14,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SUPERVISION_DIR = REPO_ROOT / "deploy" / "demo" / "supervision"
-if str(SUPERVISION_DIR) not in sys.path:
-    sys.path.insert(0, str(SUPERVISION_DIR))
+BOOTSTRAP_DIR = REPO_ROOT / "deploy" / "demo" / "bootstrap"
+for _path in (SUPERVISION_DIR, BOOTSTRAP_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 
 class DemoConfigTests(unittest.TestCase):
@@ -51,6 +53,17 @@ class DemoConfigTests(unittest.TestCase):
 
         with self.assertRaises(ConfigError):
             parse_demo_config({"DEMO_LOG_LEVEL": "verbose"})
+
+    def test_profile_selection_and_seed_default(self) -> None:
+        from config import ConfigError, parse_demo_config
+
+        self.assertEqual(parse_demo_config({}).profile, "default")
+        pi = parse_demo_config({"DEMO_PROFILE": "PI"})
+        self.assertEqual(pi.profile, "pi")
+        self.assertFalse(pi.seed_enabled)
+        self.assertTrue(parse_demo_config({"DEMO_PROFILE": "pi", "DEMO_SEED": "true"}).seed_enabled)
+        with self.assertRaises(ConfigError):
+            parse_demo_config({"DEMO_PROFILE": "edge"})
 
     def test_admin_password_file_preferred_and_validated(self) -> None:
         from config import ConfigError, parse_demo_config
@@ -330,3 +343,55 @@ class ProcessManagerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RuntimeProfileTests(unittest.TestCase):
+    def test_default_profile_changes_nothing(self) -> None:
+        from iggy_init import topic_create_args
+        from profiles import runtime_profile
+
+        profile = runtime_profile("default")
+        self.assertIsNone(profile.clickhouse_overlay)
+        self.assertEqual(dict(profile.iggy_env), {})
+        self.assertEqual(dict(profile.storage_writer_env), {})
+        self.assertEqual(
+            topic_create_args("telemetry.raw.v1", "persisted", profile.iggy_retention),
+            [
+                "topic", "create",
+                "--durability", "persisted", "--consumer-offset-durability", "persisted",
+                "observable", "telemetry.raw.v1", "1", "none",
+            ],
+        )
+
+    def test_pi_profile_bounds_only_non_replayed_topics(self) -> None:
+        from iggy_init import BOUNDED_TOPICS, PERSISTED_TOPICS, REPLICATED_TOPICS, _retention_for, topic_create_args
+        from profiles import runtime_profile
+
+        retention = runtime_profile("pi").iggy_retention
+        self.assertIsNotNone(retention)
+        self.assertTrue(set(BOUNDED_TOPICS) <= set(PERSISTED_TOPICS + REPLICATED_TOPICS))
+        # ingest-gateway replays deployment markers from the earliest offset.
+        self.assertIsNone(_retention_for("deployment.markers.v1", retention))
+        self.assertEqual(
+            topic_create_args("telemetry.normalized.v1", "persisted", _retention_for("telemetry.normalized.v1", retention)),
+            [
+                "topic", "create",
+                "--durability", "persisted", "--consumer-offset-durability", "persisted",
+                "--max-topic-size", "256MiB", "--set", "segment_size=16MiB",
+                "observable", "telemetry.normalized.v1", "1", "none", "1day",
+            ],
+        )
+
+    def test_pi_clickhouse_overlay_exists_and_disables_system_logs(self) -> None:
+        import xml.etree.ElementTree as ET
+
+        from profiles import runtime_profile
+
+        overlay = REPO_ROOT / "deploy" / "demo" / "config" / runtime_profile("pi").clickhouse_overlay
+        root = ET.parse(overlay).getroot()
+        self.assertEqual(root.findtext("max_server_memory_usage"), str(1 << 30))
+        for table in ("query_log", "part_log", "metric_log", "asynchronous_metric_log", "trace_log", "text_log"):
+            with self.subTest(table=table):
+                element = root.find(table)
+                self.assertIsNotNone(element)
+                self.assertEqual(element.get("remove"), "1")
