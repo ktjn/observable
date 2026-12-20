@@ -227,6 +227,7 @@ class DemoSecrets:
     pg_catalog_password: str
     pg_health_password: str
     pg_response_password: str
+    pg_assist_password: str
     ch_password: str
     iggy_root_password: str
     iggy_ingest_password: str
@@ -253,6 +254,7 @@ class DemoSecrets:
             "pg_catalog_password": self.pg_catalog_password,
             "pg_health_password": self.pg_health_password,
             "pg_response_password": self.pg_response_password,
+            "pg_assist_password": self.pg_assist_password,
             "ch_password": self.ch_password,
             "iggy_root_password": self.iggy_root_password,
             "iggy_ingest_password": self.iggy_ingest_password,
@@ -273,6 +275,9 @@ class DemoSecrets:
 
     def secret_values(self) -> list[str]:
         return list(self.to_dict().values())
+
+
+_BACKFILLED_SECRETS = ("pg_assist_password",)
 
 
 def _rand_alnum(length: int) -> str:
@@ -320,6 +325,11 @@ def load_or_create_secrets(
     if secrets_path.is_file():
         payload = json.loads(secrets_path.read_text(encoding="utf-8"))
         changed = False
+        # Logins added after a volume was created get generated on its next start.
+        for key in _BACKFILLED_SECRETS:
+            if key not in payload:
+                payload[key] = _rand_alnum(28)
+                changed = True
         if admin_password_override and payload.get("admin_password") != admin_password_override:
             payload["admin_password"] = admin_password_override
             changed = True
@@ -339,6 +349,7 @@ def load_or_create_secrets(
         pg_catalog_password=_rand_alnum(28),
         pg_health_password=_rand_alnum(28),
         pg_response_password=_rand_alnum(28),
+        pg_assist_password=_rand_alnum(28),
         ch_password=_rand_alnum(28),
         iggy_root_password=_rand_alnum(28),
         iggy_ingest_password=_rand_alnum(28),

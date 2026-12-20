@@ -54,6 +54,23 @@ class DemoConfigTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             parse_demo_config({"DEMO_LOG_LEVEL": "verbose"})
 
+    def test_secrets_backfill_logins_added_after_volume_creation(self) -> None:
+        from config import load_or_create_secrets
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            first = load_or_create_secrets(data_dir, public_url="http://localhost:8080")
+            secrets_file = data_dir / "secrets" / "secrets.json"
+            payload = json.loads(secrets_file.read_text(encoding="utf-8"))
+            del payload["pg_assist_password"]
+            secrets_file.write_text(json.dumps(payload), encoding="utf-8")
+
+            upgraded = load_or_create_secrets(data_dir, public_url="http://localhost:8080")
+            self.assertRegex(upgraded.pg_assist_password, r"^[A-Za-z0-9]{28}$")
+            self.assertEqual(upgraded.pg_auth_password, first.pg_auth_password)
+            again = load_or_create_secrets(data_dir, public_url="http://localhost:8080")
+            self.assertEqual(again.pg_assist_password, upgraded.pg_assist_password)
+
     def test_profile_selection_and_seed_default(self) -> None:
         from config import ConfigError, parse_demo_config
 

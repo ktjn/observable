@@ -175,6 +175,7 @@ def bootstrap_postgres(
         "observable_catalog": secrets.pg_catalog_password,
         "observable_health": secrets.pg_health_password,
         "observable_response": secrets.pg_response_password,
+        "observable_assist": secrets.pg_assist_password,
     }
     role_stmts = [
         f"ALTER ROLE {role} WITH PASSWORD {_sql_literal(pw)};"

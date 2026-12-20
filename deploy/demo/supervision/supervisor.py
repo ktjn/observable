@@ -265,6 +265,7 @@ def _service_specs(
     query_env = {
         **base_env,
         "QUERY_API_PORT": "8090",
+        "ASSIST_DATABASE_URL": _pg_url("observable_assist", secrets.pg_assist_password),
         "QUEUE_URL": f"iggy://observable_query:{secrets.iggy_query_password}@127.0.0.1:18091",
     }
     for passthrough in ("LLM_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "LLM_URL"):
