@@ -17,6 +17,7 @@ def prepare_clickhouse_runtime(
     ch_password: str,
     ch_uid: int,
     ch_gid: int,
+    profile_xml: Path | None = None,
 ) -> Path:
     """Prepare ClickHouse runtime config directory with loopback-only binding and generated auth."""
     ch_data = data_dir / "clickhouse"
@@ -34,6 +35,9 @@ def prepare_clickhouse_runtime(
     docker_related = ch_conf / "config.d" / "docker_related_config.xml"
     docker_related.unlink(missing_ok=True)
     shutil.copyfile(template_xml, ch_conf / "config.d" / "demo.xml")
+    if profile_xml is not None:
+        # config.d files merge in name order; "zz-" keeps the profile after demo.xml.
+        shutil.copyfile(profile_xml, ch_conf / "config.d" / "zz-profile.xml")
 
     pw_sha256 = hashlib.sha256(ch_password.encode("utf-8")).hexdigest()
     users_d = ch_conf / "users.d"

@@ -4,7 +4,7 @@ Minimum resources for an Observable 0.1 evaluation deployment.
 
 ## Evaluation (Docker Compose)
 
-> For the single-container demo distribution (`Dockerfile.demo`, ~600 MiB idle RAM), see [docs/demo.md](demo.md).
+> For the single-container demo distribution (`Dockerfile.demo`, ~600 MiB idle RAM), see [docs/demo.md](demo.md). For a Raspberry Pi 5 host (`DEMO_PROFILE=pi`, 2.5 GiB / 2 CPU container cap), see [docs/raspberry-pi.md](raspberry-pi.md).
 
 The multi-container evaluation topology runs all services on a single host.
 

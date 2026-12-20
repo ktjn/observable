@@ -14,7 +14,17 @@ permissions:
 
 jobs:
   build-demo:
-    runs-on: ubuntu-latest
+    # Native runners per architecture: building the Rust workspace under QEMU
+    # emulation takes hours. ubuntu-24.04-arm is GitHub's hosted arm64 runner.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -27,7 +37,7 @@ jobs:
         with:
           context: .
           file: Dockerfile.demo
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           load: true
           push: false
           secrets: gh_pkg_token=${{ secrets.GITHUB_TOKEN }}
@@ -35,16 +45,19 @@ jobs:
             VERSION=${{ github.run_number }}
             VCS_REF=${{ github.sha }}
           tags: observable:${{ inputs.tag }}
-          cache-from: type=gha,scope=demo-linux-amd64
-          cache-to: type=gha,mode=max,scope=demo-linux-amd64
+          cache-from: type=gha,scope=demo-linux-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=demo-linux-${{ matrix.arch }}
           provenance: false
           sbom: false
 
       - name: Export OCI archive
         run: |
           mkdir -p dist
-          docker save "observable:${{ inputs.tag }}" | gzip > "dist/observable-${{ inputs.tag }}-linux-amd64.tar.gz"
+          docker save "observable:${{ inputs.tag }}" | gzip > "dist/observable-${{ inputs.tag }}-linux-${{ matrix.arch }}.tar.gz"
           (cd dist && sha256sum * > SHA256SUMS)
+
+      - name: Smoke test
+        run: bash scripts/demo-smoke.sh "observable:${{ inputs.tag }}"
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
@@ -57,7 +70,7 @@ jobs:
       - name: Upload demo build artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: observable-demo-${{ inputs.tag }}-linux-amd64
+          name: observable-demo-${{ inputs.tag }}-linux-${{ matrix.arch }}
           path: dist/
           if-no-files-found: error
           retention-days: 7

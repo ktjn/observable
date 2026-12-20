@@ -32,6 +32,7 @@ from config import (
 from iggy_init import IGGY_ROOT_USERNAME, bootstrap_iggy_stream, prepare_iggy_dirs
 from postgres_init import bootstrap_postgres, ensure_postgres_initialized
 from process_manager import ProcessManager, ProcessSpec, StartupError
+from profiles import RuntimeProfile, runtime_profile
 from zitadel_bootstrap import bootstrap_zitadel_oidc, prepare_zitadel_config
 
 REQUIRED_EXECUTABLES = (
@@ -185,6 +186,7 @@ def _service_specs(
     zitadel_client_id: str,
     obs_uid: int,
     obs_gid: int,
+    profile: RuntimeProfile,
 ) -> list[ProcessSpec]:
     base_env = _common_service_env(cfg, secrets)
     src_health_creds = cfg.data_dir / "secrets" / "health-worker.json"
@@ -253,6 +255,7 @@ def _service_specs(
         **base_env,
         "STORAGE_WRITER_PORT": "4320",
         "QUEUE_URL": f"iggy://observable_store:{secrets.iggy_store_password}@127.0.0.1:18091",
+        **profile.storage_writer_env,
     }
     processor_env = {
         **base_env,
@@ -262,6 +265,7 @@ def _service_specs(
     query_env = {
         **base_env,
         "QUERY_API_PORT": "8090",
+        "ASSIST_DATABASE_URL": _pg_url("observable_assist", secrets.pg_assist_password),
         "QUEUE_URL": f"iggy://observable_query:{secrets.iggy_query_password}@127.0.0.1:18091",
     }
     for passthrough in ("LLM_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL", "LLM_URL"):
@@ -388,6 +392,8 @@ def main() -> int:
             admin_password_override=cfg.admin_password_override,
         )
         redactor = SecretRedactor(secrets.secret_values())
+        profile = runtime_profile(cfg.profile)
+        log(f"Runtime profile: {profile.name}")
 
         pm.start_status_server()
         log("Starting backing infrastructure (PostgreSQL, ClickHouse, Apache Iggy)")
@@ -408,6 +414,11 @@ def main() -> int:
             ch_password=secrets.ch_password,
             ch_uid=ch_uid,
             ch_gid=ch_gid,
+            profile_xml=(
+                DEMO_ROOT / "config" / profile.clickhouse_overlay
+                if profile.clickhouse_overlay
+                else None
+            ),
         )
         prepare_iggy_dirs(cfg.data_dir, iggy_uid, iggy_gid)
 
@@ -451,6 +462,7 @@ def main() -> int:
                     "IGGY_HTTP_METRICS_ENABLED": "false",
                     "IGGY_SHARDING_CPU_ALLOCATION": "1",
                     "IGGY_NODE_ADVERTISED_ADDRESS": "localhost",
+                    **profile.iggy_env,
                 },
                 uid=iggy_uid,
                 gid=iggy_gid,
@@ -484,6 +496,7 @@ def main() -> int:
                 "observable_alerting": secrets.iggy_alerting_password,
                 "observable_query": secrets.iggy_query_password,
             },
+            retention=profile.iggy_retention,
         )
 
         log("Starting Zitadel and bootstrapping OIDC client")
@@ -543,7 +556,7 @@ def main() -> int:
         )
 
         log("Starting Observable services")
-        for spec in _service_specs(cfg, secrets, zitadel_client_id, obs_uid, obs_gid):
+        for spec in _service_specs(cfg, secrets, zitadel_client_id, obs_uid, obs_gid, profile):
             pm.start_one(spec)
 
         nginx_conf = _render_nginx_conf(cfg.run_dir)

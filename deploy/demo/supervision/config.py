@@ -23,6 +23,7 @@ except ImportError:
 VOLUME_FORMAT_VERSION = "2"
 _ALLOWED_LOOPBACK_HOSTS = {"localhost", "127.0.0.1"}
 _ALLOWED_LOG_LEVELS = {"error", "warn", "info", "debug"}
+_ALLOWED_PROFILES = {"default", "pi"}
 _ALNUM = string.ascii_letters + string.digits
 
 
@@ -48,6 +49,7 @@ class DemoConfig:
     live_traffic: bool
     admin_password_override: str | None
     log_level: str
+    profile: str
     data_dir: Path
     run_dir: Path
 
@@ -91,7 +93,12 @@ def parse_demo_config(env: Mapping[str, str] | None = None) -> DemoConfig:
     if explicit_port is not None:
         canonical_url = f"{canonical_url}:{port}"
 
-    seed_enabled = _parse_bool(source.get("DEMO_SEED"), True, "DEMO_SEED")
+    profile = source.get("DEMO_PROFILE", "default").strip().lower() or "default"
+    if profile not in _ALLOWED_PROFILES:
+        raise ConfigError(f"DEMO_PROFILE must be one of {sorted(_ALLOWED_PROFILES)}, got {profile!r}")
+
+    # The pi profile receives real host telemetry, so demo data is opt-in there.
+    seed_enabled = _parse_bool(source.get("DEMO_SEED"), profile != "pi", "DEMO_SEED")
     live_traffic = _parse_bool(source.get("DEMO_LIVE_TRAFFIC"), False, "DEMO_LIVE_TRAFFIC")
 
     log_level = source.get("DEMO_LOG_LEVEL", "info").strip().lower()
@@ -123,6 +130,7 @@ def parse_demo_config(env: Mapping[str, str] | None = None) -> DemoConfig:
         live_traffic=live_traffic,
         admin_password_override=admin_password_override,
         log_level=log_level,
+        profile=profile,
         data_dir=data_dir,
         run_dir=run_dir,
     )
@@ -219,6 +227,7 @@ class DemoSecrets:
     pg_catalog_password: str
     pg_health_password: str
     pg_response_password: str
+    pg_assist_password: str
     ch_password: str
     iggy_root_password: str
     iggy_ingest_password: str
@@ -245,6 +254,7 @@ class DemoSecrets:
             "pg_catalog_password": self.pg_catalog_password,
             "pg_health_password": self.pg_health_password,
             "pg_response_password": self.pg_response_password,
+            "pg_assist_password": self.pg_assist_password,
             "ch_password": self.ch_password,
             "iggy_root_password": self.iggy_root_password,
             "iggy_ingest_password": self.iggy_ingest_password,
@@ -265,6 +275,9 @@ class DemoSecrets:
 
     def secret_values(self) -> list[str]:
         return list(self.to_dict().values())
+
+
+_BACKFILLED_SECRETS = ("pg_assist_password",)
 
 
 def _rand_alnum(length: int) -> str:
@@ -312,6 +325,11 @@ def load_or_create_secrets(
     if secrets_path.is_file():
         payload = json.loads(secrets_path.read_text(encoding="utf-8"))
         changed = False
+        # Logins added after a volume was created get generated on its next start.
+        for key in _BACKFILLED_SECRETS:
+            if key not in payload:
+                payload[key] = _rand_alnum(28)
+                changed = True
         if admin_password_override and payload.get("admin_password") != admin_password_override:
             payload["admin_password"] = admin_password_override
             changed = True
@@ -331,6 +349,7 @@ def load_or_create_secrets(
         pg_catalog_password=_rand_alnum(28),
         pg_health_password=_rand_alnum(28),
         pg_response_password=_rand_alnum(28),
+        pg_assist_password=_rand_alnum(28),
         ch_password=_rand_alnum(28),
         iggy_root_password=_rand_alnum(28),
         iggy_ingest_password=_rand_alnum(28),

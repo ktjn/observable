@@ -5,6 +5,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from profiles import IggyTopicRetention
+
 IGGY_STREAM = "observable"
 # 18091, not Iggy's usual 8090: query-api already binds 127.0.0.1:8090 inside
 # this single container's shared loopback namespace.
@@ -19,6 +21,10 @@ REPLICATED_TOPICS = (
     "alerting.state.v1",
     "telemetry.watermarks.v1",
 )
+# High-volume topics whose consumers never replay history (durable consumer
+# groups or StartPosition::Latest). deployment.markers.v1 is replayed from the
+# earliest offset by ingest-gateway's deployment registry, so it is never bounded.
+BOUNDED_TOPICS = ("telemetry.raw.v1", "telemetry.normalized.v1", "telemetry.watermarks.v1")
 SERVICE_STREAM_PERMISSIONS = {
     "observable_ingest": "read_stream,read_topics,send_messages,poll_messages",
     "observable_process": "read_stream,read_topics,send_messages,poll_messages",
@@ -57,17 +63,42 @@ def _run_iggy(*args: str, password: str) -> None:
     )
 
 
-def _ensure_topic(topic: str, durability: str, *, password: str) -> None:
-    if "| Topic id" in _iggy("topic", "get", IGGY_STREAM, topic, password=password):
-        return
+def _retention_for(topic: str, retention: IggyTopicRetention | None) -> IggyTopicRetention | None:
+    return retention if topic in BOUNDED_TOPICS else None
+
+
+def topic_create_args(topic: str, durability: str, retention: IggyTopicRetention | None) -> list[str]:
     args = ["topic", "create"]
     if durability == "persisted":
         args += ["--durability", "persisted", "--consumer-offset-durability", "persisted"]
+    if retention is not None:
+        args += [
+            "--max-topic-size",
+            retention.max_topic_size,
+            "--set",
+            f"segment_size={retention.segment_size}",
+        ]
     args += [IGGY_STREAM, topic, "1", "none"]
-    _run_iggy(*args, password=password)
+    if retention is not None:
+        args.append(retention.message_expiry)
+    return args
 
 
-def bootstrap_iggy_stream(root_password: str, service_passwords: dict[str, str]) -> None:
+def _ensure_topic(
+    topic: str, durability: str, retention: IggyTopicRetention | None, *, password: str
+) -> None:
+    # segment_size is create-only, so retention applies to topics created on a fresh volume.
+    if "| Topic id" in _iggy("topic", "get", IGGY_STREAM, topic, password=password):
+        return
+    # Iggy deletes only sealed segments, so segment_size must sit well below max_topic_size.
+    _run_iggy(*topic_create_args(topic, durability, retention), password=password)
+
+
+def bootstrap_iggy_stream(
+    root_password: str,
+    service_passwords: dict[str, str],
+    retention: IggyTopicRetention | None = None,
+) -> None:
     """Create the observable stream, its topics, and per-service users idempotently."""
     if "| Stream ID" not in _iggy("stream", "get", IGGY_STREAM, password=root_password):
         _run_iggy("stream", "create", IGGY_STREAM, password=root_password)
@@ -83,9 +114,9 @@ def bootstrap_iggy_stream(root_password: str, service_passwords: dict[str, str])
         raise RuntimeError(f"Failed to parse Iggy stream ID for '{IGGY_STREAM}'")
 
     for topic in PERSISTED_TOPICS:
-        _ensure_topic(topic, "persisted", password=root_password)
+        _ensure_topic(topic, "persisted", _retention_for(topic, retention), password=root_password)
     for topic in REPLICATED_TOPICS:
-        _ensure_topic(topic, "replicated", password=root_password)
+        _ensure_topic(topic, "replicated", _retention_for(topic, retention), password=root_password)
 
     for username, perms in SERVICE_STREAM_PERMISSIONS.items():
         if "| User ID" in _iggy("user", "get", username, password=root_password):

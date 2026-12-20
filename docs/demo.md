@@ -7,7 +7,7 @@ Run the full Observable stack (all 9 backend services, React frontend, PostgreSQ
 
 ## Prerequisites
 
-- Docker with BuildKit (`linux/amd64` container support; works on Linux and Windows/macOS Docker Desktop Linux-container mode)
+- Docker with BuildKit (`linux/amd64` container support; works on Linux and Windows/macOS Docker Desktop Linux-container mode). A `linux/arm64` image is built by `build-demo.yml` for Raspberry Pi 5; see [docs/raspberry-pi.md](raspberry-pi.md).
 - Recommended container resources: **4 vCPU, 8 GiB RAM, 20 GiB free disk**
 - For building from source: `gh` CLI authenticated (or `GH_PKG_TOKEN` exported) with `read:packages` scope for `@ktjn/designed-*` npm packages
 
@@ -50,7 +50,8 @@ PostgreSQL, ClickHouse, Apache Iggy, and the supervisor status endpoint bind exc
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DEMO_PUBLIC_URL` | `http://localhost:8080` | Canonical loopback browser origin (`http`/`https`, host `localhost` or `127.0.0.1` only) |
-| `DEMO_SEED` | `true` | Seed deterministic correlated traces, logs, metrics, SLOs, catalog entries, and a demo dashboard on first start |
+| `DEMO_PROFILE` | `default` | `pi` bounds memory and disk writes for a Raspberry Pi 5 host ([docs/raspberry-pi.md](raspberry-pi.md)) |
+| `DEMO_SEED` | `true` (`false` with `DEMO_PROFILE=pi`) | Seed deterministic correlated traces, logs, metrics, SLOs, catalog entries, and a demo dashboard on first start |
 | `DEMO_LIVE_TRAFFIC` | `false` | Emit bounded synthetic OTLP traffic (~3 signals every 5s) into `dev-tenant` |
 | `DEMO_ADMIN_PASSWORD_FILE` | unset | Path to a file containing an explicit admin password (>= 12 chars); preferred over `DEMO_ADMIN_PASSWORD` |
 | `DEMO_ADMIN_PASSWORD` | generated | Optional explicit admin password override (>= 12 chars) |
