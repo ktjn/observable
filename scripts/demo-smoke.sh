@@ -457,7 +457,9 @@ docker run -d --name "$C_PI" \
   -v "${VOL_PI}:/data" \
   "$IMAGE" >/dev/null
 wait_ready "$C_PI" "$PORT_PI_HTTP" 180
-docker logs "$C_PI" 2>&1 | grep -q "Runtime profile: pi" || fail "T14 supervisor did not report the pi profile"
+# Capture first: with pipefail, grep -q closing the pipe early fails `docker logs` with SIGPIPE.
+PI_LOGS="$(docker logs "$C_PI" 2>&1)"
+grep -q "Runtime profile: pi" <<<"$PI_LOGS" || fail "T14 supervisor did not report the pi profile"
 pi_query() {
   docker exec "$C_PI" python3 -c "
 import json, subprocess, sys
