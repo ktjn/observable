@@ -16,4 +16,21 @@ def test_order_serialization():
 
 
 def test_inventory_retry():
-    assert place_order("other", 1, reserve=reserve)["status"] == 409  # illustrative: retry not implemented
+    calls = []
+    def flaky(product_id, qty):
+        calls.append(product_id)
+        if len(calls) < 3:
+            raise TimeoutError
+        return reserve(product_id, qty)
+    assert place_order("in-stock", 1, reserve=flaky)["status"] == 201 and len(calls) == 3
+
+
+def test_inventory_retry_gives_up():
+    def down(product_id, qty):
+        raise TimeoutError
+    try:
+        place_order("in-stock", 1, reserve=down)
+    except TimeoutError:
+        pass
+    else:
+        raise AssertionError("timeout after the last attempt must surface")

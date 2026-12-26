@@ -14,7 +14,7 @@ uv run python metamodel.py ../examples/components/spec.yaml --check-drift --root
 uv run python metamodel.py ../examples/components/spec.yaml --context checkout                      # the slice an agent gets
 ```
 
-Source and tests live in this directory so `--root` points here. Illustrative evidence values (dates, verifiers) were not produced by running a pipeline.
+Source and tests live in this directory so `--root` points here. `reserve` deliberately still accepts a non-positive quantity although the spec declares `quantity_positive` and the `invalid_quantity` failure mode: it is the seeded defect of the [`defect-nonpositive-qty`](../../bench/tasks/defect-nonpositive-qty/task.yaml) benchmark task, and the passing `model-check` evidence for `stock_never_negative` shows that a model alone does not tie a property to the code. Illustrative evidence values (dates, verifiers) were not produced by running a pipeline.
 
 ## Executable isolation
 

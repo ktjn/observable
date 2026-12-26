@@ -8,8 +8,8 @@ capabilities:
     preconditions: [product_exists, quantity_positive]
     postconditions: [reservation_created, stock_decremented]
     invariants: [stock_never_negative]
-    failure_modes: [insufficient_inventory, product_not_found]
-    interface: { operation: POST /v1/reservations, request: stock-item, idempotent: true, auth: service-token, errors: { insufficient_inventory: 409, product_not_found: 404 } }
+    failure_modes: [insufficient_inventory, product_not_found, invalid_quantity]
+    interface: { operation: POST /v1/reservations, request: stock-item, idempotent: true, auth: service-token, errors: { insufficient_inventory: 409, product_not_found: 404, invalid_quantity: 422 } }
 
 components:
   - id: inventory

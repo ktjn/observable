@@ -148,7 +148,7 @@ The [metamodel](spec.md#intent-trust-and-verification-adequacy) distinguishes re
 
 ### Verified development roadmap
 
-The proposed [verified-development specification](VERIFIED-DEVELOPMENT.md) and [implementation plan](VERIFIED-DEVELOPMENT-PLAN.md) describe reviewable change sets, executable contract adapters, trust/coverage reporting and an independent replacement experiment. They extend existing workflows rather than introducing a mandatory platform, agent runtime or proof engine. **Proposal only:** these capabilities are not claimed as implemented.
+The proposed [verified-development specification](VERIFIED-DEVELOPMENT.md) and [implementation plan](VERIFIED-DEVELOPMENT-PLAN.md) describe a benchmark, derived evidence with per-requirement mutation scores, task-sized agent work packets, an independent replacement experiment, reviewable change sets, executable contract adapters and trust/coverage reporting. They extend existing workflows rather than introducing a mandatory platform, agent runtime or proof engine. **Proposal only:** these capabilities are not claimed as implemented.
 
 ### Component isolation and replaceability
 
@@ -180,7 +180,7 @@ A component is the unit of work: it should be buildable and testable from its ow
 | Workspace | `--workspace` on a manifest of member specs | Every member at `--stage`, each member's import pins, imports target members with agreeing `link`s, unique system IDs, acyclic imports (offline) | Link reachability; cross-member `--impact` |
 | Overview | `--diagram [components\|hierarchy\|risks\|runtime]`, `--report risks\|coverage\|duplicates\|architecture` | Mermaid / Markdown views of the spec ([diagram kinds](#common-commands); requirement counts roll up to owning components; sorted by ID) | Anything about correctness |
 | Docs rendering | `--render-docs FILE… [--check] [--root <repo>]` | Regenerates `<!-- system-spec: KIND [spec=PATH] -->` … `<!-- /system-spec -->` blocks (`spec=` renders that block from another spec file) (`components`, `capabilities`, `contracts`, `data-models`, `layers`, `domains`, `requirements`, `evidence`, `status`, `risks`, `evidence-summary`, `report:<kind>`, `diagram:<kind>`) with GitHub-safe cells; `--check` fails when a file is stale; with `--root` in a git checkout the `status` block shows whether the recorded acceptance is stale | That the surrounding prose is accurate |
-| Compatibility | `--compat OLD.yaml` | Capability and data-model changes vs the old spec | Clause semantics |
+| Compatibility | `--compat OLD.yaml` | Capability and data-model changes vs the old spec; requirement obligations changed under the same version (`COMPAT-10`) | Clause semantics |
 | Plan | `--plan ID` | Provider-first waves of affected components, their bindings, requirements and evidence to revisit (no validation) | That the plan is sufficient |
 | Export | `--export backstage\|structurizr` | One-way catalog / C4 workspace output from the spec | Round-tripping; ownership (Backstage `--owner` is a parameter) |
 | Test report | `--check-report JUNIT` (repeatable); `--root R --test-glob 'test_*.py'` (file name) or `--test-pattern REGEX` (file content, e.g. Rust) adds test-file coverage | Every test binds exactly one current requirement version (`verifies` property); `test` evidence matches the reports (present, same requirement, version and result); with `--test-glob`/`--test-pattern`, every matching test file under `test_paths` has a reported test; `--test-map FILE` binds tests without `verifies`; `--selector-prefix SELECTOR=PREFIX` maps a runner selector in `test_paths` to its report-ID prefix; `--report-scope evidence` checks only evidence-named tests (brownfield) and reports the rest per component (`--verbose`: per file), with `--max-unbound N` as a ratchet over the tests internal components own. `--emit-evidence JUNIT` derives the records; `--emit-test-map JUNIT --cargo-metadata FILE` derives the `--test-map` for cargo-nextest | That tests are meaningful or cover every criterion; tests in files the patterns miss or runners without JUnit output |
@@ -191,10 +191,10 @@ A component is the unit of work: it should be buildable and testable from its ow
 
 - **Core Rules & Metamodel**
   - [`CONSTITUTION.md`](CONSTITUTION.md) — shared principles, artifact rules, 10 verification categories, gate decision records, implementation handoffs, and change/reverification loop.
-  - [`spec.md`](spec.md) — normative metamodel, 100 stage/compatibility invariants (§ 11), and reference serialization format.
+  - [`spec.md`](spec.md) — normative metamodel, 101 stage/compatibility invariants (§ 11), and reference serialization format.
 - **Proposed Extensions**
   - [`VERIFIED-DEVELOPMENT.md`](VERIFIED-DEVELOPMENT.md) — requirements and acceptance scenarios for change sets, executable capability contracts, verification assurance and independent replacement.
-  - [`VERIFIED-DEVELOPMENT-PLAN.md`](VERIFIED-DEVELOPMENT-PLAN.md) — phased M0–M5 execution roadmap, gates and PR breakdown.
+  - [`VERIFIED-DEVELOPMENT-PLAN.md`](VERIFIED-DEVELOPMENT-PLAN.md) — phased M0–M7 roadmap (benchmark, trusted evidence, agent work packets, replacement pilot, then change sets, adapters, assurance), gates and PR breakdown.
 - **Development Tracks**
   - [`GREENFIELD.md`](GREENFIELD.md) — 12-phase, 4-gate workflow (`discovery` → `architecture` → `verification` → `release`), AI Execution Rule, and prompts for new systems.
   - [`BROWNFIELD.md`](BROWNFIELD.md) — 4 adoption levels (`inventory` → `architecture` → `verification` → `release`), 5-step reverse-discovery protocol, risk waivers, and strangler migration prompts for existing systems.

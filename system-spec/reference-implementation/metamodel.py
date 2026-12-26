@@ -1,5 +1,5 @@
 from __future__ import annotations
-import argparse, ast, fnmatch, hashlib, io, json, os, re, subprocess, sys, tarfile, tempfile, tomllib, yaml
+import argparse, ast, codecs, fnmatch, hashlib, io, json, os, re, subprocess, sys, tarfile, tempfile, tomllib, yaml
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import date, datetime
@@ -113,6 +113,7 @@ INVARIANTS = {
     "COMPAT-07": (None, None, "Data model classification is unchanged."),
     "COMPAT-08": (None, None, "Breaking changes bump the major version."),
     "COMPAT-09": (None, None, "Capabilities are deprecated before removal."),
+    "COMPAT-10": (None, None, "Requirement obligations change only with a version bump."),
 }
 CATEGORIES = ["functional", "semantic", "contract", "serialization", "concurrency",
               "performance", "scalability", "resilience", "security", "observability"]
@@ -1078,13 +1079,21 @@ def check_data_compatibility(old: DataModel, new: DataModel) -> list[str]:
     if old.classification != new.classification: errs.append(f"[COMPAT-07] Changed classification ({old.classification} -> {new.classification})")
     return _breaking(errs, old.version, new.version)
 
+OBLIGATION = ("target", "statement", "kind", "category", "mandatory", "criteria", "applies_to")
+
+def requirement_changes(old: Spec, new: Spec) -> list[str]:
+    """Requirements whose obligation changed under the same version, so evidence for that version would silently cover changed intent."""
+    reqs = {(r.id, r.version): r for r in new.requirements}
+    diff = lambda a, b: [f for f in OBLIGATION if a.model_dump()[f] != b.model_dump()[f]]
+    return [f"[COMPAT-10] Requirement '{r.id}@{r.version}': changed {', '.join(d)} without a version bump" for r in old.requirements if (r.id, r.version) in reqs and (d := diff(r, reqs[(r.id, r.version)]))]
+
 def compare_specs(old: Spec, new: Spec) -> list[str]:
     caps, dms = {c.id: c for c in new.capabilities}, {d.id: d for d in new.data_models}
     at = lambda e, x: e.replace("] ", f"] {x}: ", 1)
     return [at(e, f"Capability '{c.id}'") for c in old.capabilities for e in (
         check_compatibility(c, caps[c.id]) if c.id in caps else [] if c.status == "deprecated" else ["[COMPAT-09] removed without deprecation"])] + [
         at(e, f"DataModel '{d.id}'") for d in old.data_models for e in (
-            check_data_compatibility(d, dms[d.id]) if d.id in dms else ["[COMPAT-05] removed data model"])]
+            check_data_compatibility(d, dms[d.id]) if d.id in dms else ["[COMPAT-05] removed data model"])] + requirement_changes(old, new)
 
 def cross_domain_dependencies(spec: Spec) -> list[tuple[str, str, str]]:
     """(consumer, capability, provider) for resolved runtime dependencies (requires) between internal components of different declared domains."""
@@ -2082,6 +2091,29 @@ def check_isolation(spec: Spec, root: str | Path, timeout: int = 30) -> list[str
                     mode, component.id, cap, path)
     return errors
 
+def _crlf_matches_lf_pin(stream: io.BufferedReader, digest: str) -> bool:
+    normalized = hashlib.sha256()
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    has_crlf = False
+    pending = b""
+    try:
+        stream.seek(0)
+        while chunk := stream.read(64 * 1024):
+            if re.search(rb"[\x00-\x08\x0e-\x1f\x7f]", chunk):
+                return False
+            decoder.decode(chunk)
+            chunk = pending + chunk
+            pending = b""
+            if chunk.endswith(b"\r"):
+                chunk, pending = chunk[:-1], b"\r"
+            has_crlf = has_crlf or b"\r\n" in chunk
+            normalized.update(chunk.replace(b"\r\n", b"\n"))
+        decoder.decode(b"", final=True)
+    except (OSError, UnicodeDecodeError):
+        return False
+    normalized.update(pending)
+    return has_crlf and normalized.hexdigest() == digest
+
 def check_artifacts(spec: Spec, root: str | Path, stale: list[dict] | None = None, test_names: bool = False) -> list[str]:
     """Optional local integrity checks; never execute artifacts or infer semantic correctness.
     An evidence record's hash mismatch names the record. A subject_bindings hash mismatch names the subject and the requirements and evidence it backs (appended to `stale` as {subject, path, requirements, evidence}).
@@ -2101,12 +2133,16 @@ def check_artifacts(spec: Spec, root: str | Path, stale: list[dict] | None = Non
             if digest is not None:
                 if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
                     errors.append(f"artifacts: invalid SHA-256 for '{raw}'"); return
-                with target.open("rb") as f: actual = hashlib.file_digest(f, "sha256").hexdigest()
+                with target.open("rb") as f:
+                    actual = hashlib.file_digest(f, "sha256").hexdigest()
+                    crlf_mismatch = actual != digest and _crlf_matches_lf_pin(f, digest)
                 if actual != digest:
                     reqs = [q.id for q in _active(spec) if q.target == subj] if subj else []
                     evs = [e.id for e in spec.evidence if subj and e.id not in _superseded(spec) and (e.subject_id or next((q.target for q in spec.requirements if q.id == e.requirement_id), None)) == subj]
                     if subj and stale is not None: stale.append({"subject": subj, "path": raw, "requirements": reqs, "evidence": evs})
                     errors.append(f"artifacts: hash mismatch for '{raw}'" + (f" (evidence '{ev}')" if ev else "") + (f" (subject_bindings.{subj})" + (": " + "; ".join(b) if (b := [f"stale {k} {', '.join(v)}" for k, v in (("requirements", reqs), ("evidence", evs)) if v]) else "") if subj else ""))
+                    if crlf_mismatch:
+                        errors[-1] += " (CRLF checkout bytes differ from the LF pin. Check Git line-ending settings.)"
         except (OSError, ValueError): errors.append(f"artifacts: cannot inspect '{raw}'")
     for c in spec.components:
         for path in c.source_paths + [t for t in c.test_paths if not _is_selector(t)]: check(path)
@@ -2377,9 +2413,17 @@ def _mdl_fields(text: str, name: str, model_id: str) -> tuple[list[str] | None, 
     text = re.sub(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', lambda m: '""' if m[0][0] == '"' else "", text, flags=re.S)  # strings first: keywords and // inside them don't count
     types = {}
     for m in _MDL_TYPE.finditer(text):
-        depth, i = 1, m.end()
-        while depth and i < len(text): depth += {"{": 1, "}": -1}.get(text[i], 0); i += 1
-        body = re.sub(r'"[^"]*"|\([^()]*\)', "", text[m.end():i - 1])
+        depth, start = 1, m.end()
+        parts = []
+        for i in range(start, len(text)):
+            if text[i] not in "{}": continue
+            if depth == 1: parts.append(text[start:i])
+            depth += 1 if text[i] == "{" else -1
+            if depth == 0: break
+            if depth == 1: start = i + 1
+        else:
+            if depth == 1: parts.append(text[start:])
+        body = re.sub(r'"[^"]*"|\([^()]*\)', "", " ".join(parts))
         types.setdefault(m[2], (re.findall(r"(?<![\w:.@])([A-Za-z_]\w*)\s*\??\s*(?::(?!:)|<-)", body), re.findall(r"@key\s+([A-Za-z_]\w*)", body)))
     if name and name not in types: raise ValueError(f"no type '{name}' (found: {', '.join(types) or 'none'})")
     pick = [name] if name else [t for t in types if _norm(t) == _norm(model_id)] or (list(types) if len(types) == 1 else [])
@@ -2673,6 +2717,10 @@ def main(argv: list[str] | None = None, default_spec: str | Path | None = None, 
         if out.get("unchecked"): print(f'note: {len(out["unchecked"])} items not checked (see --json "unchecked")')
         if out.get("proposed"): print(f"note: proposed, not yet agreed: {len(out['proposed'])} requirements ({', '.join(out['proposed'])}); deferred at release")
         if out.get("deferred"): print(f"note: deferred by release scope (not passed): {len(out['deferred']['requirements'])} requirements, {len(out['deferred']['risks'])} risks, entities {', '.join(out['deferred']['entities'])}")
+        if out["valid"] and (waiver_ids := set(out.get("waivers", []))):
+            for waiver in spec.risks:
+                if waiver.id in waiver_ids:
+                    print(f"note: active waiver '{waiver.id}' ({waiver.waives}) on '{waiver.target}' with expiry {waiver.expires}")
     return 0 if out.get("valid", True) else 1
 
 if __name__ == "__main__":

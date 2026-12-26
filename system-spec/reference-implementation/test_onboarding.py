@@ -194,6 +194,23 @@ def test_drift_unsupported_schema_format_is_listed_as_unchecked(tmp_path):
     assert mm.check_drift(s, tmp_path) == {"errors": [], "unchecked": ["checkout: no source_paths", "inventory: no source_paths", "stock-item: schema 'stock.sql' (.sql is not compared)"]}
 
 
+def test_drift_mdl_ignores_nested_blocks(tmp_path):
+    s = spec(); d = s.data_models[0]
+    d.fields = {"id": "uuid", "ts": "int", "note": "string"}
+    d.schema_path = "metrics.mdl#MetricPoint"
+    (tmp_path / "metrics.mdl").write_text('''domain metrics {
+      entity MetricPoint @ 1 {
+        @key id: uuid
+        ts: int constraint { min: 0, max: 100 }
+        reserved protobuf { numbers: [3, 4] names: ["old"] }
+        metadata { nested { @key hidden: uuid } }
+        note?: string
+      }
+    }''')
+    assert mm.check_drift(s, tmp_path)["errors"] == []
+    assert mm.schema_keys(s, tmp_path) == ({"stock-item": {"id"}}, {})
+
+
 def test_drift_schema_fragments_mdl_types_and_normalized_names(tmp_path, capsys):
     s = spec(); d = s.data_models[0]; d.fields = {"cart_id": "CartId", "buyer_id": "BuyerId", "lines": "array<OrderLine>"}
     (tmp_path / "ordering.mdl").write_text('domain ordering { owner: "checkout"\n  // comment: ignored: x\n  aggregate Cart @ 1 { @key cartId: CartId  buyerId: BuyerId  lines: array<OrderLine>  reservationRefs: array<ReservationRef> }\n'

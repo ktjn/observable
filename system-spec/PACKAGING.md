@@ -7,7 +7,7 @@ Machine-readable requirements: [`packaging.yaml`](packaging.yaml), validated at 
 
 Distribute the validator, workflows, schema, examples and skills as one versioned Python toolkit. Users shall install a wheel, run `system-spec` outside this checkout, and export a readable toolkit directory without repository access.
 
-- Retain distribution name `system-spec-ref`, current version `0.5.0` and Python requirement `>=3.12` from [`reference-implementation/pyproject.toml`](reference-implementation/pyproject.toml).
+- Keep distribution and reference implementation versions synchronized.
 - Produce a pure-Python wheel and source distribution from the same revision and version. Registry publication is a separate delivery action.
 - Runtime dependencies remain Pydantic and PyYAML; pytest and build tools are development dependencies.
 - TLA+/TLC, Alloy and Modelable remain separately installed tools. Include their guides and example models; do not imply they are installed or executed by this package.
@@ -17,37 +17,13 @@ Distribute the validator, workflows, schema, examples and skills as one versione
 
 Use a root `pyproject.toml` as the authoritative distribution configuration, an import package named `system_spec_ref`, and a `system-spec` console entry point. The build backend is an implementation choice; it must support the standard wheel/source distribution workflow and explicit resource inclusion.
 
-Installed layout (`toolkit/` is generated at build time from `toolkit_manifest.txt`, not tracked):
-
-```text
-system_spec_ref/
-  __init__.py
-  metamodel.py
-  cli.py
-  toolkit/
-    README.md
-    CONSTITUTION.md
-    GREENFIELD.md
-    BROWNFIELD.md
-    FEATURE.md
-    spec.md
-    PLAN.md
-    PACKAGING.md
-    packaging.yaml
-    .github/skills/{tla,alloy,modelable}/SKILL.md
-    .github/workflows/metamodel.yml
-    examples/...
-    archive/...
-    reference-implementation/...
-```
-
-`toolkit/` is an offline release snapshot retaining repository-relative paths. Its inclusion inventory shall be explicit: the listed root files, all currently tracked files under `examples/` and `archive/`, the three named skills, the metamodel workflow, and the currently tracked reference-implementation files (including its README, schema, example, old spec, corpus, formal model, tests, build files and lockfile). New files require an inventory decision; a recursive copy of the working directory is insufficient.
+The build places the runtime and CLI in `system_spec_ref/` and the offline release snapshot in `system_spec_ref/toolkit/`. The source repository’s `toolkit_manifest.txt` lists shipped paths. Preserve their relative layout. Decide explicitly whether each new tracked file belongs in the snapshot.
 
 - Include hidden tracked support files in that inventory; exclude Git internals, environments, caches, generated build outputs and unrelated local files.
 - Generate the runtime module and snapshot copy from the same authoritative source; do not maintain duplicate validator implementations manually.
 - Ship the MIT `LICENSE` in the wheel, sdist and `toolkit/`; metadata declares `license = "MIT"`.
 - Ship `WIRING.md` in `toolkit/`: export, project setup, agent-instruction snippet, explicit skill installation per agent, and upgrade steps. `system-spec export` prints a pointer to it.
-- Publication runs only from `.github/workflows/publish.yml` on a GitHub release (tests, build, PyPI trusted publishing via the `pypi` environment); no CLI command publishes.
+- Maintainers initiate publication through the publish workflow. The installed CLI has no publication command.
 - Read installed resources through Python's package-resource API, independent of the working directory. Do not write into the installation directory.
 - Preserve UTF-8 file content and relative paths during export. Hidden `.github` directories are required.
 - Keep generated `schema.json` semantically equal to the installed validator's `--schema` output.

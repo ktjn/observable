@@ -1,0 +1,10 @@
+id: feature-product-not-found
+kind: feature
+base: examples/components
+allowed: [src/inventory/*, src/checkout/*, tests/*]
+prompt: |
+  # Feature: distinguish unknown products
+
+  Clients cannot tell an unknown product from a shortage. Change `reserve(product_id: str, qty: int)` in `src/inventory/api.py`
+  to return one of the strings `"reserved"`, `"insufficient_inventory"` or `"product_not_found"`, and make checkout's
+  `place_order(product_id, qty, reserve)` report each outcome to its client. Keep the tests and fakes consistent with the change.

@@ -10,6 +10,13 @@ For a previously accepted scope, define the intended behavioral delta against th
 
 When [component isolation](COMPONENT-ISOLATION.md) is adopted, update the provider's published programmable mock and its contract tests as part of any changed capability. Verify consumers against the mock and the provider independently before the integration join. Changing a mock to match a defective implementation does not amend the accepted contract.
 
+## Contract compatibility
+
+- Record affected producers and consumers, deployed and proposed versions, and the old/new pairings supported during rollout and rollback.
+- For requests, check what each caller sends against what the receiving service accepts. For replies, check what each service returns against what the receiving caller accepts. For symmetric event evolution, check both old producer → new consumer and new producer → old consumer.
+- Run `--impact` to discover modeled dependencies and check known consumers. Use `--compat` as a structural pre-check. Compare defaults, constraints, predicates and derivations even when field names and types match.
+- Verify each required pairing with a format-native check where it covers the criterion and executable contract tests for changed behavior. Record versions, direction, criteria and results in the gate record. A failed or unverified pairing requires rework or an explicit migration and recovery decision.
+
 ## Feature lifecycle
 
 Each feature is a first-class *conceptual* change record, separate from its requirements. Preserve its original request (a word, a paragraph or a thousand-line specification), decisions, decomposition, verification plans, approval baseline and final acceptance. The current reference format does not require a dedicated Feature object.
@@ -85,14 +92,14 @@ Not specified: how an implementer is run (subagent, session, human), or how many
 | Gate | Bring to review | Decision required before proceeding |
 |---|---|---|
 | Scope | Requested behavior, `--impact` result, target components and order | The change is bounded; affected consumers and evidence are known |
-| Contract | Spec diff, `--compat` result, migration/deprecation plan | Compatible, or every consumer has a migration with recovery; versions follow the compatibility result |
+| Contract | Spec diff, directional compatibility results, migration/deprecation plan | Required version pairings pass, or each affected consumer has an approved migration with recovery |
 | Specification approval | Original feature request, recursive requirements, verification specifications, completeness findings, incremental review decisions and full baseline revision | Requester approves the entire applicable feature baseline before implementation; otherwise revise |
 | Implementation acceptance | Requirement-linked results for the approved revision, integration checks, risk dispositions | Technical obligations satisfied and final acceptance recorded separately from specification approval |
 
 ## Prompts
 
 - **Scope**: "Given this request and the current spec, name the capability delta and run `--impact` on each affected ID; list components, consumers and evidence invalidated. No design yet."
-- **Contract**: "Propose the spec change (capabilities, interface, data models, versions) for `<component>`; show the `--compat` result against the old spec and any migration needed. Do not invent fields."
+- **Contract**: "Propose the spec change for `<component>`; record affected consumers, required version pairings, the `--compat` pre-check, behavioral verification and any migration needed."
 - **Verification**: "Write requirements and acceptance criteria for the changed obligations, the fake for each newly required capability, and the provider contract tests that keep the fake honest."
 - **Specification review**: "Present the original request, recursive requirements, component allocation, verification cases and completeness gaps. Iterate with the requester; preserve incremental approvals but obtain approval of the full applicable feature baseline before implementation."
 - **Implement**: "Use only the requester-approved baseline and its tests. Implement this `--context <component-id>` slice within `source_paths`; return requirement-linked results, unmet criteria and any changes requiring reapproval."
@@ -113,4 +120,4 @@ Example of the component layout (source, tests, fakes, schema, checks): [`exampl
 
 - Keep proposals and tasks in OpenSpec if the team uses it; the change is not accepted until the spec passes the Acceptance gate above. Archiving a change is not acceptance.
 - Prose requirements and scenarios carry no contracts, components, data models or evidence: express them as `Requirement.criteria` and the model entities before relying on them.
-- Treat the spec delta as a review aid; `--compat` is the check.
+- Use the spec delta and `--compat` for structural review. Record directional compatibility evidence in the change record.

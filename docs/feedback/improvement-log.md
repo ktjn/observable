@@ -68,3 +68,13 @@ Class values ([MODEL-SCOPE.md](../../system-spec/MODEL-SCOPE.md)): project inten
 - **Class:** optional policy (agent workflow); the tasks themselves are a measurement limit, not a spec defect.
 - **Open (hypothesis):** the mandated workflow is not followed without enforcement, and the spec adds no correctness on tasks whose intent the code already encodes. Candidates: (a) no change; (b) a pre-push hook or CI check that runs the gate and `--check-scope`; (c) shorter, task-sized instructions (toolkit M2 work packet). Measure on the benchmark: gate runs per task, evidence updated, escaped defects, tokens. Needs tasks whose intent exists only in the spec before (c) can show an effect.
 - **Decision:** defer until the task set discriminates. **Owner:** to assign.
+
+## IMP-009: Drift parser read Modelable constraint keys as fields
+
+- **Source:** modelable upgrade 2.2.0 → 2.3.2 (#1140), toolkit 0.17.5, 2026-12-26.
+- **Observed:** `--check-drift` reported `properties of schema 'models/metrics.mdl#MetricPoint' undeclared in model 'metric-point': min`. The toolkit's `.mdl` field parser strips strings and parentheses from a type body but not nested brace blocks, so each `key: value` pair inside one is read as a field. Modelable 2.3.0's losslessness rule forces a `constraint { min, max }` wherever a narrowing `@wire(rust.type: ...)` override exists, so the construct went from unused to unavoidable. `reserved protobuf { numbers: [...] names: [...] }` has the same shape; `access { ... }` does not.
+- **Class:** reference-tool behaviour (toolkit defect), not spec intent.
+- **Fix applied:** reported upstream (`ktjn/system-specification#340`, fixed in 0.18.0, which ignores nested blocks); `metric-point` was pointed at the generated JSON Schema for one commit as a stopgap and returned to `models/metrics.mdl#MetricPoint` on the 0.18.0 vendor.
+- **Measures:** drift errors 1 → 0 with the `.mdl` anchor restored; unchecked items unchanged at 64.
+- **Open:** nothing in Observable. The stopgap is worth remembering: a data model may point at a generated contract schema, which is compared with a real JSON Schema parser, when the IDL parser is the thing at fault.
+- **Decision:** closed. **Owner:** Tommy.

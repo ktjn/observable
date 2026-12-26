@@ -1,0 +1,9 @@
+id: feature-idempotent-order
+kind: feature
+base: examples/components
+allowed: [src/checkout/*, tests/checkout/*]
+prompt: |
+  # Feature: client retries for orders
+
+  Mobile clients retry `POST /v1/orders` when the network drops. Add a keyword argument `idempotency_key: str | None = None`
+  to checkout's `place_order(product_id, qty, reserve)` in `src/checkout/app.py` so that retries are safe.

@@ -104,6 +104,7 @@
 - { id: COMPAT-06, set: { data_models.1.version: "2.0", evidence.5.subject_revision: "2.0" }, old: { set: { data_models.1.fields.status: int } } }
 - { id: COMPAT-07, set: { data_models.1.version: "2.0", evidence.5.subject_revision: "2.0" }, old: { set: { data_models.1.classification: restricted } } }
 - { id: COMPAT-08, also: [COMPAT-04], old: { set: { capabilities.0.failure_modes: [insufficient_inventory] } } }
+- { id: COMPAT-10, old: { set: { requirements.0.criteria: [order created only when stock available] } } }
 - { id: COMPAT-09, old: { set: { capabilities.-: [{ id: legacy, version: "1.0" }] } } }
 - id: EXP-01
   set:

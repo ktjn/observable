@@ -1,0 +1,36 @@
+name: Lean proof pilot
+
+on:
+  push:
+    paths:
+      - .github/workflows/lean-pilot.yml
+      - examples/greenfield/lean/**
+      - reference-implementation/**
+  pull_request:
+    paths:
+      - .github/workflows/lean-pilot.yml
+      - examples/greenfield/lean/**
+      - reference-implementation/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Install elan
+        env:
+          ELAN_RELEASE: v4.5.0
+        run: |
+          set -o pipefail
+          curl -fsSL "https://github.com/leanprover/elan/releases/download/$ELAN_RELEASE/elan-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$RUNNER_TEMP" elan-init
+          "$RUNNER_TEMP/elan-init" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check proof and implementation evidence
+        run: bash examples/greenfield/lean/verify.sh

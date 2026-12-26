@@ -1,0 +1,11 @@
+id: replacement-inventory
+kind: replacement
+base: examples/components
+remove: [src/inventory/api.py]
+allowed: [src/inventory/*, tests/inventory/*]
+prompt: |
+  # Replace the inventory implementation
+
+  The inventory component's source was removed. Write a new `src/inventory/api.py` that provides the reserve-inventory capability:
+  `reserve(product_id: str, qty: int) -> bool` and a module-level `STOCK: dict[str, int]` initialised to `{"p1": 3}`.
+  The existing tests must pass.
