@@ -14,13 +14,13 @@ domain metrics {
     metricName: string
     serviceName: string
     @wire(rust.type: "u64")
-    timeUnixNano: int
+    timeUnixNano: int constraint { min: 0 }
     @wire(rust.type: "u64")
-    startTimeUnixNano?: int
+    startTimeUnixNano?: int constraint { min: 0 }
     valueDouble?: float
     valueInt?: int
     @wire(rust.type: "u64")
-    histogramCount?: int
+    histogramCount?: int constraint { min: 0 }
     histogramSum?: float
     histogramBucketCounts?: array<int>
     histogramExplicitBounds?: array<float>

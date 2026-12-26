@@ -28,11 +28,11 @@ domain tracing {
     spanKind: enum(INTERNAL, SERVER, CLIENT, PRODUCER, CONSUMER)
     // Stored as u64 nanoseconds in Rust / UInt64 in ClickHouse
     @wire(rust.type: "u64")
-    startTimeUnixNano: int
+    startTimeUnixNano: int constraint { min: 0 }
     @wire(rust.type: "u64")
-    endTimeUnixNano: int
+    endTimeUnixNano: int constraint { min: 0 }
     @wire(rust.type: "u64")
-    durationNs: int
+    durationNs: int constraint { min: 0 }
     statusCode: enum(UNSET, OK, ERROR)
     statusMessage: string
     attributes: map<string, json>
@@ -89,10 +89,10 @@ domain tracing {
     // hand-authored Rust field is u32; ClickHouse DDL uses Int64 (UInt32 support
     // requires a future SQL-emitter enhancement for rust.type → UInt32)
     @wire(rust.type: "u32")
-    eventIndex: int
+    eventIndex: int constraint { min: 0, max: 4294967295 }
     name: string
     @wire(rust.type: "u64")
-    timestampUnixNano: int
+    timestampUnixNano: int constraint { min: 0 }
     attributes: map<string, json>
   }
 

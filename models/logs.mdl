@@ -14,11 +14,11 @@ domain logs {
     @key logId: uuid
     // Stored as u64 nanoseconds in Rust / UInt64 in ClickHouse
     @wire(rust.type: "u64")
-    timestampUnixNano: int
+    timestampUnixNano: int constraint { min: 0 }
     @wire(rust.type: "u64")
-    observedTimestampUnixNano: int
+    observedTimestampUnixNano: int constraint { min: 0 }
     @wire(rust.type: "i32")
-    severityNumber: int
+    severityNumber: int constraint { min: 0, max: 2147483647 }
     severityText: string
     body: json
     traceId?: string
@@ -29,7 +29,7 @@ domain logs {
     environment: string
     hostId: string
     @wire(rust.type: "u64")
-    fingerprint?: int
+    fingerprint?: int constraint { min: 0 }
   }
 
   // ClickHouse storage projection for LogRecord. body/attributes/

@@ -42,7 +42,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "startTimeUnixNano": {
       "type": "integer",
@@ -51,7 +52,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "valueDouble": {
       "type": "number"
@@ -67,7 +69,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "histogramSum": {
       "type": "number"

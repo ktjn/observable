@@ -155,7 +155,7 @@ wheels = [
 
 [[package]]
 name = "modelable"
-version = "2.2.0"
+version = "2.3.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -169,9 +169,9 @@ dependencies = [
     { name = "rich" },
     { name = "wasmtime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0b/98/d363b5360f6a7397b410c05109e04c15cb3410c277c8466685c1222b7323/modelable-2.2.0.tar.gz", hash = "sha256:1df19ae102bf05de41a495f1ebdb23eb4b3228e6fa6f2358ae5a4ce676e56de0", size = 2616659, upload-time = "2026-12-16T23:54:43.022Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/95/59/08c2832f9ff698965e2a584dae73ef6b196ff3796f806393d3dc6564c3a5/modelable-2.3.2.tar.gz", hash = "sha256:9136c311437dd134b6012f7da80847eb6eaa45fe7b87da9937d62ed3206937a3", size = 2697076, upload-time = "2026-12-26T07:31:39.133Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f5/bf/8be7866bf7123a38dab0d0ac3d27b89bad2b65ee0cbdb72c7884a2f3806d/modelable-2.2.0-py3-none-any.whl", hash = "sha256:06ddd0b159ea608595e0a62a52ae04713d836ffaab4d4baf650bde987831fa6f", size = 571442, upload-time = "2026-12-16T23:54:41.301Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/7c/dee19492f781a8bcbf5e97b4907eb91f3bd6957c6801ea26558fbcc396e2/modelable-2.3.2-py3-none-any.whl", hash = "sha256:91d6949305fcc49883efe75e8a28ddb53f3d7cfb02c47ba4947cc5e460efab08", size = 625798, upload-time = "2026-12-26T07:31:37.526Z" },
 ]
 
 [[package]]
@@ -185,7 +185,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "modelable", specifier = "==2.2.0" },
+    { name = "modelable", specifier = "==2.3.2" },
     { name = "system-spec-ref", specifier = ">=0.17.5" },
 ]
 
