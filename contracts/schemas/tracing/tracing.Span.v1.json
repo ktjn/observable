@@ -63,7 +63,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "endTimeUnixNano": {
       "type": "integer",
@@ -72,7 +73,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "durationNs": {
       "type": "integer",
@@ -81,7 +83,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "statusCode": {
       "type": "string",

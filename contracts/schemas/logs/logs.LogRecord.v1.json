@@ -36,7 +36,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "observedTimestampUnixNano": {
       "type": "integer",
@@ -45,7 +46,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     },
     "severityNumber": {
       "type": "integer",
@@ -54,7 +56,9 @@
         "rust": {
           "type": "i32"
         }
-      }
+      },
+      "minimum": 0,
+      "maximum": 2147483647
     },
     "severityText": {
       "type": "string"
@@ -90,7 +94,8 @@
         "rust": {
           "type": "u64"
         }
-      }
+      },
+      "minimum": 0
     }
   },
   "required": [

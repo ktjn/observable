@@ -17,7 +17,7 @@ domain slos {
     sliType: enum(availability)
     target: float
     @wire(rust.type: "i32")
-    windowDays: int
+    windowDays: int constraint { min: 0, max: 2147483647 }
     burnRateFastThreshold: float
     burnRateSlowThreshold: float
     description: string
