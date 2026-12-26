@@ -1,0 +1,643 @@
+{
+  "artifact_fingerprints": {
+    "json-schema": [
+      {
+        "path": "dist/jsonschema/admin.Member.v1.json",
+        "ref": "admin.Member@1",
+        "sha256": "dca2ab21468b447fa68111e4261be18dbd572eaf72feb65d188c5433c7d543f8"
+      },
+      {
+        "path": "dist/jsonschema/alerts.AlertRule.v1.json",
+        "ref": "alerts.AlertRule@1",
+        "sha256": "1665f1f0b35f507a8c28d91da1ef3f8aba215b297dae9c1c9ea1b417321e07ef"
+      },
+      {
+        "path": "dist/jsonschema/alerts.Firing.v1.json",
+        "ref": "alerts.Firing@1",
+        "sha256": "60afa76bd211250992e61d7d04a62de57d16da4fdc1e0e1481e6fbdeadfdb518"
+      },
+      {
+        "path": "dist/jsonschema/catalog.BusinessService.v1.json",
+        "ref": "catalog.BusinessService@1",
+        "sha256": "4213d27a9ed641880417f1bac17b978eef31cb40711bf8297136b207b50c1d8c"
+      },
+      {
+        "path": "dist/jsonschema/catalog.CoverageGap.v1.json",
+        "ref": "catalog.CoverageGap@1",
+        "sha256": "0d9dac4103ee4c1da1d739e2fd8a0b06e8bcd53da6ee30069328a2a36c9a6339"
+      },
+      {
+        "path": "dist/jsonschema/catalog.CoveragePolicy.v1.json",
+        "ref": "catalog.CoveragePolicy@1",
+        "sha256": "2a85c65021e61aa0041cccdfbe89cc453510b70f36a1c8c7226b4d96c637d856"
+      },
+      {
+        "path": "dist/jsonschema/catalog.CriticalJourney.v1.json",
+        "ref": "catalog.CriticalJourney@1",
+        "sha256": "1c94f914db19094f542d7f22b36d6d9005dde69f89377231add345ffc111f7d0"
+      },
+      {
+        "path": "dist/jsonschema/catalog.ObservabilityAsset.v1.json",
+        "ref": "catalog.ObservabilityAsset@1",
+        "sha256": "eeed23def3d9265c349d6b4ca01541cdc7d9fbe7d6b1810b1bbfc2210ef24f64"
+      },
+      {
+        "path": "dist/jsonschema/catalog.Provider.v1.json",
+        "ref": "catalog.Provider@1",
+        "sha256": "376816eb407345432f0c0f660907a2940e94927643c200a28173cdc7a2b4782c"
+      },
+      {
+        "path": "dist/jsonschema/catalog.ProviderDependency.v1.json",
+        "ref": "catalog.ProviderDependency@1",
+        "sha256": "4d3526a9a15032b4225364515a8b5be4091a6ce546d710c5a6164ea4850d6cb8"
+      },
+      {
+        "path": "dist/jsonschema/catalog.ServiceDependency.v1.json",
+        "ref": "catalog.ServiceDependency@1",
+        "sha256": "076ead15c3bc065e683c9f9ccb9181f50800e4e39571ead784d02f68ee862dac"
+      },
+      {
+        "path": "dist/jsonschema/dashboards.Dashboard.v1.json",
+        "ref": "dashboards.Dashboard@1",
+        "sha256": "60dc224528f2bf4da47a23a0b961324909f998612d5a7df106f981db19f744df"
+      },
+      {
+        "path": "dist/jsonschema/dashboards.DashboardPanel.v0.json",
+        "ref": "dashboards.DashboardPanel@0",
+        "sha256": "3de74dc9d1aeaeac55c9b9f5be6148495958f6730f263ac293cb722beb61c75a"
+      },
+      {
+        "path": "dist/jsonschema/dashboards.DashboardPanelLayout.v0.json",
+        "ref": "dashboards.DashboardPanelLayout@0",
+        "sha256": "3656d0053be0ea688ec9a77edc3a5f0eec050911a8f959b0df0bc255e3a409ba"
+      },
+      {
+        "path": "dist/jsonschema/incidents.Incident.v1.json",
+        "ref": "incidents.Incident@1",
+        "sha256": "7aebbd180c3458109859f50c84e495b13c2768eaa71d7a5122fc716e66e92566"
+      },
+      {
+        "path": "dist/jsonschema/incidents.IncidentEvent.v1.json",
+        "ref": "incidents.IncidentEvent@1",
+        "sha256": "14059ca14bc69de9c4ab4489126ea8afeba0b49aad0c5052376edc8450aba0b8"
+      },
+      {
+        "path": "dist/jsonschema/logs.LogRecord.v1.json",
+        "ref": "logs.LogRecord@1",
+        "sha256": "cfce700b91ab40dd86292467c7908b986b279b348deaf992c47abbd1775fc26f"
+      },
+      {
+        "path": "dist/jsonschema/logs.LogRow.v1.json",
+        "ref": "logs.LogRow@1",
+        "sha256": "6a58897cc51428a42d8deaf02579405b00edbd25cbf37964f2026161e44bde8f"
+      },
+      {
+        "path": "dist/jsonschema/metrics.MetricPoint.v1.json",
+        "ref": "metrics.MetricPoint@1",
+        "sha256": "bcdaa9ae47beb142fe181e9fb94df34608d66bf5e5bd1988e4a1902d8bd73617"
+      },
+      {
+        "path": "dist/jsonschema/nlq.FieldRole.v0.json",
+        "ref": "nlq.FieldRole@0",
+        "sha256": "5e86cc797d21ff559a3d5f40ebdf4f97185d0a9c5921a50f3cf5b963a0fb1ce3"
+      },
+      {
+        "path": "dist/jsonschema/nlq.NlqFilter.v0.json",
+        "ref": "nlq.NlqFilter@0",
+        "sha256": "6d287c2653db8fee5c595987ecee674f88f34178cf92caf249bb12a14a24ab4a"
+      },
+      {
+        "path": "dist/jsonschema/nlq.NlqIr.v0.json",
+        "ref": "nlq.NlqIr@0",
+        "sha256": "84c75723715e75b1c700eb3c1d81cfaaab8afddb74bbb56e39f1aa64245d824c"
+      },
+      {
+        "path": "dist/jsonschema/nlq.NlqTimeRange.v0.json",
+        "ref": "nlq.NlqTimeRange@0",
+        "sha256": "0a8365837adb0aa71dc971a75a4078c2c39f2f921207609a02f13c7a38b29a56"
+      },
+      {
+        "path": "dist/jsonschema/notifications.NotificationChannel.v1.json",
+        "ref": "notifications.NotificationChannel@1",
+        "sha256": "8715d54222bf22a45e2a01f73f68e6181ddff191869ae7b79dea3fc5556f1995"
+      },
+      {
+        "path": "dist/jsonschema/slos.SloDefinition.v1.json",
+        "ref": "slos.SloDefinition@1",
+        "sha256": "51b46a3b9f0348e2aeb4b910925ba797ed59064eb0b7d1b387868a50121c48cc"
+      },
+      {
+        "path": "dist/jsonschema/tracing.Span.v1.json",
+        "ref": "tracing.Span@1",
+        "sha256": "af7027efa0cd4c1930720b883c38cc3a02cba871767723c5e3c783c5e3ad6a10"
+      },
+      {
+        "path": "dist/jsonschema/tracing.SpanEvent.v1.json",
+        "ref": "tracing.SpanEvent@1",
+        "sha256": "92840da2031e0a5b2b475cacdce355816742e450d65cc63e488158bd51679d85"
+      },
+      {
+        "path": "dist/jsonschema/tracing.SpanEventRow.v1.json",
+        "ref": "tracing.SpanEventRow@1",
+        "sha256": "f58cc00bd1c82b0a020d27653d4b81362367edc8dfedfc5f7614aa906857594e"
+      },
+      {
+        "path": "dist/jsonschema/tracing.SpanRow.v1.json",
+        "ref": "tracing.SpanRow@1",
+        "sha256": "36d31ba3128829fe568f10357be8ecc7bab24524538249c68a95f6f57cf417ef"
+      }
+    ],
+    "rust": [
+      {
+        "path": "dist/rust/admin/admin_member_v1.rs",
+        "ref": "admin.Member@1",
+        "sha256": "1abd75397eae0077918f809e816dae8c4b8912e354e3298c22da2f13e7d17e11"
+      },
+      {
+        "path": "dist/rust/alerts/alerts_alert_rule_v1.rs",
+        "ref": "alerts.AlertRule@1",
+        "sha256": "e74c5f7850435d9a0199e4c989396c8630c564505495ebe3170f76c1fa5eee04"
+      },
+      {
+        "path": "dist/rust/alerts/alerts_firing_v1.rs",
+        "ref": "alerts.Firing@1",
+        "sha256": "972c1cb0349b9e88f0139546fc1d500d54853bc429577df96d5bcb5316ecd6d1"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_business_service_v1.rs",
+        "ref": "catalog.BusinessService@1",
+        "sha256": "e264a0d2ea56bc66e22bf8a0e3e5a5415e1480b0e555c91fe5e003dc38a3890d"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_coverage_gap_v1.rs",
+        "ref": "catalog.CoverageGap@1",
+        "sha256": "33df37e1d719cb638b95ff23b416ca2f15bfcc60feba16e04a9238af6d1df0fd"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_coverage_policy_v1.rs",
+        "ref": "catalog.CoveragePolicy@1",
+        "sha256": "3556b43a01acb365e4d2bb3dfe455232e5ef0849ebc23deecb1cb5566c2ba814"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_critical_journey_v1.rs",
+        "ref": "catalog.CriticalJourney@1",
+        "sha256": "c7c2033488aa976a5cac31639b402f5e496b4a7554ca60b2bb0458e86105b56b"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_observability_asset_v1.rs",
+        "ref": "catalog.ObservabilityAsset@1",
+        "sha256": "86f872911bb6713161115402cddecf8e4d3a407bdbb2a311d033d142b069eaaf"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_provider_dependency_v1.rs",
+        "ref": "catalog.ProviderDependency@1",
+        "sha256": "a1996593de777c8c02ddcaf782f286ce33380e9ab0f4e0b1cec8507390c24500"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_provider_v1.rs",
+        "ref": "catalog.Provider@1",
+        "sha256": "a281b8f29be011a047f8e44e1ae2e70ee13d3db8459b1c44f07536242690fd65"
+      },
+      {
+        "path": "dist/rust/catalog/catalog_service_dependency_v1.rs",
+        "ref": "catalog.ServiceDependency@1",
+        "sha256": "f07b9c790c487c69c90d8a1fdba3ee6310e5a5cf8672966194f29a919d79da73"
+      },
+      {
+        "path": "dist/rust/dashboards/dashboards_dashboard_panel_layout_v0.rs",
+        "ref": "dashboards.DashboardPanelLayout@0",
+        "sha256": "0d4233aa453ef6b69d692da201a893f24d660d5b5f3a371d85ff7505615ad36f"
+      },
+      {
+        "path": "dist/rust/dashboards/dashboards_dashboard_panel_v0.rs",
+        "ref": "dashboards.DashboardPanel@0",
+        "sha256": "d097235641276b86f560239994f7061bc7d7e7b4048df609bf77726cb3f875fc"
+      },
+      {
+        "path": "dist/rust/dashboards/dashboards_dashboard_v1.rs",
+        "ref": "dashboards.Dashboard@1",
+        "sha256": "9b6f0f8e3c1c28d0a950273ab26475868a1aac19ee7a897b3fbdc209b8718226"
+      },
+      {
+        "path": "dist/rust/incidents/incidents_incident_event_v1.rs",
+        "ref": "incidents.IncidentEvent@1",
+        "sha256": "6ea161323ace24356e1092411cca2c2bccff8e5333a56f3f7a55404dad04422c"
+      },
+      {
+        "path": "dist/rust/incidents/incidents_incident_v1.rs",
+        "ref": "incidents.Incident@1",
+        "sha256": "e5ceffae8d692ceef2ba2889a9e789cd705076cb906008941a905806640abb92"
+      },
+      {
+        "path": "dist/rust/logs/logs_log_record_v1.rs",
+        "ref": "logs.LogRecord@1",
+        "sha256": "3ab493f3481c6a27c4b021f67bfa541c02e7db424c7b8e07d5f8d1dc48fb91dd"
+      },
+      {
+        "path": "dist/rust/logs/logs_log_row_v1.rs",
+        "ref": "logs.LogRow@1",
+        "sha256": "a8934d370003511021630dfb435c278e68526d27501cd935df2e7ee59164c886"
+      },
+      {
+        "path": "dist/rust/metrics/metrics_metric_point_v1.rs",
+        "ref": "metrics.MetricPoint@1",
+        "sha256": "ebc1ca156b05992abb7f4e3341719d16f71aba4a735c93511cf53343e0f2ca79"
+      },
+      {
+        "path": "dist/rust/nlq/nlq_field_role_v0.rs",
+        "ref": "nlq.FieldRole@0",
+        "sha256": "e4fc0a4bc35ac16c7140f99df0331732b8473a806b59a0678a3e41b55ad024ee"
+      },
+      {
+        "path": "dist/rust/nlq/nlq_nlq_filter_v0.rs",
+        "ref": "nlq.NlqFilter@0",
+        "sha256": "72ed19824fd9499702a460a07471d7a4a1ec5202167c5d12ea4ea3f021b9c103"
+      },
+      {
+        "path": "dist/rust/nlq/nlq_nlq_ir_v0.rs",
+        "ref": "nlq.NlqIr@0",
+        "sha256": "2af579b518fd09a6f5a42af5492901ed55e22848d10effcd75d5160d0a21fd5c"
+      },
+      {
+        "path": "dist/rust/nlq/nlq_nlq_time_range_v0.rs",
+        "ref": "nlq.NlqTimeRange@0",
+        "sha256": "37daf198155dbe90fa65bf4203fbb7b91df14b2946365f8b55c631ea59a691b5"
+      },
+      {
+        "path": "dist/rust/notifications/notifications_notification_channel_v1.rs",
+        "ref": "notifications.NotificationChannel@1",
+        "sha256": "53d38699ac320cfff00ecd32d3f63ccf18cc0c0c4ce85b9859f4f34fd10a90be"
+      },
+      {
+        "path": "dist/rust/slos/slos_slo_definition_v1.rs",
+        "ref": "slos.SloDefinition@1",
+        "sha256": "e0d8d25b0da8478fd7d042793cb7c20b287ae38949b071bd4255a7d8a42333af"
+      },
+      {
+        "path": "dist/rust/tracing/tracing_span_event_row_v1.rs",
+        "ref": "tracing.SpanEventRow@1",
+        "sha256": "e884f3bfb7890237849e427ea8cf2aad7aef41031a51c0651321628aebc22c8a"
+      },
+      {
+        "path": "dist/rust/tracing/tracing_span_event_v1.rs",
+        "ref": "tracing.SpanEvent@1",
+        "sha256": "52cc3b5412b8a56b4e7cf100685ff8a4a0cb0cb87be84bf47facd37164eea918"
+      },
+      {
+        "path": "dist/rust/tracing/tracing_span_row_v1.rs",
+        "ref": "tracing.SpanRow@1",
+        "sha256": "eafce54217c7e12aaf0f684178d3eaf5c666a7961d51ea9bdc74c148b2bf5d0d"
+      },
+      {
+        "path": "dist/rust/tracing/tracing_span_v1.rs",
+        "ref": "tracing.Span@1",
+        "sha256": "e9b4200704623e6fb8f10ed4b7c049b6539dd3d4cc442d5f1a41eee765dbe72e"
+      }
+    ],
+    "typescript": [
+      {
+        "path": "dist/types/admin.Member.v1.ts",
+        "ref": "admin.Member@1",
+        "sha256": "03cc24a48dceb4e3db8a811e258a53a3d3900d4841287d7a3d23bb07e31e1067"
+      },
+      {
+        "path": "dist/types/alerts.AlertRule.v1.ts",
+        "ref": "alerts.AlertRule@1",
+        "sha256": "23ae657fa1bb88f119b9b61c02574c16d29dec2813be0be4a769055dd6155e16"
+      },
+      {
+        "path": "dist/types/alerts.Firing.v1.ts",
+        "ref": "alerts.Firing@1",
+        "sha256": "db8d1b0a67962b1d19099b53d7a21eb118b7b1668a9f0790bda4d2d101a7cbef"
+      },
+      {
+        "path": "dist/types/catalog.BusinessService.v1.ts",
+        "ref": "catalog.BusinessService@1",
+        "sha256": "580b96db60f9c536db04e0faa4f71abf2f30af11a568a0a0e3656fee6ab04300"
+      },
+      {
+        "path": "dist/types/catalog.CoverageGap.v1.ts",
+        "ref": "catalog.CoverageGap@1",
+        "sha256": "2f8464537909d28d0ff63ad009f1359584345e6a1eb7fb4c0b5dc34fd15676e1"
+      },
+      {
+        "path": "dist/types/catalog.CoveragePolicy.v1.ts",
+        "ref": "catalog.CoveragePolicy@1",
+        "sha256": "b5e5d7f5f9d7a2d3a339c167959e156097cb0f7fc9f4c73c1b2006f52aef55e0"
+      },
+      {
+        "path": "dist/types/catalog.CriticalJourney.v1.ts",
+        "ref": "catalog.CriticalJourney@1",
+        "sha256": "8f6795c5394939a4952fc024dc9653b40af630cd15def48a5d291d98bdabe122"
+      },
+      {
+        "path": "dist/types/catalog.ObservabilityAsset.v1.ts",
+        "ref": "catalog.ObservabilityAsset@1",
+        "sha256": "97cf06a9ef1efd33d2461f889d2a76192a2e5ec58d01a6580428fbe72e3193ac"
+      },
+      {
+        "path": "dist/types/catalog.Provider.v1.ts",
+        "ref": "catalog.Provider@1",
+        "sha256": "fb0249f3185bb25d7d717ce9b61036c16b2595c4509939c8653b81c8d3db301a"
+      },
+      {
+        "path": "dist/types/catalog.ProviderDependency.v1.ts",
+        "ref": "catalog.ProviderDependency@1",
+        "sha256": "c935d8c987c3c644a6873ee697ca19b5bbb6b2bd731b7e420dfa8518e9be2c8a"
+      },
+      {
+        "path": "dist/types/catalog.ServiceDependency.v1.ts",
+        "ref": "catalog.ServiceDependency@1",
+        "sha256": "b6e9e7b14d3164f724a1b071f84ebf162ebc03b4326fe4471e2a7e59dddb3d48"
+      },
+      {
+        "path": "dist/types/dashboards.Dashboard.v1.ts",
+        "ref": "dashboards.Dashboard@1",
+        "sha256": "987101b6aeec4a64d9e7c949b547554eaf991a6af2c9388949cc94e7252c970c"
+      },
+      {
+        "path": "dist/types/dashboards.DashboardPanel.v0.ts",
+        "ref": "dashboards.DashboardPanel@0",
+        "sha256": "f26d953e441fa0291d75c98e1c924f96732d837c2ee2c610094825a63759b0f2"
+      },
+      {
+        "path": "dist/types/dashboards.DashboardPanelLayout.v0.ts",
+        "ref": "dashboards.DashboardPanelLayout@0",
+        "sha256": "31b1f2c5f3efc95dd602933a7dc7844ab6627302c28de7d61cfc811064c12313"
+      },
+      {
+        "path": "dist/types/incidents.Incident.v1.ts",
+        "ref": "incidents.Incident@1",
+        "sha256": "761c840e0e0a9c76b2e23a84feb20328e78875a4d020fb3edcf48468b74ebd2e"
+      },
+      {
+        "path": "dist/types/incidents.IncidentEvent.v1.ts",
+        "ref": "incidents.IncidentEvent@1",
+        "sha256": "17d96659a3b8d205711562570e24193549340efedd88014ab23c20bbe2065208"
+      },
+      {
+        "path": "dist/types/logs.LogRecord.v1.ts",
+        "ref": "logs.LogRecord@1",
+        "sha256": "69a1ec289154f2bed51f08d8557d4bb698984bbdcbe7ad0c98cd8ba3b0af5868"
+      },
+      {
+        "path": "dist/types/logs.LogRow.v1.ts",
+        "ref": "logs.LogRow@1",
+        "sha256": "8c2fd1b8083e0523282fd3ec43a5865117dfdd5eb59853fb7930816b38ed3180"
+      },
+      {
+        "path": "dist/types/metrics.MetricPoint.v1.ts",
+        "ref": "metrics.MetricPoint@1",
+        "sha256": "707541f3729858979bf79d2db88bc95f9ff7394258276d4521c42e63bd1248b1"
+      },
+      {
+        "path": "dist/types/nlq.FieldRole.v0.ts",
+        "ref": "nlq.FieldRole@0",
+        "sha256": "48924684c568c41d88c13a42c99a5032f5afb109c93c1129cf5283ee44168dd5"
+      },
+      {
+        "path": "dist/types/nlq.NlqFilter.v0.ts",
+        "ref": "nlq.NlqFilter@0",
+        "sha256": "e3b28a2b8fc52215cb2462fc4f092f24f4479aca61554aa015f7a102c4b0a37f"
+      },
+      {
+        "path": "dist/types/nlq.NlqIr.v0.ts",
+        "ref": "nlq.NlqIr@0",
+        "sha256": "5ce340d18a4f2b23c7c47f720e970dd56093f8b0a6a5a0489d14fe86e5e5fe1e"
+      },
+      {
+        "path": "dist/types/nlq.NlqTimeRange.v0.ts",
+        "ref": "nlq.NlqTimeRange@0",
+        "sha256": "cd7a63408434cf242bca5643fa5a919f8a3513f0cfbb64d339cdfa8d1fccffd1"
+      },
+      {
+        "path": "dist/types/notifications.NotificationChannel.v1.ts",
+        "ref": "notifications.NotificationChannel@1",
+        "sha256": "5353ee7f4b0dd2607c268312851d8e6ad3218b07eff0ca4c0973255224206c66"
+      },
+      {
+        "path": "dist/types/slos.SloDefinition.v1.ts",
+        "ref": "slos.SloDefinition@1",
+        "sha256": "6d87fbce1ce9482c39bf8c5c6a4edc2a0a21083157d2590213bbf6c4f2edcb53"
+      },
+      {
+        "path": "dist/types/tracing.Span.v1.ts",
+        "ref": "tracing.Span@1",
+        "sha256": "99392637d3a5c1d8ac6b0d98844d0e5a066fb4f1ebb631543f1c54a4898af2db"
+      },
+      {
+        "path": "dist/types/tracing.SpanEvent.v1.ts",
+        "ref": "tracing.SpanEvent@1",
+        "sha256": "423dfebef4596aded18abb98575de7798fc700235d4baf16ebf38192a87abccd"
+      },
+      {
+        "path": "dist/types/tracing.SpanEventRow.v1.ts",
+        "ref": "tracing.SpanEventRow@1",
+        "sha256": "dc68e0a7626c245d0c4f67e95fc9d494d45b48d7d0e1d45c360d300242ca097a"
+      },
+      {
+        "path": "dist/types/tracing.SpanRow.v1.ts",
+        "ref": "tracing.SpanRow@1",
+        "sha256": "00fc0a6a820ba1839d4d88f613b330ac1858d89982e9ab1d08b6fe4e4b98bb28"
+      }
+    ]
+  },
+  "compiler_revision": "2.3.2",
+  "config_fingerprint": null,
+  "created_at": "2026-12-26T09:23:56.316359+00:00",
+  "dependency_locks": {
+    "enum_numbers": {
+      "path": "enum-numbers.lock",
+      "sha256": "e3566b3a06430868d71e9287dfd6c6c520a3da027aabea01951d407ee131dc2f"
+    },
+    "protobuf_numbers": null,
+    "registry_ids": {
+      "path": "registry-ids.lock",
+      "sha256": "e3566b3a06430868d71e9287dfd6c6c520a3da027aabea01951d407ee131dc2f"
+    }
+  },
+  "format": "modelable.migration-manifest/v1",
+  "overlay_fingerprint": null,
+  "protobuf_assignments": {},
+  "receipt_id": "5d27c775b9aaf4830f6762e8b7d6e719fff9a639f15857e711a74e2c19abc6a2",
+  "registry_identities": {},
+  "representation_names": {
+    "json-schema": [
+      "dist/jsonschema/admin.Member.v1.json",
+      "dist/jsonschema/alerts.AlertRule.v1.json",
+      "dist/jsonschema/alerts.Firing.v1.json",
+      "dist/jsonschema/catalog.BusinessService.v1.json",
+      "dist/jsonschema/catalog.CoverageGap.v1.json",
+      "dist/jsonschema/catalog.CoveragePolicy.v1.json",
+      "dist/jsonschema/catalog.CriticalJourney.v1.json",
+      "dist/jsonschema/catalog.ObservabilityAsset.v1.json",
+      "dist/jsonschema/catalog.Provider.v1.json",
+      "dist/jsonschema/catalog.ProviderDependency.v1.json",
+      "dist/jsonschema/catalog.ServiceDependency.v1.json",
+      "dist/jsonschema/dashboards.Dashboard.v1.json",
+      "dist/jsonschema/dashboards.DashboardPanel.v0.json",
+      "dist/jsonschema/dashboards.DashboardPanelLayout.v0.json",
+      "dist/jsonschema/incidents.Incident.v1.json",
+      "dist/jsonschema/incidents.IncidentEvent.v1.json",
+      "dist/jsonschema/logs.LogRecord.v1.json",
+      "dist/jsonschema/logs.LogRow.v1.json",
+      "dist/jsonschema/metrics.MetricPoint.v1.json",
+      "dist/jsonschema/nlq.FieldRole.v0.json",
+      "dist/jsonschema/nlq.NlqFilter.v0.json",
+      "dist/jsonschema/nlq.NlqIr.v0.json",
+      "dist/jsonschema/nlq.NlqTimeRange.v0.json",
+      "dist/jsonschema/notifications.NotificationChannel.v1.json",
+      "dist/jsonschema/slos.SloDefinition.v1.json",
+      "dist/jsonschema/tracing.Span.v1.json",
+      "dist/jsonschema/tracing.SpanEvent.v1.json",
+      "dist/jsonschema/tracing.SpanEventRow.v1.json",
+      "dist/jsonschema/tracing.SpanRow.v1.json"
+    ],
+    "rust": [
+      "dist/rust/admin/admin_member_v1.rs",
+      "dist/rust/alerts/alerts_alert_rule_v1.rs",
+      "dist/rust/alerts/alerts_firing_v1.rs",
+      "dist/rust/catalog/catalog_business_service_v1.rs",
+      "dist/rust/catalog/catalog_coverage_gap_v1.rs",
+      "dist/rust/catalog/catalog_coverage_policy_v1.rs",
+      "dist/rust/catalog/catalog_critical_journey_v1.rs",
+      "dist/rust/catalog/catalog_observability_asset_v1.rs",
+      "dist/rust/catalog/catalog_provider_dependency_v1.rs",
+      "dist/rust/catalog/catalog_provider_v1.rs",
+      "dist/rust/catalog/catalog_service_dependency_v1.rs",
+      "dist/rust/dashboards/dashboards_dashboard_panel_layout_v0.rs",
+      "dist/rust/dashboards/dashboards_dashboard_panel_v0.rs",
+      "dist/rust/dashboards/dashboards_dashboard_v1.rs",
+      "dist/rust/incidents/incidents_incident_event_v1.rs",
+      "dist/rust/incidents/incidents_incident_v1.rs",
+      "dist/rust/logs/logs_log_record_v1.rs",
+      "dist/rust/logs/logs_log_row_v1.rs",
+      "dist/rust/metrics/metrics_metric_point_v1.rs",
+      "dist/rust/nlq/nlq_field_role_v0.rs",
+      "dist/rust/nlq/nlq_nlq_filter_v0.rs",
+      "dist/rust/nlq/nlq_nlq_ir_v0.rs",
+      "dist/rust/nlq/nlq_nlq_time_range_v0.rs",
+      "dist/rust/notifications/notifications_notification_channel_v1.rs",
+      "dist/rust/slos/slos_slo_definition_v1.rs",
+      "dist/rust/tracing/tracing_span_event_row_v1.rs",
+      "dist/rust/tracing/tracing_span_event_v1.rs",
+      "dist/rust/tracing/tracing_span_row_v1.rs",
+      "dist/rust/tracing/tracing_span_v1.rs"
+    ],
+    "typescript": [
+      "dist/types/admin.Member.v1.ts",
+      "dist/types/alerts.AlertRule.v1.ts",
+      "dist/types/alerts.Firing.v1.ts",
+      "dist/types/catalog.BusinessService.v1.ts",
+      "dist/types/catalog.CoverageGap.v1.ts",
+      "dist/types/catalog.CoveragePolicy.v1.ts",
+      "dist/types/catalog.CriticalJourney.v1.ts",
+      "dist/types/catalog.ObservabilityAsset.v1.ts",
+      "dist/types/catalog.Provider.v1.ts",
+      "dist/types/catalog.ProviderDependency.v1.ts",
+      "dist/types/catalog.ServiceDependency.v1.ts",
+      "dist/types/dashboards.Dashboard.v1.ts",
+      "dist/types/dashboards.DashboardPanel.v0.ts",
+      "dist/types/dashboards.DashboardPanelLayout.v0.ts",
+      "dist/types/incidents.Incident.v1.ts",
+      "dist/types/incidents.IncidentEvent.v1.ts",
+      "dist/types/logs.LogRecord.v1.ts",
+      "dist/types/logs.LogRow.v1.ts",
+      "dist/types/metrics.MetricPoint.v1.ts",
+      "dist/types/nlq.FieldRole.v0.ts",
+      "dist/types/nlq.NlqFilter.v0.ts",
+      "dist/types/nlq.NlqIr.v0.ts",
+      "dist/types/nlq.NlqTimeRange.v0.ts",
+      "dist/types/notifications.NotificationChannel.v1.ts",
+      "dist/types/slos.SloDefinition.v1.ts",
+      "dist/types/tracing.Span.v1.ts",
+      "dist/types/tracing.SpanEvent.v1.ts",
+      "dist/types/tracing.SpanEventRow.v1.ts",
+      "dist/types/tracing.SpanRow.v1.ts"
+    ]
+  },
+  "resolved_semantics": {
+    "admin.Member@1": "3f868091efe2d03e97373530263c6da272da92d6e0e9b008b4c4a08529d86b01",
+    "alerts.AlertRule@1": "e848cc948d421d827cd0ae7626b43d678182477b60510f736c4ad9a3ee284f2d",
+    "alerts.Firing@1": "65de45ee5e2289d7261c33580706c2e295730a98ece4330d8e12f571765bacff",
+    "catalog.BusinessService@1": "90948c91a0d68412d3c6545534c464517deb1544429164666a8a304e8337b288",
+    "catalog.CoverageGap@1": "d701b3b46509f1390ab02b7c02338cca4e8233757215cbf56b4baeed9a8d79f0",
+    "catalog.CoveragePolicy@1": "0b7b0befa6fe1a9fdee06ebd894ef0661724f53b669ef9643c29880e601c20f9",
+    "catalog.CriticalJourney@1": "08d6679cee541453c0b7264e28bf07454c30ed6a15ef5559f112f6460a146161",
+    "catalog.ObservabilityAsset@1": "3db5618cd5b35dd53f59fc07b0f4b5ac2e93b7c8d8ed45b23b079c6b610ae900",
+    "catalog.Provider@1": "1fb42e0c6af60790ade73ab933d9da83238d5bc0e0dbcdf85ec25ccfff733b7b",
+    "catalog.ProviderDependency@1": "c440b17e2e896a9f2ff64602dbde0a1a116fa04652464074c2593af4ca488c58",
+    "catalog.ServiceDependency@1": "71e3b4ec2908c4bed400221c253d59aaa73b28228d4a8899dc9e6c9ab0a18fe5",
+    "dashboards.Dashboard@1": "bda1be53a62e5820fa0669142adf741a9d20122d9763cb3633562a88d751ac57",
+    "dashboards.DashboardPanel@0": "d268046b3c657b8d9b9f7b271c0de03cf3420c1e48e1da6e25393c03920bde2c",
+    "dashboards.DashboardPanelLayout@0": "8be8810f894113a47198e62573d3937d94183217e4581335f9181fdfe586da21",
+    "incidents.Incident@1": "74e5ae2f03c45cbe9b6afa00085ecdc904fcc66e0d92253926990598e2e2b6fe",
+    "incidents.IncidentEvent@1": "11df8cd85dfcc499490ddc680c255f10a8de6ce7c5e45cd1668afddb23286701",
+    "logs.LogRecord@1": "9bd4b72d60b355c3c453ef5908b9d88dabd99304724074141f2fa3865e22cf26",
+    "logs.LogRow@1": "cfb6510d0b79a1a5635c231a8a7077b525957d1d5fdc8644e26f5a2c529aa60c",
+    "metrics.MetricPoint@1": "4a5511c96915a4649ed381f0201e3dd0ff4061e6467c97ff19ff1f636bf69947",
+    "nlq.FieldRole@0": "188fc96a72b2d59d605bb5ff75d7e95d5efefa225b4ecbd6e4f5b7c5c43e1872",
+    "nlq.NlqFilter@0": "1013be2ef32ea645786a40e8a90f44cb77bea60be1a77ef545889c15f74014f2",
+    "nlq.NlqIr@0": "c220296e7f5a0a56c1fcd675c42b1145a1e46ae3e7d1555294a40f0c6279e324",
+    "nlq.NlqTimeRange@0": "7e1d2901a0e478b35a52111ba1fd6dbe56f3814f901137c82bd033963530ea6f",
+    "notifications.NotificationChannel@1": "c9c22cce2d792175d101f2d05ff849173d805ed98356db7c6fe76733b98e2cde",
+    "slos.SloDefinition@1": "4dfadb07e77eff6f0c72fccb0a408c66c021f2485c104bc7768ab047e6c63527",
+    "tracing.Span@1": "42a68272918ae4d9392e417fbcfa51e381db0f4a81bb51f3ea54abe81f3e5af0",
+    "tracing.SpanEvent@1": "30de307c333c8a89f620e6b344dd56cbdbc8f3a25be791ae659873774f5db182",
+    "tracing.SpanEventRow@1": "24e8b99787d11f0aba7bfe210431b738df8f754ea2d4b0d9ee8e1eb51229d89b",
+    "tracing.SpanRow@1": "aa2b03bf75a6163828c05dac45e7ee2d8687464bb7ea7f10ab410c9787fbc218"
+  },
+  "source_fingerprint": "d803db75c281cab7fc898ae460147f63ffc3d5c95302b0380aa06c6235dc7cb9",
+  "sources": [
+    {
+      "path": "admin.mdl",
+      "sha256": "ccd2c0c74ac896c98138ff833c1df92543670bc29fe0ce34110f3567d6908df5"
+    },
+    {
+      "path": "alerts.mdl",
+      "sha256": "f2dc854c10d7b82571508515744dbde8820d570f30fdcbb1680820631bf95afe"
+    },
+    {
+      "path": "catalog.mdl",
+      "sha256": "97d796545777263b25af9979bd0c7456821327c9aa65ab9258a48e81a370fd27"
+    },
+    {
+      "path": "dashboards.mdl",
+      "sha256": "9832cf736b04f229f7c86ec9ad3e7f7b29c33b741169004462a5a3349f5e9f49"
+    },
+    {
+      "path": "incidents.mdl",
+      "sha256": "17955dce20a63900f5ef4880a06b59aaf928edb31876a73b7f36cb8282f3f50b"
+    },
+    {
+      "path": "logs.mdl",
+      "sha256": "d70f67877567d2be9aa955d550ae554b975fe631ea14db4cdd2761a827f2e654"
+    },
+    {
+      "path": "metrics.mdl",
+      "sha256": "a5a5e6bdf070df873234a7bbe30522ff79b98bfd48ffbdd58c432a4df477d73c"
+    },
+    {
+      "path": "nlq.mdl",
+      "sha256": "a536a8c4808f7d1fbddbed08de55316b329afa66988c903ca04127a0c2c51032"
+    },
+    {
+      "path": "notifications.mdl",
+      "sha256": "76d0693dd9ed3cc896d941ce382fb1c54e11b69e8495021a10d92db1f888d8f2"
+    },
+    {
+      "path": "slos.mdl",
+      "sha256": "81ea610efe28cd829fc9cf242334735a03cad3670bedc0bea2486de73e6a4f4d"
+    },
+    {
+      "path": "tracing.mdl",
+      "sha256": "3f19b0ad4b39a7259617cfd95fc878a93690ccae76a970c5a9a46897bf0309f5"
+    }
+  ],
+  "target_selections": [
+    "json-schema",
+    "rust",
+    "typescript"
+  ],
+  "workspace_root": "C:/git/Observable/models"
+}
