@@ -40,12 +40,12 @@ requirements:
   - { id: req-order, version: "1.0", status: verified, category: functional, target: place-order, criteria: [order created when stock available] }
   - { id: req-order-contract, version: "1.0", status: verified, category: contract, target: place-order, criteria: [returns 201 on creation and 409 on insufficient_inventory] }
   - { id: req-order-serial, version: "1.0", status: verified, category: serialization, target: order, criteria: [order payload validates against schema] }
-  - { id: req-resilience, version: "1.0", status: verified, category: resilience, target: checkout, kind: non-functional, criteria: [retries transient inventory timeouts with idempotency key] }
+  - { id: req-resilience, version: "1.1", status: verified, category: resilience, target: checkout, kind: non-functional, criteria: [retries a reservation that timed out at most 3 attempts in total, then surfaces the timeout] }
   - { id: req-security, version: "1.0", status: verified, category: security, target: checkout, kind: non-functional, criteria: [requires authenticated customer token] }
 
 evidence:
   - { id: ev-order-test, requirement_id: req-order, requirement_version: "1.0", method: test, passed: true, provenance: tests/checkout/test_checkout.py::test_place_order, subject_revision: "1.0", timestamp: 2026-10-30, verifier: ci }
   - { id: ev-order-contract, requirement_id: req-order-contract, requirement_version: "1.0", method: test, passed: true, provenance: tests/checkout/test_checkout.py::test_orders_api, subject_revision: "1.0", timestamp: 2026-10-30, verifier: ci }
   - { id: ev-order-serial, requirement_id: req-order-serial, requirement_version: "1.0", method: test, passed: true, provenance: tests/checkout/test_checkout.py::test_order_serialization, subject_revision: "1.0", timestamp: 2026-10-30, verifier: ci }
-  - { id: ev-resilience, requirement_id: req-resilience, requirement_version: "1.0", method: test, passed: true, provenance: tests/checkout/test_checkout.py::test_inventory_retry, subject_revision: "1.0", timestamp: 2026-10-30, verifier: ci }
+  - { id: ev-resilience, requirement_id: req-resilience, requirement_version: "1.1", method: test, passed: true, provenance: tests/checkout/test_checkout.py::test_inventory_retry, subject_revision: "1.0", timestamp: 2026-10-30, verifier: ci }
   - { id: ev-security, requirement_id: req-security, requirement_version: "1.0", method: inspection, passed: true, provenance: sec::auth_review, subject_revision: "1.0", timestamp: 2026-10-30, verifier: sec-team }

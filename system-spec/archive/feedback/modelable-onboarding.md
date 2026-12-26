@@ -175,3 +175,18 @@ The final command is expected to fail; it is diagnostic evidence, not an accepta
 - Modelable's toolkit is two minor series behind; the skill was re-checked against Modelable 1.16.0 instead: `validate --strict`, `lineage`, `diff`, `impact`, `validate-compat` and `compile --target json-schema` (with `modelable-artifact-manifest.json`) behave as the skill describes, and the `--check-drift` `.mdl` reader finds the fields of all 82 types in Modelable's bundled samples.
 - Corrections: `.mdl` versions need a change kind (`@ N (additive)` or `(breaking)`); `selectolax` is now `>=1.0.2` so the `<1` workaround is gone; `impact` (with `--usage-manifest`) is the consequence report beside `diff`; `validate-compat` exits `1` only for a target-specific break, not for every removed field.
 - Disposition: skill and changelog updated; no metamodel/schema change.
+
+## Modelable 1.16.0 verification handoff
+
+- Reviewed baseline reported by the Modelable review: `70ea1f1f62aa194051772e01be1cad436c9b55f9`, with vendored toolkit `0.17.5`.
+- Acceptance owner: Modelable maintainers. Track decisions in the Modelable specification and gate records. Keep each gate open until evidence is bound to the reviewed revision.
+
+| Open gate | Evidence needed for maintainer review |
+|---|---|
+| Compilation confinement (F-002, MOD-COMP-06/09) | Document the filesystem trust boundary and recovery confinement invariant. Attach negative implementation checks for untrusted recovery state and symlink boundaries alongside the scoped formal evidence. Rerun verification after remediation. |
+| Performance and scale (F-019/020, compilation-category-gap) | Approve per-subject planning and incremental editor latency budgets and a representative workspace scale. Record measured results before closing the waiver or submitting for release review. |
+| Product inventory and trust (F-001/003/004/006–009/018/022) | Classify untrusted inputs and document their trust boundaries. Reconcile implemented, stubbed and browser-supported targets against shipped surfaces. Verify target compilation and cross-runtime wire conformance with executable boundary vectors. |
+| Privacy and parser integrity (F-005/013/014) | Trace predicate and multi-hop dependencies in classified projections, verify explicit publication allowlists, and record parser rejection or preservation checks for supported constructs. Revisit impact coverage as additional data contracts are discovered. |
+| Portable evidence pins (ev-mod-prod-06-start) | Audit Git checkout attributes for every digest-bound path. Verify portable evidence and run the native gate on clean LF and Windows checkouts. |
+
+- Upstream remediation is tracked in [PLAN.md](../../PLAN.md#modelable-v1160-feedback).

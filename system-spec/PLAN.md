@@ -28,7 +28,7 @@ Lifecycle model, metamodel, and reference tooling supporting:
 
 - **Lifecycle, Adoption & Stages** ([`spec.md` §§ 10–11](spec.md#10-lifecycle-and-evolution))
   - Entity `status` (`capabilities`, `components`, `requirements`, `system`): `draft` → `specified` → `verified` → `deprecated`.
-  - Validation `--stage` (`inventory` → `discovery` → `architecture` → `verification` → `release`): 91 stage invariants + 9 `--compat` invariants (`REF`, `DATA`, `EV`, `RISK`, `STAT`, `CAP`, `COMP`, `DOM`, `REQ`, `COMPAT`), drift-tested against [`README.md`](README.md) and [`spec.md`](spec.md).
+  - Validation `--stage` (`inventory` → `discovery` → `architecture` → `verification` → `release`): 91 stage invariants + 10 `--compat` invariants (`REF`, `DATA`, `EV`, `RISK`, `STAT`, `CAP`, `COMP`, `DOM`, `REQ`, `COMPAT`), drift-tested against [`README.md`](README.md) and [`spec.md`](spec.md).
   - Brownfield adoption levels map to stages: Level 0 (`inventory`) → Level 1 (`architecture`, skipping standalone `discovery` because `architecture` enforces `CAP-01`) → Level 2 (`verification`) → Level 3 (`release`).
 - **Explicit Interface & Data Contracts** ([`spec.md` §§ 4–5](spec.md#4-capabilities))
   - Cross-component capabilities declare `Capability.interface` (`operation`, `mode`, `request`, `response`, `idempotent`, `auth`, `errors` matching `failure_modes`).
@@ -90,7 +90,21 @@ Lifecycle model, metamodel, and reference tooling supporting:
 
 ## Verified development — new proposed track
 
-The separately scoped [verified-development specification](VERIFIED-DEVELOPMENT.md) and [implementation plan](VERIFIED-DEVELOPMENT-PLAN.md) describe the next research-backed evolution. Sequence: **M0 baseline and pilot → M1 independent replacement experiment → M2 reviewable change sets → M3 executable contract adapters → M4 trust/verification adequacy reports → M5 cross-project adoption**. None of these milestones is marked complete. Existing metamodel invariants and project acceptance authority remain unchanged. The experiment comes before expanding the universal schema.
+The separately scoped [verified-development specification](VERIFIED-DEVELOPMENT.md) and [implementation plan](VERIFIED-DEVELOPMENT-PLAN.md) describe the next research-backed evolution. Sequence: **M0 baseline, benchmark and pilot (Observable) → M1 trusted evidence and per-requirement mutation score → M2 agent work packets and documents → M3 independent replacement experiment → M4 reviewable change sets → M5 executable contract adapters → M6 trust/verification adequacy reports → M7 cross-project adoption**. None of these milestones is marked complete. Existing metamodel invariants and project acceptance authority remain unchanged. The experiment comes before expanding the universal schema.
+
+## Modelable v1.16.0 feedback
+
+Baseline reported by the review: Modelable `70ea1f1f62aa194051772e01be1cad436c9b55f9`, toolkit `0.17.5`.
+
+- [x] **2.1 — Modelable skill.** Make structural compatibility checks advisory. Require direction-specific contract validation, generated-schema validation with boundary payloads, privacy allowlists and executable verification for each required target. Exit when all passing evidence guidance requires checks beyond advisory output, Markdown links resolve and toolkit packaging tests pass.
+- [x] **2.2.2–3 — Verification gates.** Update [CONSTITUTION.md](CONSTITUTION.md) and its gate walkthroughs to bind formal evidence to its abstract properties and require concrete negative tests at trust boundaries. Distinguish golden inspection from executable cross-runtime serialization evidence. Exit when synthetic gate examples show both missing-evidence rework and sufficient evidence to resume review.
+- [x] **2.2.5 — Compatibility and reverification.** Define request, reply and symmetric event compatibility from the deployed consumers’ perspective. Record semantic changes and affected consumers in the [change workflow](FEATURE.md), with structural `--compat` as a pre-check. Exit when examples cover both directions and a semantic change invisible to structural comparison. Evaluate any new CLI contract separately after approving the workflow.
+- [x] **2.2.4 — Lineage.** Check [spec.md](spec.md) and existing lineage enforcement before changing the format. Specify dependency capture for filters and derived values, multi-hop classification and verified declassification. Exit when examples trace a classified predicate across two hops and demonstrate the explicit declassification gate. Approve any invariant or schema change before adding failing corpus cases and implementation.
+- [x] **2.2.1 — Visible gate limits.** Use existing validation findings to show active waiver IDs, targets, expiry and relevant scope limits in human-readable stage output. Define the output contract before implementation. Exit when CLI tests cover scoped and unwaived success, expired waivers, release rejection, JSON compatibility and exit codes.
+- [x] **2.2.6 — Portable artifact pins.** Document checkout byte handling in [WIRING.md](WIRING.md). Preserve exact-byte SHA-256 verification and diagnose an LF-equivalent mismatch while retaining the failure. Exit when tests cover exact matches, CRLF-only drift, binary artifacts and unrelated mismatches.
+- [x] **Section 1 — Modelable maintainer handoff.** [Record open gates](archive/feedback/modelable-onboarding.md#modelable-1160-verification-handoff) for workspace confinement, quantitative performance budgets, inventory and target parity, wire conformance, privacy and parser behavior, and portable evidence pins. Maintainers own adoption changes and acceptance. Close each gate against evidence from the affected checkout.
+
+Complete the skill guidance first. Approve the verification, compatibility and lineage rules before introducing dependent checks. Review the waiver and artifact CLI contracts independently before implementation. Validate behavioral changes with failing-then-passing regressions, the reference suite and affected toolkit CLI tests.
 
 ## 4. Optional Next Horizons
 

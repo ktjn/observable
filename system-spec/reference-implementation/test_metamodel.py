@@ -1,6 +1,7 @@
 import copy, json, re, yaml
 import pytest
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
 from metamodel import load_test_map, load_spec, validate_spec, resolve_capabilities, check_compatibility, check_data_compatibility, compare_specs, context_slice, json_schema, INVARIANTS, impact_analysis, diagram, residual_risks, main, Component, Domain, Evidence, Risk, Spec, Requirement, check_report, evidence_from_report, Constraint, change_plan, CATEGORIES, check_artifacts
 
@@ -23,6 +24,14 @@ def test_compare_specs():
     s, n = spec(), spec(); n.capabilities.pop()
     assert any("removed without deprecation" in e for e in compare_specs(s, n))
     s.capabilities[-1].status = "deprecated"
+    assert compare_specs(s, n) == []
+
+def test_compare_specs_requirement_obligation_needs_version_bump():
+    s, n = spec(), spec()
+    r = n.requirements[0]
+    r.criteria, r.status, r.priority = ["changed"], "draft", "P1"
+    assert compare_specs(s, n) == [f"[COMPAT-10] Requirement '{r.id}@{r.version}': changed criteria without a version bump"]
+    r.version = r.version + ".1"
     assert compare_specs(s, n) == []
 
 def test_impact():
@@ -127,6 +136,50 @@ def test_waivers():
     w.expires = "architecture"; assert err(s, "waiver expired", "verification") and err(s, "layer violation", "verification")
     w.expires = date(2000, 1, 1); assert err(s, "waiver expired", "architecture") and err(s, "layer violation", "architecture")
     w.expires, w.mitigated_by = "release", []; assert err(s, "waiver requires", "inventory") and err(s, "layer violation", "architecture")
+
+def test_cli_reports_active_waiver_without_changing_stage_result(tmp_path, capsys):
+    s = spec()
+    s.requirements = [r for r in s.requirements if r.id != "req-scale"]
+    s.evidence = [e for e in s.evidence if e.requirement_id != "req-scale"]
+    waiver = Risk(id="risk-unpinned-scale", target=s.system.id, treatment="mitigation",
+                  mitigated_by=["req-latency"], waives="verification-category", expires="verification")
+    s.risks.append(waiver)
+    path = tmp_path / "waived.yaml"
+    path.write_text(s.model_dump_json(), encoding="utf-8")
+    args = [str(path), "--stage", "verification"]
+
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "VALID"
+    assert "active waiver 'risk-unpinned-scale' (verification-category) on 'commerce-system' with expiry verification" in out
+    assert main([*args, "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["waivers"] == [waiver.id]
+    assert report["valid"] and report["errors"] == []
+
+    artifact_check = ["--check-artifacts", "--root", str(tmp_path)]
+    assert main([*args, *artifact_check]) == 0
+    assert "active waiver" in capsys.readouterr().out
+    assert main([str(path), *artifact_check]) == 0
+    assert capsys.readouterr().out == "VALID\n"
+
+    waiver.expires = "release"
+    path.write_text(s.model_dump_json(), encoding="utf-8")
+    assert main(args) == 0
+    assert "with expiry release" in capsys.readouterr().out
+    assert main([str(path), "--stage", "release"]) == 1
+    out = capsys.readouterr().out
+    assert "no waivers permitted at release" in out
+    assert "active waiver" not in out
+    waiver.expires = date(2000, 1, 1)
+    path.write_text(s.model_dump_json(), encoding="utf-8")
+    assert main(args) == 1
+    out = capsys.readouterr().out
+    assert "waiver expired" in out
+    assert "active waiver" not in out
+
+    assert main([str(EXAMPLE)]) == 0
+    assert "active waiver" not in capsys.readouterr().out
 
 def test_budget():
     s = spec(); s.system.context_budget.max_owns_data = 1
@@ -233,13 +286,14 @@ def test_corpus(c):
 
 def test_corpus_covers_invariants(): assert {c["id"] for c in CORPUS} == set(INVARIANTS)
 
-def test_format_blocks_match_schema():
+def test_reference_format_links_to_complete_schema():
     md = Path(__file__).parent.parent / "spec.md"
     if not md.exists(): pytest.skip("spec.md not mounted")
-    blocks = "\n".join(l for l in md.read_text(encoding="utf-8").splitlines() if l.startswith("**Current reference format:**"))
-    defs = json_schema()["$defs"]
-    missing = {f"{m}.{k}" for m, d in defs.items() for k in d.get("properties", {}) if f"`{k}`" not in blocks}
-    assert not missing, missing
+    introduction = md.read_text(encoding="utf-8").split("\n## 2.", 1)[0]
+    links = re.findall(r"\]\(([^)#]+/schema\.json)\)", introduction)
+    assert links, "Link the reference format to its machine-readable schema"
+    for link in links:
+        assert json.loads((md.parent / link).read_text(encoding="utf-8")) == json_schema()
 
 def test_prompts_cite_invariants_and_schema():
     root = Path(__file__).parent.parent
@@ -370,6 +424,34 @@ def test_experience_references_checked_as_artifacts():
     assert any("hash mismatch" in e for e in check_artifacts(s, root))
     s.views[1].references[0].path = "assets/missing.svg"
     assert any("missing" in e for e in check_artifacts(s, root))
+
+@pytest.mark.parametrize(("actual", "expected", "line_endings"), [
+    pytest.param(b"source\n", b"source\n", False, id="exact-lf"),
+    pytest.param(b"source\r\n", b"source\r\n", False, id="exact-crlf"),
+    pytest.param("text £\r\nnext\r\n".encode(), "text £\nnext\n".encode(), True, id="crlf"),
+    pytest.param(b"changed\r\n", b"source\n", False, id="different-content"),
+    pytest.param(b"binary\x00\r\n", b"binary\x00\n", False, id="binary"),
+    pytest.param(b"binary\xff\r\n", b"binary\xff\n", False, id="non-utf8"),
+    pytest.param(b"x" * 65535 + b"\r\nlast\r", b"x" * 65535 + b"\nlast\r", True, id="split-crlf"),
+    pytest.param(b"x" * 65535 + b"\xc2\xa3\r\n", b"x" * 65535 + b"\xc2\xa3\n", True, id="split-utf8"),
+])
+def test_artifact_hash_reports_crlf_without_accepting_normalized_bytes(tmp_path, capsys, actual, expected, line_endings):
+    s = spec()
+    s.evidence[0].artifacts = {"artifact": sha256(expected).hexdigest()}
+    (tmp_path / "artifact").write_bytes(actual)
+    path = tmp_path / "spec.yaml"
+    path.write_text(s.model_dump_json(), encoding="utf-8")
+    args = [str(path), "--check-artifacts", "--root", str(tmp_path), "--json"]
+
+    assert main(args) == int(actual != expected)
+    report = json.loads(capsys.readouterr().out)
+    if actual == expected:
+        assert report == {"valid": True, "errors": []}
+    else:
+        assert not report["valid"]
+        [error] = report["errors"]
+        assert error.startswith("artifacts: hash mismatch for 'artifact' (evidence 'ev-order-test')")
+        assert ("CRLF checkout bytes" in error) == line_endings
 
 def exp_spec(): return load_spec(Path(__file__).parent.parent / "examples/experience/spec.yaml")
 

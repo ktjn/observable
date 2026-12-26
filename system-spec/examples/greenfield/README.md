@@ -4,6 +4,8 @@ End-to-end walkthrough of [`spec.yaml`](spec.yaml) across the 12 phases, 4 gates
 
 > **Evidence boundary**: [`spec.yaml`](spec.yaml) and the gate decision records below are **illustrative specification and review artifacts**. Validate each gate with `metamodel.py examples/greenfield/spec.yaml --stage <gate>` (prototype `VALID` confirms stage metadata and invariant rules only; Gate 4 acceptance also requires reviewing actual test, benchmark and model-check artifacts per [`spec.md` §§ 8, 11](../../spec.md#8-verification)).
 
+The [Lean pilot](lean/PILOT.md) runs a proof and implementation correspondence tests for the inventory concurrency criterion.
+
 ---
 
 ## Gate 1 — Discovery (`--stage discovery`)
@@ -68,7 +70,7 @@ Prepared per [`CONSTITUTION.md` § Implementation Handoff](../../CONSTITUTION.md
 ## Gate 4 — Release & Change Loop (`--stage release`)
 
 - **Phases 11–12**: [`spec.yaml`](spec.yaml) passes `metamodel.py examples/greenfield/spec.yaml --stage release`; `--impact reserve-inventory` traces affected components, models, requirements and invalidated evidence.
-- **Change & reverification**: on any contract or model change, run `--impact` and `--compat`, reopen the earliest affected gate, and rerun invalidated evidence before accepting release.
+- **Change & reverification**: run `--impact` and the structural `--compat` pre-check, reopen the earliest affected gate, and verify affected producer/consumer pairings before accepting release. See [contract compatibility](../../FEATURE.md#contract-compatibility).
 
 | Record | Content |
 |---|---|
@@ -77,3 +79,12 @@ Prepared per [`CONSTITUTION.md` § Implementation Handoff](../../CONSTITUTION.md
 | Findings | `--stage release` passes all 60 metamodel invariants (incl. `EV-04` `subject_revision`, `timestamp` and `verifier`); provenance entries (`pytest::*`, `k6::*`) in [`spec.yaml`](spec.yaml) remain illustrative placeholders, while formal models [`Inventory.tla`](Inventory.tla) and [`Inventory.als`](Inventory.als) are bundled |
 | Outcome | **Illustrative Pass (Hold in production until real execution artifacts are attached)** |
 | Follow-up | Attach immutable `subject_revision`, `timestamp`, `verifier` and artifact logs from actual test/TLC/Alloy runs before production release |
+
+### Illustrative release rework
+
+| Obligation | Evidence at review | Evidence required to resume review |
+|---|---|---|
+| Workspace confinement for a checkout artifact exporter | A bounded staging and rollback model checks transition order. Its abstract destinations carry no filesystem identity. | Concrete tests verify rejection of destinations outside the workspace and links resolving outside it, with no writes beyond the workspace. Keep the bounded result for the transition-order requirement. |
+| Cross-runtime order serialization | The generated fixture matches its golden file. Record this as `inspection`. | Compile or load the generated artifacts in both runtimes and run round trips in each supported direction. Record executable results for exact integer limits and the distinction between omitted and null fields as `test`. |
+
+Record **Rework** at release while implementation evidence is missing. Return the failed or missing requirements to their owners. Resume release review after both concrete checks produce passing, requirement-linked evidence against the candidate revision.

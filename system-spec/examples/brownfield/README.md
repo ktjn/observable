@@ -81,7 +81,8 @@ Progression of a legacy billing monolith through the 5 reverse-discovery steps, 
 ## Level 3 — Full Conformance & Release Review (`--stage release`, [`spec.yaml`](spec.yaml))
 
 - Extract `charge-invoice@1.1` behind `payment-worker` owning `ledger-entry` while `invoicing` alone owns `invoice`.
-- Verify contract preservation with `metamodel.py examples/brownfield/spec.yaml --compat examples/brownfield/old.yaml`.
+- Use `metamodel.py examples/brownfield/spec.yaml --compat examples/brownfield/old.yaml` for the structural pre-check. Verify behavior for the deployed and proposed contract versions in the directions required for rollout and rollback.
+
 - Satisfy all 10 verification categories (`req-issue-func`, `req-issue-sem`, `req-issue-contract`, `req-invoice-serial`, `req-charge-conc` via TLA+ and `req-ledger-rel` via Alloy (`method: model-check`), `req-latency`, `req-scale`, `req-resilience`, `req-security`, `req-observability`) with passing `Evidence` and close all waivers.
 
 | Record | Content |
@@ -91,3 +92,13 @@ Progression of a legacy billing monolith through the 5 reverse-discovery steps, 
 | Findings | `--stage release` and `--compat examples/brownfield/old.yaml` pass with zero waivers; provenance entries in [`spec.yaml`](spec.yaml) are illustrative placeholders without bundled execution logs |
 | Outcome | **Illustrative Pass (Hold in production until real execution artifacts are attached)** |
 | Follow-up | Supply real test, benchmark and model-check logs with immutable subject revisions before closing the production migration |
+
+### Illustrative compatibility review
+
+| Contract | Rollout and rollback pairings to verify |
+|---|---|
+| Issue invoice request | Deployed caller → proposed service, and proposed caller → deployed service |
+| Issue invoice reply | Proposed service → deployed caller, and deployed service → proposed caller |
+| Symmetric invoice-issued event | Deployed producer → proposed consumer, and proposed producer → deployed consumer |
+
+If omission of an existing optional due-date field starts selecting a different default, the field name and type can stay identical while resulting invoice dates change. Run an omitted-field vector for each required request pairing and verify the resulting invoice date. Record **Rework** if the old behavior was promised and a pairing fails. Resume review after restoring the required behavior or approving a consumer migration and recovery plan with evidence for the supported pairings.

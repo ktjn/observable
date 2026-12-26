@@ -6,6 +6,24 @@ Every entry ends with `Migrate:` — what an adopting project must do to upgrade
 
 ## Unreleased
 
+## 0.18.0
+
+- Fixed: `--check-drift` ignores nested Modelable blocks such as `constraint` and `reserved protobuf` when collecting `.mdl` fields (#340). Migrate: none
+
+- Changed: Modelable contract guidance requires independent compatibility and publication evidence. Verification guidance covers formal proof bounds, concrete trust-boundary checks, cross-runtime serialization, directional compatibility and classified lineage. Migrate: review affected gate evidence against the updated guidance.
+
+- Changed: human-readable stage validation surfaces active waivers and review scope. Artifact checks diagnose LF/CRLF checkout drift while retaining exact-byte digest verification. Migrate: scripts that parse stage output should use `--json`.
+
+- Added: `bench.py --tasks DIR --project DIR` runs another project's tasks; tasks can seed code with `overlay/`, exclude paths, keep the project's own instructions and vendored toolkit, and grade with any command (cargo `test result:` lines counted; a build failure counts as a failure); visible tests run before hidden tests are copied in; copies get fresh modification times so incremental builds see seeded changes. Migrate: none
+
+- Fixed: `examples/components`: `ev-resilience` cited a test that did not exercise retry; checkout now retries a timed-out reservation (at most 3 attempts) with tests for both outcomes, and `req-resilience` is 1.1 with that criterion; `reserve-inventory` declares the `invalid_quantity` failure mode (422) for its `quantity_positive` precondition. Migrate: none
+
+- Added: `COMPAT-10`: `--compat` fails when a requirement's obligation (`target`, `statement`, `kind`, `category`, `mandatory`, `criteria`, `applies_to`) changes under the same version; found by the M0 benchmark, where 3 of 15 agent runs reworded criteria without a version bump. Migrate: projects running `--compat` bump the version of each reported requirement (and refresh its evidence)
+
+- Added: `bench/` agent benchmark (M0): runner-agnostic harness (`bench.py run|grade|summarize|list`), Claude Code headless adapter, five tasks on `examples/components` with hidden acceptance tests and reference solutions, `code-only` and `docs` configurations; measures escaped defects, scope violations, unversioned requirement edits, validator runs, tokens and duration. Ships in the toolkit export; `bench/results/` does not. Migrate: none
+
+- Changed: verified-development roadmap reordered to measure first: benchmark and Observable baseline (M0), evidence derived from test reports and per-requirement mutation scores (M1), task-sized agent work packets, `explain` and a `spec.md`/generated tool-reference split (M2), then the replacement pilot with verifier-owned tests and N-version comparison; proposal only. Migrate: none
+
 - Changed: self-improvement now includes framework monitoring, measured baseline/alternative comparisons, evidence-based decisions and post-change review; agent instructions use the loop without changing metamodel semantics. Migrate: none
 
 ## 0.17.5

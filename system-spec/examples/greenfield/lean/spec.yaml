@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=../../../reference-implementation/schema.json
+system:
+  id: lean-inventory-pilot
+  version: "1.0"
+  status: specified
+  layers: [domain]
+  verification_categories: [concurrency]
+
+capabilities:
+  - id: reserve-inventory
+    version: "1.0"
+    status: specified
+    description: Reserve stock for one product in an in-memory inventory.
+    preconditions: [product_exists, quantity_positive]
+    postconditions: [stock_decremented]
+    invariants: [stock_never_negative]
+    failure_modes: [insufficient_inventory]
+
+components:
+  - id: inventory
+    version: "1.0"
+    status: specified
+    layer: domain
+    provides: [reserve-inventory]
+    source_paths: [inventory.py]
+    test_paths: [test_inventory.py]
+    formal_assessment:
+      applies: true
+      indicators: [concurrency]
+      evidence: [ev-reserve-lean]
+
+requirements:
+  - id: req-reserve-conc
+    version: "1.0"
+    status: verified
+    category: concurrency
+    target: reserve-inventory
+    criteria: [stock never negative under concurrent reservations]
+
+evidence:
+  - id: ev-reserve-lean
+    requirement_id: req-reserve-conc
+    requirement_version: "1.0"
+    method: proof
+    passed: true
+    provenance: Inventory.lean::Inventory.stockNeverOversold
+    timestamp: 2026-12-10
+    verifier: Lean 4.19.0
+    artifacts:
+      Inventory.lean: 33f660e0be75dc7a6c0c1624874d621f931d3fec03a0d53d33bb30b880a454b4
+      lean-toolchain: 55e97be96000b5e9e290c9e74482e5e317861499a5540353ce845471bded8cea
+      axioms.summary: be9b5edd18d3332ae3f5040961d3c32a34c3ebd528d4f5c10462278d99355092
+  - id: ev-reserve-correspondence
+    requirement_id: req-reserve-conc
+    requirement_version: "1.0"
+    method: test
+    passed: true
+    provenance: test_inventory.py
+    timestamp: 2026-12-10
+    verifier: pytest
+    artifacts:
+      Inventory.lean: 33f660e0be75dc7a6c0c1624874d621f931d3fec03a0d53d33bb30b880a454b4
+      inventory.py: 5854ccd1de6880f600354d3bdb63f6b2c9c8d96e6fd05255a9814b930779cb04
+      test_inventory.py: cd5355c57d755d1f994ed626434c0a50723a10567d4e2d5cbd4c505d2fe82f82

@@ -925,11 +925,7 @@ data_models:
     derived_from:
       - span-row
     declassified_by: req-pii-scrubbing
-    # Compared against the generated contract schema, not models/metrics.mdl directly:
-    # the toolkit's .mdl field parser reads a `constraint { min: 0 }` clause as a field
-    # named `min`. The schema is generated from the same .mdl and guarded by
-    # scripts/check-generated-drift.sh.
-    schema_path: contracts/schemas/metrics/metrics.MetricPoint.v1.json
+    schema_path: models/metrics.mdl#MetricPoint
     fields:
       tenant_id: uuid
       metric_series_id: uuid

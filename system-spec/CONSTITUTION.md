@@ -97,7 +97,7 @@ No implementation is accepted until all categories are addressed:
 | Functional | Expected behaviors | `functional` | `test` |
 | Semantic | Business meaning (e.g. `BLOCKED` denies purchase) | `functional` | `test`, `model-check` or `proof` |
 | Contract | API compatibility, status codes, versioning | `functional` | `test` or `inspection` |
-| Serialization | JSON/XML/protobuf correctness, payload limits | `functional` | `test` |
+| Serialization | Encoding and decoding across required runtimes, payload boundaries | `functional` | `test` for conformance, `inspection` for static fixture review only |
 | Concurrency | Races, lost updates, duplicate requests | `functional` | `test`, `model-check` or `proof` |
 | Performance | Latency, throughput, resource limits | `non-functional` | `test` or `analysis` |
 | Scalability | Expected load and data volumes | `non-functional` | `test` or `analysis` |
@@ -105,11 +105,15 @@ No implementation is accepted until all categories are addressed:
 | Security | Authentication, authorization, input validation | `non-functional` | `test` or `inspection` |
 | Observability | Metrics, tracing, logging, correlation IDs | `non-functional` | `test` or `inspection` |
 
+- For generated contracts, compile or load generated artifacts in each required runtime. Execute producer-to-consumer boundary vectors for each supported direction and compare decoded values with the contract. Cover relevant precision, null versus omitted fields and identifier escaping. Record golden-file review as `inspection` for fixture review only. Use executable `test` results with target and version provenance to establish conformance.
+
 ## Formal Verification
 
 - Assess per component and record the outcome as `formal_assessment`. Indicators: concurrency, distributed state, financial transactions, safety-critical logic, complex state machines, protocols.
 - If applicable, produce TLA+/Alloy/Quint models, Lean proofs or state machines; see skills [`tla`](.github/skills/tla/SKILL.md) (concurrency, protocols), [`quint`](.github/skills/quint/SKILL.md) (typed state machines) [`alloy`](.github/skills/alloy/SKILL.md) (structure, relations) and [`lean`](.github/skills/lean/SKILL.md) (unbounded proofs).
 - Record bounded checks as `method: model-check` with explicit `bounds` and unbounded proofs as `method: proof` ([`spec.md` § 8](spec.md#8-verification)).
+- State the properties, assumptions and implementation details abstracted by each formal model. A bounded check establishes properties of the model within its declared bounds.
+- For implementations accepting workspace paths, archives or generated code tokens, pair formal checks with concrete negative tests for the applicable trust boundaries. Test path confinement and symlink handling, archive expansion limits and rejection or safe encoding of invalid identifiers. Keep the affected obligation open until its implementation evidence passes.
 
 ## Layering
 
@@ -182,7 +186,7 @@ Use the [brownfield intake template](templates/BROWNFIELD-INTAKE.md) for existin
 For a feature on an already-specified system, [`FEATURE.md`](FEATURE.md) sequences this loop per component.
 
 1. Identify the requested behavior change and the last reviewed baseline. Trace affected capabilities, components, data models, consumers and requirements, including transitive dependencies (`--impact <id>`).
-2. Decide whether the contract stays compatible (`--compat`). If it breaks, define consumer migration and recovery before implementation; a version bump alone does not establish compatibility.
+2. Run `--compat` as a structural pre-check. Record the required producer and consumer version pairings, check their behavioral compatibility and identify consumers that need migration. Define migration and recovery for breaking changes before implementation. See [contract compatibility](FEATURE.md#contract-compatibility).
 3. Reopen the earliest affected gate. Update its artifacts and verification criteria, then issue a bounded implementation handoff.
 4. Treat evidence affected by changed requirements, subjects or dependencies as historical until rerun. Record requirement version, subject revision and the relevant dependency versions with the new results; preserve earlier failures and justify any supersession.
 5. Review new results against all affected obligations, including risk mitigations and consumer behavior. Record the gate decision and remaining work.

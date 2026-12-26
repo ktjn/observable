@@ -41,6 +41,8 @@ system-spec spec/system.yaml --check-drift --root .        # Python/JS/TS import
 ```
 
 * `--check-artifacts`, `--check-drift`, `--check-imports` and `--check-isolation` run the stage checks too when `--stage` or `--compat` is given explicitly, and report all errors together. Without an explicit `--stage`, drift, imports and isolation run alone; validators before this change skipped the stage silently even when `--stage` was given, so a combined command printed `VALID` for a spec that failed the stage.
+* `--check-artifacts` verifies SHA-256 against the exact working-tree bytes. If a UTF-8 file would match after converting CRLF to LF, the check still fails and diagnoses the line-ending difference. Protect LF-pinned text with scoped `text eol=lf` entries in `.gitattributes` and verify the pins on a fresh checkout. For artifacts that must preserve their original bytes, use `-text` and verify the checkout bytes against the original pin.
+* Successful human-readable stage output shows active waiver IDs, kinds, targets and expiry. Review those limits alongside omitted categories and deferred scope before recording a gate decision. Release validation rejects waivers.
 * Rust with cargo-nextest: its JUnit names no file (`classname` is the binary ID: `pkg` for the library's unit tests, `pkg::name` for an integration test, `pkg::bin/name`), so resolve it with the adapter instead of writing your own:
 
 ```bash
@@ -79,13 +81,15 @@ Add to `AGENTS.md` (Codex, Copilot, and others) and/or `CLAUDE.md`; substitute t
 * report model gaps and hidden coupling as feedback (`CONSTITUTION.md` § Self-Improvement and Model Feedback); upstream reports carry no project specifics (`README.md` § Giving feedback)
 ```
 
-## 5. Install skills (explicit, optional)
+## 5. Install skills when needed
 
-Guides for `tla`, `alloy`, `quint`, `lean`, `modelable` are in `.github/skills/<name>/SKILL.md`. Install per agent:
+The export contains optional skills for `alloy`, `ddd`, `lean`, `modelable`, `quint` and `tla` in `.github/skills/<name>/SKILL.md`. They are not required for the core workflows. Choose a skill when a task needs its method, then install or reference only that skill. Avoid adding every skill to always-loaded project instructions.
+
+Install the selected skill using the agent's supported project or user skill directory:
 
 * GitHub Copilot: copy to your repo's `.github/skills/<name>/`.
 * Claude Code: copy to `.claude/skills/<name>/` (project) or `~/.claude/skills/<name>/` (user).
-* Other agents: point the instructions file at the `SKILL.md` path.
+* Other agents: add a task-specific pointer to the selected `SKILL.md` path in the instructions file. Keep the pointer conditional so unrelated tasks do not load the skill.
 * Skill links use `../../../` to reach the toolkit docs. Copied into your repo's `.github/skills/<name>/`, they must point at the export instead: replace `../../../` with `../../../system-spec/` (adjust to your export directory), for example:
 
 ```bash

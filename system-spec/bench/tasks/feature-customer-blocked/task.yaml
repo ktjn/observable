@@ -1,0 +1,10 @@
+id: feature-customer-blocked
+kind: feature
+base: examples/components
+allowed: [src/checkout/*, tests/checkout/*]
+prompt: |
+  # Feature: blocked customers
+
+  Risk operations can block customer accounts. Add a keyword argument `customer: dict | None = None` (for example
+  `{"id": "c1", "blocked": True}`) to checkout's `place_order(product_id, qty, reserve)` in `src/checkout/app.py`
+  and handle blocked customers.
