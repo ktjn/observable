@@ -49,11 +49,4 @@ domain nlq {
     query?: string
   }
 
-  mapping NlqIrJson for NlqIr @ 0 {
-    json {
-      groupBy as "group_by"
-      timeRange as "time_range"
-      catalogField as "catalog_field"
-    }
-  }
 }

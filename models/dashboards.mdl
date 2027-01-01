@@ -34,15 +34,6 @@ domain dashboards {
     timeRange: document
   }
 
-  mapping DashboardPanelJson for DashboardPanel @ 0 {
-    json {
-      panelId as "panel_id"
-      panelKind as "panel_kind"
-      queryKind as "query_kind"
-      queryText as "query_text"
-      timeRange as "time_range"
-    }
-  }
 
   // Canonical dashboard summary entity. Mirrors
   // services/query-api/src/dashboards.rs's DashboardItem field-for-field.
@@ -59,10 +50,4 @@ domain dashboards {
     createdAt: timestamp
   }
 
-  mapping DashboardJson for Dashboard @ 1 {
-    json {
-      dashboardId as "dashboard_id"
-      createdAt as "created_at"
-    }
-  }
 }

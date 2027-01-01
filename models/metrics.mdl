@@ -23,20 +23,6 @@ domain metrics {
   }
 
   mapping MetricPointJson for MetricPoint @ 1 {
-    json {
-      tenantId as "tenant_id"
-      metricSeriesId as "metric_series_id"
-      metricName as "metric_name"
-      serviceName as "service_name"
-      timeUnixNano as "time_unix_nano"
-      startTimeUnixNano as "start_time_unix_nano"
-      valueDouble as "value_double"
-      valueInt as "value_int"
-      histogramCount as "histogram_count"
-      histogramSum as "histogram_sum"
-      histogramBucketCounts as "histogram_bucket_counts"
-      histogramExplicitBounds as "histogram_explicit_bounds"
-    }
     rust {
       timeUnixNano type "u64"
       startTimeUnixNano type "u64"

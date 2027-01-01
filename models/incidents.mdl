@@ -19,14 +19,6 @@ domain incidents {
     triggeredByRuleId?: uuid
   }
 
-  mapping IncidentJson for Incident @ 1 {
-    json {
-      incidentId as "incident_id"
-      triggeredAt as "triggered_at"
-      resolvedAt as "resolved_at"
-      triggeredByRuleId as "triggered_by_rule_id"
-    }
-  }
 
   // Canonical incident timeline event. Mirrors
   // services/query-api/src/incidents.rs's IncidentEventItem field-for-field.
@@ -40,10 +32,4 @@ domain incidents {
     message?: string
   }
 
-  mapping IncidentEventJson for IncidentEvent @ 1 {
-    json {
-      eventTime as "event_time"
-      eventType as "event_type"
-    }
-  }
 }

@@ -22,17 +22,6 @@ domain catalog {
     updatedAt: timestamp
   }
 
-  mapping BusinessServiceJson for BusinessService @ 1 {
-    json {
-      businessName as "business_name"
-      operationalName as "operational_name"
-      supportRoute as "support_route"
-      operatedBy as "operated_by"
-      operatorProviderId as "operator_provider_id"
-      createdAt as "created_at"
-      updatedAt as "updated_at"
-    }
-  }
 
   // Critical customer journey (table catalog.journeys, migration 051). Mirrors
   // services/catalog-service/src/journeys.rs JourneyRow field-for-field; ordered service links
@@ -51,16 +40,6 @@ domain catalog {
     updatedAt: timestamp
   }
 
-  mapping CriticalJourneyJson for CriticalJourney @ 1 {
-    json {
-      inScope as "in_scope"
-      scopeRationale as "scope_rationale"
-      ownerKind as "owner_kind"
-      ownerId as "owner_id"
-      createdAt as "created_at"
-      updatedAt as "updated_at"
-    }
-  }
 
   // Coverage policy per criticality (table catalog.coverage_policies, migration 053; part of the
   // coverage-record data model). Mirrors
@@ -73,13 +52,6 @@ domain catalog {
     approvedAt?: timestamp
   }
 
-  mapping CoveragePolicyJson for CoveragePolicy @ 1 {
-    json {
-      windowMinutes as "window_minutes"
-      approvedBy as "approved_by"
-      approvedAt as "approved_at"
-    }
-  }
 
   // Registered observability asset (table catalog.observability_assets, migration 053; part of
   // the coverage-record data model). Mirrors coverage.rs AssetRow.
@@ -95,17 +67,6 @@ domain catalog {
     updatedAt: timestamp
   }
 
-  mapping ObservabilityAssetJson for ObservabilityAsset @ 1 {
-    json {
-      externalId as "external_id"
-      owningComponent as "owning_component"
-      serviceId as "service_id"
-      ownerKind as "owner_kind"
-      ownerId as "owner_id"
-      registeredAt as "registered_at"
-      updatedAt as "updated_at"
-    }
-  }
 
   // Coverage gap of a service item or a critical journey (table catalog.coverage_gaps,
   // migration 053; part of the coverage-record data model). Mirrors coverage.rs GapRow.
@@ -126,21 +87,6 @@ domain catalog {
     updatedAt: timestamp
   }
 
-  mapping CoverageGapJson for CoverageGap @ 1 {
-    json {
-      serviceId as "service_id"
-      journeyId as "journey_id"
-      remediationOwnerKind as "remediation_owner_kind"
-      remediationOwnerId as "remediation_owner_id"
-      dueDate as "due_date"
-      reviewDate as "review_date"
-      acceptanceApprover as "acceptance_approver"
-      acceptanceRationale as "acceptance_rationale"
-      closedReason as "closed_reason"
-      createdAt as "created_at"
-      updatedAt as "updated_at"
-    }
-  }
 
   // Material provider (table catalog.providers, migration 056; part of the provider-record data
   // model). Mirrors services/catalog-service/src/providers.rs ProviderRow.
@@ -157,15 +103,6 @@ domain catalog {
     updatedAt: timestamp
   }
 
-  mapping ProviderJson for Provider @ 1 {
-    json {
-      contractRef as "contract_ref"
-      contractOwnerKind as "contract_owner_kind"
-      contractOwnerId as "contract_owner_id"
-      createdAt as "created_at"
-      updatedAt as "updated_at"
-    }
-  }
 
   // A function of a service or journey that depends on a provider (table
   // catalog.provider_dependencies, migration 056). An unregistered provider has no providerId.
@@ -179,14 +116,6 @@ domain catalog {
     function: string
   }
 
-  mapping ProviderDependencyJson for ProviderDependency @ 1 {
-    json {
-      providerId as "provider_id"
-      providerName as "provider_name"
-      serviceId as "service_id"
-      journeyId as "journey_id"
-    }
-  }
 
   // A confirmed service-to-service dependency (table catalog.service_dependencies, migration
   // 096; part of the coverage-record data model). An observed-but-unconfirmed edge is never
@@ -200,12 +129,4 @@ domain catalog {
     confirmedAt: timestamp
   }
 
-  mapping ServiceDependencyJson for ServiceDependency @ 1 {
-    json {
-      dependentServiceId as "dependent_service_id"
-      dependsOnServiceId as "depends_on_service_id"
-      confirmedBy as "confirmed_by"
-      confirmedAt as "confirmed_at"
-    }
-  }
 }

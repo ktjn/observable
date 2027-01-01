@@ -16,10 +16,4 @@ domain admin {
     joinedAt: timestamp
   }
 
-  mapping MemberJson for Member @ 1 {
-    json {
-      userId as "user_id"
-      joinedAt as "joined_at"
-    }
-  }
 }

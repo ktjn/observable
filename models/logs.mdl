@@ -28,19 +28,6 @@ domain logs {
   }
 
   mapping LogRecordJson for LogRecord @ 1 {
-    json {
-      tenantId as "tenant_id"
-      logId as "log_id"
-      timestampUnixNano as "timestamp_unix_nano"
-      observedTimestampUnixNano as "observed_timestamp_unix_nano"
-      severityNumber as "severity_number"
-      severityText as "severity_text"
-      traceId as "trace_id"
-      spanId as "span_id"
-      resourceAttributes as "resource_attributes"
-      serviceName as "service_name"
-      hostId as "host_id"
-    }
     rust {
       timestampUnixNano type "u64"
       observedTimestampUnixNano type "u64"
@@ -74,19 +61,6 @@ domain logs {
   }
 
   mapping LogRowJson for LogRow @ 1 {
-    json {
-      tenantId as "tenant_id"
-      logId as "log_id"
-      timestampUnixNano as "timestamp_unix_nano"
-      observedTimestampUnixNano as "observed_timestamp_unix_nano"
-      severityNumber as "severity_number"
-      severityText as "severity_text"
-      traceId as "trace_id"
-      spanId as "span_id"
-      resourceAttributes as "resource_attributes"
-      serviceName as "service_name"
-      hostId as "host_id"
-    }
     rust {
       tenantId using clickhouse_uuid
       logId using clickhouse_uuid
