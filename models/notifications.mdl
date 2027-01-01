@@ -8,11 +8,17 @@ domain notifications {
   // field-for-field. NotificationChannelItem (the Postgres db row) and
   // CreateChannelRequest are intentionally NOT modeled here (Rust enum(...)
   // emission and json->unknown narrowing).
-  @wire(json.fieldCase: "snake_case")
   entity NotificationChannel @ 1 (additive) {
     @key channelId: uuid
     name: string
     channelType: enum(webhook)
-    config: json
+    config: document
+  }
+
+  mapping NotificationChannelJson for NotificationChannel @ 1 {
+    json {
+      channelId as "channel_id"
+      channelType as "channel_type"
+    }
   }
 }

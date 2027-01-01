@@ -18,41 +18,31 @@
     "verified": false
   },
   "properties": {
-    "tenantId": {
+    "tenant_id": {
       "type": "string",
       "format": "uuid"
     },
-    "traceId": {
+    "trace_id": {
       "type": "string"
     },
-    "spanId": {
+    "span_id": {
       "type": "string",
       "x-modelable-field": {
         "key": true
       }
     },
-    "eventIndex": {
+    "event_index": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u32"
-        }
-      },
       "minimum": 0,
       "maximum": 4294967295
     },
     "name": {
       "type": "string"
     },
-    "timestampUnixNano": {
+    "timestamp_unix_nano": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
     "attributes": {
@@ -61,12 +51,12 @@
     }
   },
   "required": [
-    "tenantId",
-    "traceId",
-    "spanId",
-    "eventIndex",
+    "tenant_id",
+    "trace_id",
+    "span_id",
+    "event_index",
     "name",
-    "timestampUnixNano",
+    "timestamp_unix_nano",
     "attributes"
   ]
 }

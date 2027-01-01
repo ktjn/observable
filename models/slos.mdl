@@ -9,14 +9,12 @@ domain slos {
   // joined with alert_rules/alert_firings for firing/last_fired_at) and the
   // API response shape; it is NOT modeled in Rust here (timestamp -> Rust
   // String gap, Phase 1 backlog item 5).
-  @wire(json.fieldCase: "snake_case")
   entity SloDefinition @ 1 (additive) {
     @key sloId: uuid
     serviceName: string
     environment: string
     sliType: enum(availability)
     target: float
-    @wire(rust.type: "i32")
     windowDays: int constraint { min: 0, max: 2147483647 }
     burnRateFastThreshold: float
     burnRateSlowThreshold: float
@@ -35,5 +33,30 @@ domain slos {
     approvalStatus: enum(draft, approved)
     approvedBy?: uuid
     approvedAt?: timestamp
+  }
+
+  mapping SloDefinitionJson for SloDefinition @ 1 {
+    json {
+      sloId as "slo_id"
+      serviceName as "service_name"
+      sliType as "sli_type"
+      windowDays as "window_days"
+      burnRateFastThreshold as "burn_rate_fast_threshold"
+      burnRateSlowThreshold as "burn_rate_slow_threshold"
+      lastFiredAt as "last_fired_at"
+      createdAt as "created_at"
+      updatedAt as "updated_at"
+      ownerKind as "owner_kind"
+      ownerId as "owner_id"
+      sliOutcome as "sli_outcome"
+      sliScope as "sli_scope"
+      commitmentTier as "commitment_tier"
+      approvalStatus as "approval_status"
+      approvedBy as "approved_by"
+      approvedAt as "approved_at"
+    }
+    rust {
+      windowDays type "i32"
+    }
   }
 }

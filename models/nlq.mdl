@@ -6,7 +6,6 @@ domain nlq {
   // Canonical NLQ query time range. Mirrors libs/domain/src/nlq.rs's
   // NlqTimeRange field-for-field. Shared by NlqIr.time_range and
   // VisualizationFrame.time_range.
-  @wire(json.fieldCase: "snake_case")
   value NlqTimeRange {
     from: string
     to: string
@@ -17,7 +16,6 @@ domain nlq {
   // `enum(...)` — NlqFilterOp's variants serialize as comparison symbols
   // (=, !=, =~, !~, >, >=, <, <=), which are not valid modelable enum
   // identifiers (Phase 1 backlog item 6).
-  @wire(json.fieldCase: "snake_case")
   value NlqFilter {
     field: string
     op: string
@@ -26,7 +24,6 @@ domain nlq {
 
   // Canonical visualization field-role annotation. Mirrors
   // libs/domain/src/visualization.rs's FieldRole field-for-field.
-  @wire(json.fieldCase: "snake_case")
   value FieldRole {
     name: string
     role: enum(time, value, bucket, series, label)
@@ -40,7 +37,6 @@ domain nlq {
   // `signals` is `array<string>` not `array<enum(...))` (Phase 1 backlog
   // item 9 - array<enum(...)> emits invalid TypeScript). Both are added back
   // in apps/frontend/src/api/nlq.ts via interface extension.
-  @wire(json.fieldCase: "snake_case")
   value NlqIr {
     operation: enum(timeseries, rate, irate, increase, histogram, topk, table, distribution, catalog, inventory)
     signals: array<string>
@@ -51,5 +47,13 @@ domain nlq {
     catalogField?: string
     limit?: int
     query?: string
+  }
+
+  mapping NlqIrJson for NlqIr @ 0 {
+    json {
+      groupBy as "group_by"
+      timeRange as "time_range"
+      catalogField as "catalog_field"
+    }
   }
 }

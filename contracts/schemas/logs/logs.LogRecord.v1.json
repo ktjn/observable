@@ -18,98 +18,78 @@
     "verified": false
   },
   "properties": {
-    "tenantId": {
+    "tenant_id": {
       "type": "string",
       "format": "uuid"
     },
-    "logId": {
+    "log_id": {
       "type": "string",
       "format": "uuid",
       "x-modelable-field": {
         "key": true
       }
     },
-    "timestampUnixNano": {
+    "timestamp_unix_nano": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "observedTimestampUnixNano": {
+    "observed_timestamp_unix_nano": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "severityNumber": {
+    "severity_number": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "i32"
-        }
-      },
       "minimum": 0,
       "maximum": 2147483647
     },
-    "severityText": {
+    "severity_text": {
       "type": "string"
     },
     "body": {},
-    "traceId": {
+    "trace_id": {
       "type": "string"
     },
-    "spanId": {
+    "span_id": {
       "type": "string"
     },
     "attributes": {
       "type": "object",
       "additionalProperties": {}
     },
-    "resourceAttributes": {
+    "resource_attributes": {
       "type": "object",
       "additionalProperties": {}
     },
-    "serviceName": {
+    "service_name": {
       "type": "string"
     },
     "environment": {
       "type": "string"
     },
-    "hostId": {
+    "host_id": {
       "type": "string"
     },
     "fingerprint": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     }
   },
   "required": [
-    "tenantId",
-    "logId",
-    "timestampUnixNano",
-    "observedTimestampUnixNano",
-    "severityNumber",
-    "severityText",
+    "tenant_id",
+    "log_id",
+    "timestamp_unix_nano",
+    "observed_timestamp_unix_nano",
+    "severity_number",
+    "severity_text",
     "body",
     "attributes",
-    "resourceAttributes",
-    "serviceName",
+    "resource_attributes",
+    "service_name",
     "environment",
-    "hostId"
+    "host_id"
   ]
 }
