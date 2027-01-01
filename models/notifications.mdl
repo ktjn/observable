@@ -15,10 +15,4 @@ domain notifications {
     config: document
   }
 
-  mapping NotificationChannelJson for NotificationChannel @ 1 {
-    json {
-      channelId as "channel_id"
-      channelType as "channel_type"
-    }
-  }
 }

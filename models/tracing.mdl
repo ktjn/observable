@@ -40,25 +40,6 @@ domain tracing {
   }
 
   mapping SpanJson for Span @ 1 {
-    json {
-      spanId as "span_id"
-      traceId as "trace_id"
-      parentSpanId as "parent_span_id"
-      tenantId as "tenant_id"
-      serviceName as "service_name"
-      serviceNamespace as "service_namespace"
-      serviceVersion as "service_version"
-      operationName as "operation_name"
-      spanKind as "span_kind"
-      startTimeUnixNano as "start_time_unix_nano"
-      endTimeUnixNano as "end_time_unix_nano"
-      durationNs as "duration_ns"
-      statusCode as "status_code"
-      statusMessage as "status_message"
-      resourceAttributes as "resource_attributes"
-      hostId as "host_id"
-      deploymentId as "deployment_id"
-    }
     rust {
       startTimeUnixNano type "u64"
       endTimeUnixNano type "u64"
@@ -97,25 +78,6 @@ domain tracing {
   }
 
   mapping SpanRowJson for SpanRow @ 1 {
-    json {
-      tenantId as "tenant_id"
-      traceId as "trace_id"
-      spanId as "span_id"
-      parentSpanId as "parent_span_id"
-      serviceName as "service_name"
-      serviceNamespace as "service_namespace"
-      serviceVersion as "service_version"
-      operationName as "operation_name"
-      spanKind as "span_kind"
-      startTimeUnixNano as "start_time_unix_nano"
-      endTimeUnixNano as "end_time_unix_nano"
-      durationNs as "duration_ns"
-      statusCode as "status_code"
-      statusMessage as "status_message"
-      resourceAttributes as "resource_attributes"
-      hostId as "host_id"
-      deploymentId as "deployment_id"
-    }
     rust {
       tenantId using clickhouse_uuid
       attributes using clickhouse_string
@@ -144,13 +106,6 @@ domain tracing {
   }
 
   mapping SpanEventJson for SpanEvent @ 1 {
-    json {
-      tenantId as "tenant_id"
-      traceId as "trace_id"
-      spanId as "span_id"
-      eventIndex as "event_index"
-      timestampUnixNano as "timestamp_unix_nano"
-    }
     rust {
       eventIndex type "u32"
       timestampUnixNano type "u64"
@@ -171,13 +126,6 @@ domain tracing {
   }
 
   mapping SpanEventRowJson for SpanEventRow @ 1 {
-    json {
-      tenantId as "tenant_id"
-      traceId as "trace_id"
-      spanId as "span_id"
-      eventIndex as "event_index"
-      timestampUnixNano as "timestamp_unix_nano"
-    }
     rust {
       tenantId using clickhouse_uuid
       attributes using clickhouse_string

@@ -1,0 +1,11 @@
+workspace {
+  // Every declaration's JSON property names are snake_case, matching the
+  // wire JSON the Rust and TypeScript types serialize. Declared once here
+  // rather than as one `as` entry per field; modelable 3.1 resolves a
+  // convention at workspace scope.
+  mapping WorkspaceDefaults {
+    json {
+      naming snake_case
+    }
+  }
+}
