@@ -6,7 +6,8 @@ approval. Procedure and blockers are defined upstream in
 `docs/superpowers/plans/modelable-3.0-consumer-checks-observable.md` in the
 `modelable` repository.
 
-Steps 1 and 2 are complete and recorded below. Step 3 cannot start.
+All three steps are complete. Step 3 was applied on 2027-01-01 against the
+released Modelable 3.0.0; see [step 3](#step-3--apply-against-a-local-30-build).
 
 ## Subject
 
@@ -139,21 +140,45 @@ tracing.Span@1     tracing.SpanEvent@1
 output, still enforced in JSON Schema (`"minimum": 0`), and on Rust it is what
 licenses the `u64` the field narrows to.
 
-Do not downgrade below 2.3.2.
+Do not downgrade below 2.3.2. The pin is now 3.0.0; 2.3.2 remains the floor
+for reading this repository's baseline manifest, and anything below it cannot
+compile this workspace at all.
 
 ## Step 3 — Apply against a local 3.0 build
 
-**Not run.** Blocked upstream, nothing to record.
+**Applied**, on 2027-01-01 against the released Modelable 3.0.0 from PyPI. Every
+blocker recorded here previously is resolved upstream: `migrate --apply` exists
+with per-conversion acceptance keys and all-or-nothing rollback, the inline
+`@wire` to `mapping` conversion covers every form this workspace uses, and 3.0.0
+is released so no local build is needed.
 
-- `modelable migrate --apply` is not implemented; per-difference acceptance
-  binding and all-or-nothing rollback are deferred to a later Modelable slice.
-- No inline `@wire(...)` to `mapping` conversion exists. `migrate --preview`
-  discovers only projection source-block and TOML overlay conversions; this
-  workspace has neither, so preview reports `0 ready, 0 blocked`. That is not
-  evidence the workspace is migration-free — all 52 annotations still require
-  conversion, with no automated path today.
-- No `next` branch exists in `modelable`, so no pinned local 3.0 build can be
-  produced.
+| | |
+|---|---|
+| Modelable version | 3.0.0 (PyPI), pinned in `models/pyproject.toml` |
+| `migrate --preview` | 30 ready, 0 blocked |
+| `migrate --apply` | 30 conversions written, each against its own acceptance key |
+| `validate` afterwards | `OK 11 files valid`, no `MIGRATE` diagnostics |
+| `check-generated-drift.sh` | `All generated artifacts match .mdl files.` |
+| `cargo build --workspace --locked` | passes |
+| `cargo test -p domain -p observable-storage-contracts` | passes |
+
+Ten committed generated files changed. The six Rust files differ only in their
+embedded `SCHEMA_CONTENT_SIGNATURE` — struct fields, serde attributes and
+ClickHouse codecs are untouched. The four JSON Schemas changed their property
+names from camelCase to snake_case, which is the upstream correction described
+below; generated TypeScript did not change at all.
+
+**The camelCase workaround is deleted.** `libs/domain/src/contract_schema_test.rs`
+converted field names to camelCase before validating, purely because the
+json-schema emitter ignored the declaration's field case while the real wire
+JSON was snake_case — `AGENTS.md` said that conversion "should be deleted once
+modelable's json-schema emitter respects the hint". 3.0 respects it, so the
+schemas now declare the names the wire JSON actually uses, and the four contract
+tests validate the serialized form directly.
+
+Not run, and deferred by Modelable's release acceptance: the frontend half of
+this repository's gate. Generated TypeScript does not drift, so no generated
+input to the frontend changed.
 
 ## Findings to raise upstream
 

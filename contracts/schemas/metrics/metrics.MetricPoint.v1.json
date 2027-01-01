@@ -18,71 +18,56 @@
     "verified": false
   },
   "properties": {
-    "tenantId": {
+    "tenant_id": {
       "type": "string",
       "format": "uuid"
     },
-    "metricSeriesId": {
+    "metric_series_id": {
       "type": "string",
       "format": "uuid",
       "x-modelable-field": {
         "key": true
       }
     },
-    "metricName": {
+    "metric_name": {
       "type": "string"
     },
-    "serviceName": {
+    "service_name": {
       "type": "string"
     },
-    "timeUnixNano": {
+    "time_unix_nano": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "startTimeUnixNano": {
+    "start_time_unix_nano": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "valueDouble": {
+    "value_double": {
       "type": "number"
     },
-    "valueInt": {
+    "value_int": {
       "type": "integer",
       "format": "int64"
     },
-    "histogramCount": {
+    "histogram_count": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "histogramSum": {
+    "histogram_sum": {
       "type": "number"
     },
-    "histogramBucketCounts": {
+    "histogram_bucket_counts": {
       "type": "array",
       "items": {
         "type": "integer",
         "format": "int64"
       }
     },
-    "histogramExplicitBounds": {
+    "histogram_explicit_bounds": {
       "type": "array",
       "items": {
         "type": "number"
@@ -90,10 +75,10 @@
     }
   },
   "required": [
-    "tenantId",
-    "metricSeriesId",
-    "metricName",
-    "serviceName",
-    "timeUnixNano"
+    "tenant_id",
+    "metric_series_id",
+    "metric_name",
+    "service_name",
+    "time_unix_nano"
   ]
 }

@@ -9,7 +9,6 @@ domain incidents {
   // IncidentRow (Postgres sqlx::FromRow projection) and
   // IncidentDetailResponse (join + timeline aggregation) are NOT modeled
   // here (timestamp -> Rust String gap, Phase 1 backlog item 5).
-  @wire(json.fieldCase: "snake_case")
   entity Incident @ 1 (additive) {
     @key incidentId: uuid
     title: string
@@ -20,16 +19,31 @@ domain incidents {
     triggeredByRuleId?: uuid
   }
 
+  mapping IncidentJson for Incident @ 1 {
+    json {
+      incidentId as "incident_id"
+      triggeredAt as "triggered_at"
+      resolvedAt as "resolved_at"
+      triggeredByRuleId as "triggered_by_rule_id"
+    }
+  }
+
   // Canonical incident timeline event. Mirrors
   // services/query-api/src/incidents.rs's IncidentEventItem field-for-field.
   // Uses the `event` model kind (no @key — IncidentEventItem has no natural
   // unique field, and `event`/`value` kinds are the only ones that forbid
   // @key per modelable's semantic validation).
-  @wire(json.fieldCase: "snake_case")
   event IncidentEvent @ 1 (additive) {
     eventTime: timestamp
     eventType: string
     actor: string
     message?: string
+  }
+
+  mapping IncidentEventJson for IncidentEvent @ 1 {
+    json {
+      eventTime as "event_time"
+      eventType as "event_type"
+    }
   }
 }

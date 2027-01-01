@@ -10,7 +10,6 @@ domain alerts {
   // sqlx::FromRow projections), and CreateRuleRequest/SilenceRequest/
   // UpdateRunbookRequest (request bodies) are NOT modeled here (timestamp ->
   // Rust String gap, Phase 1 backlog item 5).
-  @wire(json.fieldCase: "snake_case")
   entity AlertRule @ 1 (additive) {
     @key ruleId: uuid
     name: string
@@ -31,10 +30,22 @@ domain alerts {
     ownerId?: uuid
   }
 
+  mapping AlertRuleJson for AlertRule @ 1 {
+    json {
+      ruleId as "rule_id"
+      metricName as "metric_name"
+      lastFiredAt as "last_fired_at"
+      notificationChannels as "notification_channels"
+      autoTriggerIncident as "auto_trigger_incident"
+      serviceName as "service_name"
+      ownerKind as "owner_kind"
+      ownerId as "owner_id"
+    }
+  }
+
   // Canonical alert firing entity. Mirrors
   // services/query-api/src/alerts.rs's FiringItem field-for-field. Embedded
   // as AlertRuleDetailResponse.firings (hand-written, see above).
-  @wire(json.fieldCase: "snake_case")
   entity Firing @ 1 (additive) {
     @key firingId: uuid
     state: enum(pending, active, resolved, suppressed)
@@ -42,5 +53,14 @@ domain alerts {
     occurredAt: timestamp
     resolvedAt?: timestamp
     suppressedByRuleName?: string
+  }
+
+  mapping FiringJson for Firing @ 1 {
+    json {
+      firingId as "firing_id"
+      occurredAt as "occurred_at"
+      resolvedAt as "resolved_at"
+      suppressedByRuleName as "suppressed_by_rule_name"
+    }
   }
 }

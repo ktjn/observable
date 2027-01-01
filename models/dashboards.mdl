@@ -6,7 +6,6 @@ domain dashboards {
   // Canonical dashboard panel layout. Mirrors the {x, y, w, h} shape of
   // services/query-api/src/dashboards.rs's DashboardPanelItem.layout
   // (serde_json::Value in Rust, always this shape in practice).
-  @wire(json.fieldCase: "snake_case")
   value DashboardPanelLayout {
     x: int
     y: int
@@ -21,7 +20,6 @@ domain dashboards {
   // 5m/15m/30m/1h/3h/12h start with digits), and `filters`/`time_range` are
   // `json` (no union/oneof construct for the 3-way DashboardPanelTimeRange
   // discriminated union).
-  @wire(json.fieldCase: "snake_case")
   value DashboardPanel {
     panelId: uuid
     title: string
@@ -29,11 +27,21 @@ domain dashboards {
     queryKind?: enum(logs, traces, metrics)
     service?: string
     preset?: string
-    filters: json
+    filters: document
     queryText?: string
     content?: string
     layout: DashboardPanelLayout
-    timeRange: json
+    timeRange: document
+  }
+
+  mapping DashboardPanelJson for DashboardPanel @ 0 {
+    json {
+      panelId as "panel_id"
+      panelKind as "panel_kind"
+      queryKind as "query_kind"
+      queryText as "query_text"
+      timeRange as "time_range"
+    }
   }
 
   // Canonical dashboard summary entity. Mirrors
@@ -43,12 +51,18 @@ domain dashboards {
   // UpdateDashboardRequest, and DashboardExportPanel/DashboardExport (export
   // file format) are NOT modeled here (timestamp -> Rust String gap, Phase 1
   // backlog item 5).
-  @wire(json.fieldCase: "snake_case")
   entity Dashboard @ 1 (additive) {
     @key dashboardId: uuid
     name: string
     visibility: enum(public, private)
     panels: array<DashboardPanel>
     createdAt: timestamp
+  }
+
+  mapping DashboardJson for Dashboard @ 1 {
+    json {
+      dashboardId as "dashboard_id"
+      createdAt as "created_at"
+    }
   }
 }

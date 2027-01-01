@@ -6,7 +6,6 @@ domain catalog {
   // Canonical catalog service record. Mirrors services/catalog-service/src/api.rs ServiceRow
   // field-for-field (table catalog.services, migration 048; tenant_id stays server-side). Aliases, owners and outcomes are child records of
   // the same aggregate and are returned on the service detail.
-  @wire(json.fieldCase: "snake_case")
   entity BusinessService @ 1 (additive) {
     @key id: uuid
     businessName: string
@@ -23,10 +22,21 @@ domain catalog {
     updatedAt: timestamp
   }
 
+  mapping BusinessServiceJson for BusinessService @ 1 {
+    json {
+      businessName as "business_name"
+      operationalName as "operational_name"
+      supportRoute as "support_route"
+      operatedBy as "operated_by"
+      operatorProviderId as "operator_provider_id"
+      createdAt as "created_at"
+      updatedAt as "updated_at"
+    }
+  }
+
   // Critical customer journey (table catalog.journeys, migration 051). Mirrors
   // services/catalog-service/src/journeys.rs JourneyRow field-for-field; ordered service links
   // live in catalog.journey_services and are returned on the journey detail.
-  @wire(json.fieldCase: "snake_case")
   entity CriticalJourney @ 1 (additive) {
     @key id: uuid
     name: string
@@ -41,10 +51,20 @@ domain catalog {
     updatedAt: timestamp
   }
 
+  mapping CriticalJourneyJson for CriticalJourney @ 1 {
+    json {
+      inScope as "in_scope"
+      scopeRationale as "scope_rationale"
+      ownerKind as "owner_kind"
+      ownerId as "owner_id"
+      createdAt as "created_at"
+      updatedAt as "updated_at"
+    }
+  }
+
   // Coverage policy per criticality (table catalog.coverage_policies, migration 053; part of the
   // coverage-record data model). Mirrors
   // services/catalog-service/src/coverage.rs PolicyRow; approval is withdrawn on every change.
-  @wire(json.fieldCase: "snake_case")
   entity CoveragePolicy @ 1 (additive) {
     @key criticality: enum(critical, high, standard, low)
     items: array<string>
@@ -53,9 +73,16 @@ domain catalog {
     approvedAt?: timestamp
   }
 
+  mapping CoveragePolicyJson for CoveragePolicy @ 1 {
+    json {
+      windowMinutes as "window_minutes"
+      approvedBy as "approved_by"
+      approvedAt as "approved_at"
+    }
+  }
+
   // Registered observability asset (table catalog.observability_assets, migration 053; part of
   // the coverage-record data model). Mirrors coverage.rs AssetRow.
-  @wire(json.fieldCase: "snake_case")
   entity ObservabilityAsset @ 1 (additive) {
     @key externalId: string
     kind: enum(alert_rule, objective, dashboard, proactive_check, health_rule, runbook)
@@ -68,9 +95,20 @@ domain catalog {
     updatedAt: timestamp
   }
 
+  mapping ObservabilityAssetJson for ObservabilityAsset @ 1 {
+    json {
+      externalId as "external_id"
+      owningComponent as "owning_component"
+      serviceId as "service_id"
+      ownerKind as "owner_kind"
+      ownerId as "owner_id"
+      registeredAt as "registered_at"
+      updatedAt as "updated_at"
+    }
+  }
+
   // Coverage gap of a service item or a critical journey (table catalog.coverage_gaps,
   // migration 053; part of the coverage-record data model). Mirrors coverage.rs GapRow.
-  @wire(json.fieldCase: "snake_case")
   entity CoverageGap @ 1 (additive) {
     @key id: uuid
     serviceId?: uuid
@@ -88,9 +126,24 @@ domain catalog {
     updatedAt: timestamp
   }
 
+  mapping CoverageGapJson for CoverageGap @ 1 {
+    json {
+      serviceId as "service_id"
+      journeyId as "journey_id"
+      remediationOwnerKind as "remediation_owner_kind"
+      remediationOwnerId as "remediation_owner_id"
+      dueDate as "due_date"
+      reviewDate as "review_date"
+      acceptanceApprover as "acceptance_approver"
+      acceptanceRationale as "acceptance_rationale"
+      closedReason as "closed_reason"
+      createdAt as "created_at"
+      updatedAt as "updated_at"
+    }
+  }
+
   // Material provider (table catalog.providers, migration 056; part of the provider-record data
   // model). Mirrors services/catalog-service/src/providers.rs ProviderRow.
-  @wire(json.fieldCase: "snake_case")
   entity Provider @ 1 (additive) {
     @key id: uuid
     name: string
@@ -104,10 +157,19 @@ domain catalog {
     updatedAt: timestamp
   }
 
+  mapping ProviderJson for Provider @ 1 {
+    json {
+      contractRef as "contract_ref"
+      contractOwnerKind as "contract_owner_kind"
+      contractOwnerId as "contract_owner_id"
+      createdAt as "created_at"
+      updatedAt as "updated_at"
+    }
+  }
+
   // A function of a service or journey that depends on a provider (table
   // catalog.provider_dependencies, migration 056). An unregistered provider has no providerId.
   // Mirrors providers.rs DependencyRow.
-  @wire(json.fieldCase: "snake_case")
   entity ProviderDependency @ 1 (additive) {
     @key id: uuid
     providerId?: uuid
@@ -117,16 +179,33 @@ domain catalog {
     function: string
   }
 
+  mapping ProviderDependencyJson for ProviderDependency @ 1 {
+    json {
+      providerId as "provider_id"
+      providerName as "provider_name"
+      serviceId as "service_id"
+      journeyId as "journey_id"
+    }
+  }
+
   // A confirmed service-to-service dependency (table catalog.service_dependencies, migration
   // 096; part of the coverage-record data model). An observed-but-unconfirmed edge is never
   // stored as this entity -- it is recomputed live from telemetry topology on each read.
   // Mirrors a future dependencies.rs ServiceDependencyRow.
-  @wire(json.fieldCase: "snake_case")
   entity ServiceDependency @ 1 (additive) {
     @key id: uuid
     dependentServiceId: uuid
     dependsOnServiceId: uuid
     confirmedBy: uuid
     confirmedAt: timestamp
+  }
+
+  mapping ServiceDependencyJson for ServiceDependency @ 1 {
+    json {
+      dependentServiceId as "dependent_service_id"
+      dependsOnServiceId as "depends_on_service_id"
+      confirmedBy as "confirmed_by"
+      confirmedAt as "confirmed_at"
+    }
   }
 }

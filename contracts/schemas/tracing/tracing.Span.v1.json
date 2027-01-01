@@ -18,35 +18,35 @@
     "verified": false
   },
   "properties": {
-    "spanId": {
+    "span_id": {
       "type": "string",
       "x-modelable-field": {
         "key": true
       }
     },
-    "traceId": {
+    "trace_id": {
       "type": "string"
     },
-    "parentSpanId": {
+    "parent_span_id": {
       "type": "string"
     },
-    "tenantId": {
+    "tenant_id": {
       "type": "string",
       "format": "uuid"
     },
-    "serviceName": {
+    "service_name": {
       "type": "string"
     },
-    "serviceNamespace": {
+    "service_namespace": {
       "type": "string"
     },
-    "serviceVersion": {
+    "service_version": {
       "type": "string"
     },
-    "operationName": {
+    "operation_name": {
       "type": "string"
     },
-    "spanKind": {
+    "span_kind": {
       "type": "string",
       "enum": [
         "INTERNAL",
@@ -56,37 +56,22 @@
         "CONSUMER"
       ]
     },
-    "startTimeUnixNano": {
+    "start_time_unix_nano": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "endTimeUnixNano": {
+    "end_time_unix_nano": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "durationNs": {
+    "duration_ns": {
       "type": "integer",
       "format": "int64",
-      "x-modelable-wire": {
-        "rust": {
-          "type": "u64"
-        }
-      },
       "minimum": 0
     },
-    "statusCode": {
+    "status_code": {
       "type": "string",
       "enum": [
         "UNSET",
@@ -94,49 +79,49 @@
         "ERROR"
       ]
     },
-    "statusMessage": {
+    "status_message": {
       "type": "string"
     },
     "attributes": {
       "type": "object",
       "additionalProperties": {}
     },
-    "resourceAttributes": {
+    "resource_attributes": {
       "type": "object",
       "additionalProperties": {}
     },
     "environment": {
       "type": "string"
     },
-    "hostId": {
+    "host_id": {
       "type": "string"
     },
     "workload": {
       "type": "string"
     },
-    "deploymentId": {
+    "deployment_id": {
       "type": "string"
     }
   },
   "required": [
-    "spanId",
-    "traceId",
-    "tenantId",
-    "serviceName",
-    "serviceNamespace",
-    "serviceVersion",
-    "operationName",
-    "spanKind",
-    "startTimeUnixNano",
-    "endTimeUnixNano",
-    "durationNs",
-    "statusCode",
-    "statusMessage",
+    "span_id",
+    "trace_id",
+    "tenant_id",
+    "service_name",
+    "service_namespace",
+    "service_version",
+    "operation_name",
+    "span_kind",
+    "start_time_unix_nano",
+    "end_time_unix_nano",
+    "duration_ns",
+    "status_code",
+    "status_message",
     "attributes",
-    "resourceAttributes",
+    "resource_attributes",
     "environment",
-    "hostId",
+    "host_id",
     "workload",
-    "deploymentId"
+    "deployment_id"
   ]
 }
