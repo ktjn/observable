@@ -2,8 +2,8 @@
 //
 // GET    /v1/tenants                  — list tenants (bootstrap, no tenant-auth)
 // GET    /v1/tenants/:id/environments — list environments for a tenant (bootstrap)
-// GET    /v1/tenants/:id/config       — get tenant retention and quota config (requires admin)
-// PUT    /v1/tenants/:id/config       — update tenant retention and quota config (requires admin)
+// GET    /v1/tenants/:id/config       — get tenant ingest quota (requires admin)
+// PUT    /v1/tenants/:id/config       — update tenant ingest quota (requires admin)
 // DELETE /v1/tenants/:id              — hard-purge the tenant: telemetry, control, then auth (requires admin)
 
 use crate::AdminServiceAppState;
@@ -41,14 +41,35 @@ pub struct EnvironmentListResponse {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TenantConfigResponse {
     pub tenant_id: Uuid,
-    pub retention_days: u16,
     pub ingest_quota_per_sec: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct UpdateTenantConfigRequest {
-    pub retention_days: u16,
     pub ingest_quota_per_sec: u32,
+}
+
+impl<'de> Deserialize<'de> for UpdateTenantConfigRequest {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct Payload {
+            ingest_quota_per_sec: Option<u32>,
+            #[serde(flatten)]
+            extra: std::collections::HashMap<String, serde::de::IgnoredAny>,
+        }
+
+        let payload = Payload::deserialize(deserializer)?;
+        if payload.extra.contains_key("retention_days") {
+            return Err(serde::de::Error::custom(
+                "retention_days has been retired. Retention is set per signal across the deployment",
+            ));
+        }
+        Ok(Self {
+            ingest_quota_per_sec: payload
+                .ingest_quota_per_sec
+                .ok_or_else(|| serde::de::Error::missing_field("ingest_quota_per_sec"))?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,9 +203,9 @@ pub async fn handle_get_tenant_config(
         return Err(StatusCode::FORBIDDEN);
     }
 
-    let row = sqlx::query_as::<_, (i32, i32)>(
+    let quota = sqlx::query_scalar::<_, i32>(
         r#"
-        SELECT retention_days, ingest_quota_per_sec
+        SELECT ingest_quota_per_sec
         FROM tenants
         WHERE id = $1
         "#,
@@ -200,13 +221,12 @@ pub async fn handle_get_tenant_config(
 
     Ok(Json(TenantConfigResponse {
         tenant_id,
-        retention_days: row.0 as u16,
-        ingest_quota_per_sec: row.1 as u32,
+        ingest_quota_per_sec: quota as u32,
     }))
 }
 
 /// PUT /v1/tenants/:id/config
-/// Updates retention_days and ingest_quota_per_sec. Requires tenant_admin.
+/// Updates ingest_quota_per_sec. Requires tenant_admin.
 pub async fn handle_update_tenant_config(
     Extension(ctx): Extension<TenantContext>,
     State(state): State<AdminServiceAppState>,
@@ -218,17 +238,15 @@ pub async fn handle_update_tenant_config(
         return Err(StatusCode::FORBIDDEN);
     }
 
-    let row = sqlx::query_as::<_, (i32, i32)>(
+    let quota = sqlx::query_scalar::<_, i32>(
         r#"
         UPDATE tenants
-        SET retention_days = $1,
-            ingest_quota_per_sec = $2,
+        SET ingest_quota_per_sec = $1,
             updated_at = NOW()
-        WHERE id = $3
-        RETURNING retention_days, ingest_quota_per_sec
+        WHERE id = $2
+        RETURNING ingest_quota_per_sec
         "#,
     )
-    .bind(payload.retention_days as i32)
     .bind(payload.ingest_quota_per_sec as i32)
     .bind(tenant_id)
     .fetch_optional(&state.db)
@@ -241,8 +259,7 @@ pub async fn handle_update_tenant_config(
 
     Ok(Json(TenantConfigResponse {
         tenant_id,
-        retention_days: row.0 as u16,
-        ingest_quota_per_sec: row.1 as u32,
+        ingest_quota_per_sec: quota as u32,
     }))
 }
 

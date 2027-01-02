@@ -7,6 +7,8 @@ const TENANT_ID = "00000000-0000-0000-0000-000000000002";
 function buildUsageReportResponse(overrides?: Partial<Record<string, unknown>>) {
   return {
     tenant_id: TENANT_ID,
+    retention_days: 90,
+    ingest_quota_per_sec: 500,
     from: "2026-05-22T08:00:00.000Z",
     to: "2026-05-22T14:00:00.000Z",
     telemetry_summary: {
@@ -112,7 +114,9 @@ test("renders the tenant usage report for the admin overview", async () => {
   expect(quotaPosture).toBeInTheDocument();
   const quotaSection = quotaPosture.closest("section");
   if (!quotaSection) throw new Error("Expected Quota posture section");
-  expect(within(quotaSection).getByText("Retention window")).toBeInTheDocument();
+  expect(within(quotaSection).getByText("Ingest quota")).toBeInTheDocument();
+  expect(within(quotaSection).getByText("500 req/s")).toBeInTheDocument();
+  expect(within(quotaSection).queryAllByText(/retention|90 days/i)).toHaveLength(0);
   expect(within(quotaSection).queryByText("Cost index")).not.toBeInTheDocument();
 
   const envScope = screen.getByRole("heading", { name: "Environment scope" });
@@ -412,6 +416,14 @@ test("supports billing period selector and CSV usage report export", async () =>
 
   fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
   expect(createObjectUrlSpy).toHaveBeenCalledTimes(1);
+  const csv = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(createObjectUrlSpy.mock.calls[0][0] as Blob);
+  });
+  expect(csv).toContain('"ingest_quota_per_sec","500"');
+  expect(csv).not.toContain("retention_days");
   expect(screen.getByText(/Usage report exported/i)).toBeInTheDocument();
 
   createObjectUrlSpy.mockRestore();

@@ -386,7 +386,7 @@ async fn get_tenant_usage_report_scopes_to_tenant_and_interval() {
     assert_eq!(response.status(), StatusCode::OK);
     let body = response_body_json(response.into_body()).await;
     assert_eq!(body["tenant_id"], tenant.to_string());
-    assert_eq!(body["retention_days"], 30);
+    assert!(body.get("retention_days").is_none());
     assert_eq!(body["ingest_quota_per_sec"], 100);
     assert_eq!(body["telemetry_summary"]["spans"], 1);
     assert_eq!(body["telemetry_summary"]["logs"], 1);
@@ -447,7 +447,7 @@ async fn get_tenant_usage_report_cardinality_diagnostics_and_custom_quota() {
     let (pg, _pg_container) = start_postgres().await;
     let tenant_id = Uuid::new_v4();
 
-    // Insert tenant with custom retention and ingest quota
+    // Insert tenant with a legacy retention value and custom ingest quota
     sqlx::query(
         "INSERT INTO tenants (id, name, retention_days, ingest_quota_per_sec) \
          VALUES ($1, 'cardinality-diagnostics-tenant', 45, 500)",
@@ -559,7 +559,7 @@ async fn get_tenant_usage_report_cardinality_diagnostics_and_custom_quota() {
 
     // Check tenant config posture
     assert_eq!(body["tenant_id"], tenant_id.to_string());
-    assert_eq!(body["retention_days"], 45);
+    assert!(body.get("retention_days").is_none());
     assert_eq!(body["ingest_quota_per_sec"], 500);
 
     // Check cardinality diagnostics

@@ -49,7 +49,6 @@ pub struct UsageReportResponse {
     pub tenant_id: Uuid,
     pub from: DateTime<Utc>,
     pub to: DateTime<Utc>,
-    pub retention_days: u16,
     pub ingest_quota_per_sec: u32,
     pub telemetry_summary: UsageTelemetrySummary,
     pub control_plane_summary: UsageControlPlaneSummary,
@@ -158,21 +157,15 @@ async fn fetch_top_cardinality_metrics(
         .collect())
 }
 
-async fn query_tenant_posture(db: &sqlx::PgPool, tenant_id: Uuid) -> (u16, u32) {
-    let row: Option<(i32, i32)> = sqlx::query_as(
-        "SELECT retention_days, ingest_quota_per_sec \
-         FROM tenants \
-         WHERE id = $1",
-    )
-    .bind(tenant_id)
-    .fetch_optional(db)
-    .await
-    .unwrap_or(None);
-
-    match row {
-        Some((ret, quota)) => (ret.max(0) as u16, quota.max(0) as u32),
-        None => (30, 100),
-    }
+async fn query_tenant_quota(db: &sqlx::PgPool, tenant_id: Uuid) -> u32 {
+    sqlx::query_scalar::<_, i32>("SELECT ingest_quota_per_sec FROM tenants WHERE id = $1")
+        .bind(tenant_id)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(100)
+        .max(0) as u32
 }
 
 async fn query_pg_usage(
@@ -289,7 +282,7 @@ pub async fn get_tenant_usage_report(
         top_cardinality_metrics,
     };
 
-    let (retention_days, ingest_quota_per_sec) = query_tenant_posture(&state.db, tenant_id).await;
+    let ingest_quota_per_sec = query_tenant_quota(&state.db, tenant_id).await;
     let control_plane_summary = query_pg_usage(&state.db, tenant_id, query.from, query.to).await?;
     let estimated_cost_index = cost_index(&telemetry_summary, &control_plane_summary);
 
@@ -297,7 +290,6 @@ pub async fn get_tenant_usage_report(
         tenant_id,
         from: query.from,
         to: query.to,
-        retention_days,
         ingest_quota_per_sec,
         telemetry_summary,
         control_plane_summary,

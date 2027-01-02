@@ -240,13 +240,8 @@ export function BillingReportPage() {
 
       {data && telemetry && control && (
         <>
-          <Panel title="Quota posture" eyebrow="Limits & Retention">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard
-                label="Retention window"
-                value={data.retention_days != null ? `${data.retention_days} days` : "—"}
-                tone="info"
-              />
+          <Panel title="Quota posture" eyebrow="Limits and activity">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <MetricCard
                 label="Ingest quota"
                 value={data.ingest_quota_per_sec != null ? `${data.ingest_quota_per_sec} req/s` : "—"}

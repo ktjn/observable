@@ -12,7 +12,13 @@ Observability data has a high temporal value decay. Recent data is queried frequ
 
 ## Decision
 
-The platform will implement a **multi-tiered retention strategy**:
+### Deployed policy
+
+ClickHouse applies deployment-wide event-time TTLs of 14 days for spans, span events and metric points, and 60 days for logs. Metric series metadata has no TTL. The storage writer may shorten the span window to 3–14 days across all tenants. Deletion is asynchronous.
+
+The tenant configuration and usage APIs omit the historical PostgreSQL `retention_days` field. Clients must send quota-only updates. Requests carrying the retired field return 422 and leave the quota unchanged. Existing column values remain inert.
+
+### Future tiering model
 1.  **Hot Tier (3–14 days):** Stored in ClickHouse on NVMe/SSD for full-fidelity, low-latency querying.
 2.  **Warm Tier (15–60 days):** Stored in ClickHouse using disk-based storage or object-storage-backed tables with partial rollups.
 3.  **Cold Tier (2–12 months):** Compressed archives stored in S3/Object Storage.
