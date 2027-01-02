@@ -8,6 +8,11 @@ infraSetup:
   iggy:
     enabled: true
     stream: observable
+    messageExpiry: 1day
+    maxTopicSize: 64MiB
+    legacyMaxTopicSize: 1GiB
+    segmentSize: 8MiB
+    topics: {}
 
 selfObservability:
   mode: "self"

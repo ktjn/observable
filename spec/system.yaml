@@ -1523,6 +1523,8 @@ requirements:
       - "Unauthenticated browser sessions are redirected to OIDC login unless accessing a valid share token"
       - "All UI telemetry queries bind the active session tenant_id"
 
+  # Helm queue retention (ADR-050) bounds replay. Delivery during consumer
+  # outages beyond the expiry or size limit remains an assurance gap (#1157).
   - id: req-ingest-delivery
     version: "0.1.0"
     target: ingest-otlp

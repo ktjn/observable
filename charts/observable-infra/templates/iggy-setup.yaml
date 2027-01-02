@@ -5,6 +5,9 @@ kind: Job
 metadata:
   name: iggy-setup
   namespace: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade,post-rollback
+    helm.sh/hook-delete-policy: before-hook-creation
 spec:
   backoffLimit: 5
   template:
@@ -101,25 +104,36 @@ spec:
               ensure_topic() {
                 topic="$1"
                 durability="$2"
-                if ! iggy_cmd topic get "$IGGY_STREAM" "$topic" 2>&1 | grep -q "| Topic id"; then
-                  if [ "$durability" = "persisted" ]; then
-                    iggy_cmd topic create \
-                      --durability persisted \
-                      --consumer-offset-durability persisted \
-                      "$IGGY_STREAM" "$topic" 1 none
-                  else
-                    iggy_cmd topic create "$IGGY_STREAM" "$topic" 1 none
+                expiry="$3"
+                max_size="$4"
+                if info=$(iggy_cmd topic get "$IGGY_STREAM" "$topic" 2>&1) && echo "$info" | grep -q "| Topic id"; then
+                  if echo "$info" | grep -Eq 'segment_size +\| +1073741824 '; then
+                    max_size="$5"
                   fi
+                  iggy_cmd topic update "$IGGY_STREAM" "$topic" --max-topic-size "$max_size" --message-expiry "$expiry"
+                else
+                  iggy_cmd topic create --durability "$durability" --consumer-offset-durability "$durability" \
+                    --max-topic-size "$max_size" --set "segment_size=$6" "$IGGY_STREAM" "$topic" 1 none "$expiry"
                 fi
               }
 
-              ensure_topic "telemetry.raw.v1" "persisted"
-              ensure_topic "telemetry.normalized.v1" "persisted"
-              ensure_topic "deployment.markers.v1" "replicated"
-              ensure_topic "change.markers.v1" "replicated"
-              ensure_topic "health.transitions.v1" "replicated"
-              ensure_topic "alerting.state.v1" "replicated"
-              ensure_topic "telemetry.watermarks.v1" "replicated"
+              {{- $setup := .Values.infraSetup.iggy }}
+              {{- $persisted := list "telemetry.raw.v1" "telemetry.normalized.v1" }}
+              {{- $replicated := list "deployment.markers.v1" "change.markers.v1" "health.transitions.v1" "alerting.state.v1" "telemetry.watermarks.v1" }}
+              {{- range $topic := concat $persisted $replicated }}
+              {{- $limits := index ($setup.topics | default dict) $topic | default dict }}
+              {{- $expiry := $limits.messageExpiry | default $setup.messageExpiry | default "1day" }}
+              {{- $size := $limits.maxTopicSize | default $setup.maxTopicSize | default "64MiB" }}
+              {{- $legacy := $limits.legacyMaxTopicSize | default $setup.legacyMaxTopicSize | default "1GiB" }}
+              {{- $segment := $setup.segmentSize | default "8MiB" }}
+              {{- range $value := list $expiry $size $legacy $segment }}
+              {{- if not (regexMatch "^[1-9][0-9]*[A-Za-z]+$" (toString $value)) }}
+              {{- fail (printf "Iggy topic %s requires positive limits with units" $topic) }}
+              {{- end }}
+              {{- end }}
+              ensure_topic {{ $topic | quote }} {{ ternary "persisted" "replicated" (has $topic $persisted) | quote }} \
+                {{ $expiry | quote }} {{ $size | quote }} {{ $legacy | quote }} {{ $segment | quote }}
+              {{- end }}
 
               ensure_user() {
                 username="$1"

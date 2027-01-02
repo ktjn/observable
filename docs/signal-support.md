@@ -79,7 +79,9 @@ These are known situations where data may be lost or degraded:
 2. **Apache Iggy unavailability** during ingestion causes data to be rejected (fail-closed).
    The ingest gateway does not buffer or retry.
 3. **ClickHouse unavailability** causes the storage writer to stop consuming from the queue.
-   Data remains in Apache Iggy until configured `message_expiry` is reached (unlimited by default).
+   Helm applies a one-day expiry and a 64 MiB retention target per new Iggy topic.
+   Cleanup can discard unread sealed segments. Recovery replays only the remaining messages.
+   See [queue sizing and upgrades](capacity-recovery.md#2-apache-iggy-queue-buffer-storage).
 4. **Retention** is governed by ClickHouse TTL settings. No built-in tiered storage or
    archival is provided in 0.1.
 
