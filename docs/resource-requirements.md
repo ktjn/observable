@@ -72,7 +72,7 @@ excluding infrastructure).
 |-----------|--------------|-----------|
 | ClickHouse | Span, log, and metric volume | Configurable via `RETENTION_*` env vars on storage-writer; default is no automatic deletion |
 | PostgreSQL | Tenant config, API keys, dashboards, alerts | Grows slowly; typically <1 GB |
-| Apache Iggy | In-flight telemetry queue | Configurable per-topic `message_expiry` (`iggy topic update ... --message-expiry`); default unlimited (no automatic expiry) |
+| Apache Iggy | In-flight telemetry queue | Helm defaults to one day and 64 MiB per new topic. Allow for [cleanup lag and legacy segments](capacity-recovery.md#2-apache-iggy-queue-buffer-storage). Compose defaults to unlimited. |
 
 Plan ClickHouse disk based on expected ingestion rate. As a rough guide:
 ~1000 spans/sec sustained produces approximately 1-2 GB/day of compressed
