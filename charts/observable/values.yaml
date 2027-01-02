@@ -440,6 +440,7 @@ gateway:
 
 # Migration job settings (pre-install / pre-upgrade Helm hook).
 migrations:
+  metricSeriesWritesStopped: false
   # BackoffLimit for the migration Job before Helm marks the hook failed.
   backoffLimit: 3
   # ConfigMap names that must exist before helm install.
