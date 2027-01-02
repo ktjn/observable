@@ -11,16 +11,22 @@ import TraceSearch, { TraceContextSidebar } from "./TraceSearch";
 const FIXED_TO_MS = 1_700_100_000_000;
 const FIXED_FROM_MS = FIXED_TO_MS - 60 * 60 * 1000;
 
-vi.mock("../hooks/useGlobalDateRange", () => ({
-  useGlobalDateRange: vi.fn(() => ({
-    preset: "1h",
-    fromMs: FIXED_FROM_MS,
-    toMs: FIXED_TO_MS,
-    setPreset: vi.fn(),
-    setCustomRange: vi.fn(),
-    clearCustomRange: vi.fn(),
-  })),
-}));
+vi.mock("../hooks/useGlobalDateRange", async () => {
+  const { useState } = await import("react");
+  return {
+    useGlobalDateRange: () => {
+      const [range, setRange] = useState<{ fromMs: number; toMs: number } | null>(null);
+      return {
+        preset: range ? null : "1h",
+        fromMs: range?.fromMs ?? FIXED_FROM_MS,
+        toMs: range?.toMs ?? FIXED_TO_MS,
+        setPreset: vi.fn(),
+        setCustomRange: (fromMs: number, toMs: number) => setRange({ fromMs, toMs }),
+        clearCustomRange: () => setRange(null),
+      };
+    },
+  };
+});
 
 /** NLQ trace row returned by execute_trace_query */
 const nlqTraceRows = [
@@ -175,6 +181,33 @@ test("renders a visible trace histogram from search results when histogram bucke
   const traceBar = histogram.querySelector("[title*='Traces: 1']");
 
   expect(traceBar).toBeInTheDocument();
+});
+
+test("filters traces by histogram bucket selection and shows range notice", async () => {
+  const { submitNlqQuery } = await import("../api/nlq");
+  const start = FIXED_FROM_MS + 60_000;
+  const end = start + 60_000;
+  vi.mocked(fetchTraceHistogram).mockResolvedValueOnce({
+    buckets: [{ start_ms: start, end_ms: end, count: 7 }],
+  });
+  renderTraceSearch();
+
+  const histogram = await screen.findByRole("region", { name: "Trace volume histogram" });
+  expect(within(histogram).queryByRole("button", { name: "Reset zoom" })).not.toBeInTheDocument();
+  const bucket = await within(histogram).findByRole("button", { name: /Zoom to .+, 7 total/ });
+  fireEvent.keyDown(bucket, { key: "Enter" });
+
+  const timeRange = { from: String(start * 1_000_000), to: String(end * 1_000_000) };
+  await waitFor(() =>
+    expect(submitNlqQuery).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ base_ir: expect.objectContaining({ time_range: timeRange }) }),
+    ),
+  );
+  expect(within(histogram).getByRole("button", { name: "Reset zoom" })).toBeVisible();
+  const label = (ms: number) =>
+    new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  expect(within(histogram).getByText(`Count (traces) · ${label(start)}–${label(end)}`)).toBeVisible();
 });
 
 test("selecting a trace opens context sidebar that scrolls internally", async () => {
