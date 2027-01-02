@@ -2,6 +2,65 @@ use storage_writer::spans::insert_spans;
 use uuid::Uuid;
 
 #[tokio::test]
+async fn metric_series_upgrade_preserves_existing_hosts_and_survives_replay() {
+    let root = test_support::clickhouse::root_client().await;
+    let database = format!("metrics_{}", Uuid::new_v4().simple());
+    root.query(&format!("CREATE DATABASE {database}"))
+        .execute()
+        .await
+        .unwrap();
+    let ch = root.with_database(&database);
+    let schema = include_str!("../../../migrations/clickhouse/003_create_metrics.sql");
+    for statement in schema.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        ch.query(&statement.replace("observable.", &format!("{database}.")))
+            .execute()
+            .await
+            .unwrap();
+    }
+    ch.query("SYSTEM STOP MERGES metric_series")
+        .execute()
+        .await
+        .unwrap();
+    let tenant = Uuid::new_v4();
+    for host in ["a", "b"] {
+        ch.query("INSERT INTO metric_series (tenant_id, metric_series_id, metric_name, metric_type, resource_attributes, service_name)
+                  SELECT ?, generateUUIDv4(), 'memory', 'gauge', ?, 'checkout'")
+            .bind(tenant)
+            .bind(serde_json::json!({"host.name": host}).to_string())
+            .execute()
+            .await
+            .unwrap();
+    }
+    let table_uuid = async || {
+        ch.query("SELECT toString(uuid) FROM system.tables WHERE database = ? AND name = 'metric_series'")
+            .bind(&database)
+            .fetch_one::<String>()
+            .await
+            .unwrap()
+    };
+    let original = table_uuid().await;
+    test_support::clickhouse::apply_migrations_in(&database).await;
+    let upgraded = table_uuid().await;
+    assert_ne!(original, upgraded);
+    test_support::clickhouse::apply_migrations_in(&database).await;
+    assert_eq!(upgraded, table_uuid().await);
+    ch.query("OPTIMIZE TABLE metric_series FINAL")
+        .execute()
+        .await
+        .unwrap();
+    let resources = ch
+        .query("SELECT resource_attributes FROM metric_series ORDER BY resource_attributes")
+        .fetch_all::<String>()
+        .await
+        .unwrap();
+    assert_eq!(resources, [r#"{"host.name":"a"}"#, r#"{"host.name":"b"}"#]);
+    ch.query(&format!("DROP DATABASE {database}"))
+        .execute()
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn inserts_all_telemetry_tables_and_deduplicates_retries() {
     let ch = test_support::clickhouse::shared_client().await;
 

@@ -829,6 +829,91 @@ async fn metric_list_orders_by_series_count_desc_not_alphabetically() {
 }
 
 #[tokio::test]
+async fn metric_group_points_keep_resource_series_distinct_across_merges() {
+    let (ch, _container) = start_clickhouse().await;
+    let tenant: Uuid = DEV_TENANT_ID.parse().unwrap();
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64;
+    let name = "system.memory.usage";
+    let host_a = Uuid::new_v4();
+    for (owner, id, resource, value) in [
+        (tenant, host_a, r#"{"host.name":"a"}"#, 2),
+        (tenant, Uuid::new_v4(), r#"{"host.name":"b"}"#, 3),
+        (tenant, Uuid::new_v4(), r#"{"host.name":""}"#, 5),
+        (tenant, Uuid::new_v4(), "{}", 7),
+        (Uuid::new_v4(), host_a, r#"{"host.name":"a"}"#, 100),
+    ] {
+        let mut series = make_metric_series(owner, id, name, "/");
+        series.resource_attributes = resource.to_string();
+        insert_metric_series(&ch, series).await;
+        insert_metric_point(&ch, make_metric_point(owner, id, name, ts, value)).await;
+    }
+    ch.query("OPTIMIZE TABLE observable.metric_series FINAL")
+        .execute()
+        .await
+        .unwrap();
+    let mut repeated = make_metric_series(tenant, host_a, name, "/");
+    repeated.resource_attributes = r#"{"host.name":"a"}"#.into();
+    repeated.description = "second export".into();
+    insert_metric_series(&ch, repeated).await;
+
+    let app = build_app(ch).await;
+    let uri = "/v1/metrics/points?metric_name=system.memory.usage&service=checkout&environment=prod&metric_type=sum&unit=1";
+    for (suffix, expected) in [
+        ("", 17.0),
+        ("&resource_key=host.name&resource_value=a", 2.0),
+        ("&resource_key=host.name&resource_value=b", 3.0),
+        ("&resource_key=host.name&resource_value=", 5.0),
+    ] {
+        let request = dev_request("GET", &format!("{uri}{suffix}"));
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = response_body_json(response.into_body()).await;
+        let points = body["points"].as_array().unwrap();
+        assert_eq!(points.len(), 1);
+        assert_eq!(points[0]["value_double"], expected);
+        assert!(points[0].get("resource_value").is_none());
+    }
+    let request = dev_request("GET", &format!("{uri}&group_by_resource=host.name"));
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response_body_json(response.into_body()).await;
+    let points = body["points"].as_array().unwrap();
+    assert_eq!(points.len(), 4);
+    for (point, (resource, value)) in points.iter().zip([
+        (Some(""), 5.0),
+        (Some("a"), 2.0),
+        (Some("b"), 3.0),
+        (None, 7.0),
+    ]) {
+        assert_eq!(
+            point.get("resource_value"),
+            Some(&serde_json::json!(resource))
+        );
+        assert_eq!(point["value_double"], value);
+    }
+    for suffix in [
+        "&resource_key=host.name",
+        "&resource_value=a",
+        "&group_by_resource=",
+    ] {
+        let request = dev_request("GET", &format!("{uri}{suffix}"));
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+    let request = dev_request(
+        "GET",
+        &format!("{uri}&resource_key=host.name&resource_value=%27%20OR%201%3D1%20--"),
+    );
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response_body_json(response.into_body()).await;
+    assert_eq!(body["points"], serde_json::json!([]));
+}
+
+#[tokio::test]
 async fn metric_group_points_sum_label_specific_series_at_same_timestamp() {
     let (ch, _container) = start_clickhouse().await;
     let dev_tenant: Uuid = DEV_TENANT_ID.parse().unwrap();

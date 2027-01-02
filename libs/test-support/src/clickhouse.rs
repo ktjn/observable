@@ -96,14 +96,21 @@ pub async fn root_client() -> Client {
 pub async fn shared_client() -> Client {
     // Migrations are idempotent (CREATE ... IF NOT EXISTS, MODIFY SETTING), so
     // re-applying them once per process is safe against a shared server.
-    MIGRATED.get_or_init(apply_migrations).await;
+    MIGRATED
+        .get_or_init(|| apply_migrations_in("observable"))
+        .await;
     root_client().await.with_database("observable")
 }
 
-async fn apply_migrations() {
+pub async fn apply_migrations_in(database: &str) {
+    assert!(
+        database
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    );
     let root = root_client().await;
 
-    root.query("CREATE DATABASE IF NOT EXISTS observable")
+    root.query(&format!("CREATE DATABASE IF NOT EXISTS {database}"))
         .execute()
         .await
         .expect("create database");
@@ -123,11 +130,23 @@ async fn apply_migrations() {
     entries.sort_by_key(|e| e.file_name());
 
     for entry in entries {
+        if entry.file_name() == "006_metric_series_identity.sql" {
+            let upgraded = root.query(
+                "SELECT count() FROM system.tables WHERE database = ? AND name = 'metric_series' AND has(splitByString(', ', sorting_key), 'metric_series_id')",
+            )
+            .bind(database)
+            .fetch_one::<u64>()
+            .await
+            .expect("metric series sorting key");
+            if upgraded == 1 {
+                continue;
+            }
+        }
         let sql = std::fs::read_to_string(entry.path()).expect("readable migration");
         for stmt in sql.split(';') {
             let stmt = stmt.trim();
             if !stmt.is_empty() {
-                root.query(stmt)
+                root.query(&stmt.replace("observable.", &format!("{database}.")))
                     .execute()
                     .await
                     .expect("migration statement applied");

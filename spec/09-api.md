@@ -119,7 +119,11 @@ The Query API must support the following patterns required by the Frontend (see 
     optional `service`.
   - `GET /v1/metrics/points` returns tenant-scoped points aggregated across the label/resource
     series for one grouped metric identity. Numeric sum metrics are summed per timestamp; gauges
-    are averaged per timestamp.
+    are averaged per timestamp. Optional `resource_key` and `resource_value` select an exact resource
+    attribute pair. Supply both or neither (400 for partial pairs or empty keys). Optional
+    `group_by_resource` adds `resource_value` to each point and groups by that resource key
+    per timestamp. Missing keys yield null, distinct from an empty string. Keys are literal,
+    including dots. A repeated metadata row contributes each matching point only once.
   - `GET /v1/metrics/{series_id}` returns tenant-scoped points for one metric series, ordered by `time_unix_nano ASC`.
 - **Ingest compatibility**: `POST /v1/metrics` accepts OTLP/HTTP JSON gauges, sums, and explicit histograms. The gRPC MetricsService maps those families into the same internal model and also accepts exponential histograms and summaries.
 - **Series identity**: Metric series IDs are deterministic for a stable tenant, metric name, metric type, point attributes, resource attributes, monotonicity, temporality, service, and environment. Repeated exports for the same series must append points to the same series ID rather than creating a new random series per point.

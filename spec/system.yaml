@@ -507,6 +507,7 @@ capabilities:
       - "Returns tenant-isolated telemetry rows, aggregations, or service dependency graphs"
     invariants:
       - "Every analytical query binds tenant_id as a mandatory predicate"
+      - "Metric group points support an optional exact resource filter and grouping by a literal resource key"
     failure_modes:
       - unauthorized
       - invalid_query_window
@@ -637,6 +638,7 @@ capabilities:
       - "Batches are flushed to ClickHouse MergeTree tables before consumer offsets are committed"
     invariants:
       - "No acknowledged batch is silently lost before durable ClickHouse write"
+      - "Replacement preserves separate deterministic metric series IDs within a tenant"
     failure_modes:
       - clickhouse_write_failed
       - schema_mismatch
@@ -1664,6 +1666,7 @@ requirements:
     category: resilience
     mandatory: true
     criteria:
+      - "Metric series replacement compares tenant ID and deterministic metric series ID so resource-specific series remain distinct after merges"
       - "ClickHouse writes carry deterministic deduplication tokens or ReplacingMergeTree keys so crash-window queue redeliveries do not duplicate visible rows"
       - "Non-replicated telemetry tables enable their deduplication window through a versioned table-settings migration, not a query setting"
       - "Span-derived metrics converge on telemetry.normalized.v1 instead of dual HTTP push"
