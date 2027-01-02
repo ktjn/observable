@@ -74,7 +74,15 @@ for component in "${components[@]}"; do
 
   echo "==> Building ${ref}"
   if [[ "$component" == "web" ]]; then
-    docker buildx build --load --tag "$ref" --label "$label" -f apps/frontend/Dockerfile .
+    if [[ -z "${GH_PKG_TOKEN:-}" ]] && command -v gh >/dev/null 2>&1; then
+      GH_PKG_TOKEN="$(gh auth token 2>/dev/null || true)"
+      export GH_PKG_TOKEN
+    fi
+    if [[ -z "${GH_PKG_TOKEN:-}" ]]; then
+      echo "ERROR: GH_PKG_TOKEN is not set and 'gh auth token' returned empty (needed for @ktjn/* packages)." >&2
+      exit 1
+    fi
+    docker buildx build --load --secret id=gh_pkg_token,env=GH_PKG_TOKEN --tag "$ref" --label "$label" -f apps/frontend/Dockerfile .
   else
     docker buildx build --load --target "$BUILD_TARGET" \
       --build-arg "SERVICE=${package}" --tag "$ref" --label "$label" .

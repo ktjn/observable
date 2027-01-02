@@ -1,8 +1,10 @@
 {{- if and .Values.services.authService.enabled .Values.zitadel.enabled }}
+{{- $zitadelDomain := .Values.zitadel.zitadel.configmapConfig.ExternalDomain | default "localhost" }}
+{{- $zitadelPort := int (.Values.zitadel.zitadel.configmapConfig.ExternalPort | default 8080) }}
 {{- $zitadelBase := printf "http://%s-zitadel:8080" .Release.Name }}
 {{- $zitadelOrigin := include "observable-common.httpOrigin" (dict
-    "domain" .Values.zitadel.zitadel.configmapConfig.ExternalDomain
-    "port" .Values.zitadel.zitadel.configmapConfig.ExternalPort
+    "domain" $zitadelDomain
+    "port" $zitadelPort
 ) }}
 {{- $secretName  := printf "%s-zitadel-client" .Release.Name }}
 # RBAC — allows the bootstrap Job to create/update the client-id Secret.
@@ -87,7 +89,9 @@ spec:
             - name: ZITADEL_BASE
               value: {{ $zitadelOrigin | quote }}
             - name: ZITADEL_CONNECT_TO
-              value: {{ printf "localhost:%v:%s-zitadel:8080" .Values.zitadel.zitadel.configmapConfig.ExternalPort .Release.Name | quote }}
+              value: {{ printf "%s:%d:%s-zitadel:8080" $zitadelDomain $zitadelPort .Release.Name | quote }}
+            - name: ZITADEL_DOMAIN
+              value: {{ $zitadelDomain | quote }}
             - name: ZITADEL_ISSUER
               value: {{ $zitadelOrigin | quote }}
             - name: REDIRECT_URI
@@ -121,7 +125,7 @@ spec:
 
               echo "bootstrap: waiting for Zitadel API ..."
               i=0
-              until curl -sf --connect-to "$ZITADEL_CONNECT_TO" -H "Host: localhost" "$ZITADEL_BASE/debug/healthz" > /dev/null 2>&1; do
+              until curl -sf --connect-to "$ZITADEL_CONNECT_TO" -H "Host: $ZITADEL_DOMAIN" "$ZITADEL_BASE/debug/healthz" > /dev/null 2>&1; do
                 i=$((i+1)); [ $i -ge 90 ] && { echo "bootstrap: timed out waiting for API" >&2; exit 1; }
                 sleep 2
               done
@@ -143,7 +147,7 @@ spec:
                 while true; do
                   _attempt=$((_attempt+1))
                   _body_file=$(mktemp)
-                  if _code=$(curl -sS -o "$_body_file" -w "%{http_code}" -H "Host:localhost" "$@"); then
+                  if _code=$(curl -sS -o "$_body_file" -w "%{http_code}" -H "Host: $ZITADEL_DOMAIN" "$@"); then
                     if [ "$_code" -ge 200 ] && [ "$_code" -lt 300 ]; then
                       cat "$_body_file"
                       rm -f "$_body_file"
@@ -197,7 +201,7 @@ spec:
               echo "bootstrap: token obtained."
 
               # Disable Login V2 so Zitadel uses classic /ui/login bundled in the image.
-              curl -sf --connect-to "$ZITADEL_CONNECT_TO" -H "Host:localhost" -X PUT "$ZITADEL_BASE/v2/features/instance" \
+              curl -sf --connect-to "$ZITADEL_CONNECT_TO" -H "Host: $ZITADEL_DOMAIN" -X PUT "$ZITADEL_BASE/v2/features/instance" \
                 -H "Authorization: Bearer $ACCESS_TOKEN" \
                 -H "Content-Type: application/json" \
                 -d '{"loginV2":{"enabled":false}}' > /dev/null \
@@ -207,7 +211,7 @@ spec:
               # Set admin password.
               USERS_RESP=$(curl_api --connect-to "$ZITADEL_CONNECT_TO" "$ZITADEL_BASE/management/v1/users/_search" \
                 -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
-                -d '{"queries":[{"userNameQuery":{"userName":"admin@observable.localhost","method":"TEXT_QUERY_METHOD_EQUALS"}}]}')
+                -d "{\"queries\":[{\"userNameQuery\":{\"userName\":\"admin@observable.${ZITADEL_DOMAIN}\",\"method\":\"TEXT_QUERY_METHOD_EQUALS\"}}]}")
               ADMIN_USER_ID=$(echo "$USERS_RESP" | jq -r '.result[0].id // empty')
               if [ -n "$ADMIN_USER_ID" ]; then
                 curl_api --connect-to "$ZITADEL_CONNECT_TO" -X POST "$ZITADEL_BASE/management/v1/users/$ADMIN_USER_ID/password" \
