@@ -1,4 +1,4 @@
-// HTTP integration tests for tenant retention configuration and hard-purge workflows:
+// HTTP integration tests for tenant quota configuration and hard-purge workflows:
 //   GET    /v1/tenants/{id}/config
 //   PUT    /v1/tenants/{id}/config
 //   DELETE /v1/tenants/{id}
@@ -95,6 +95,27 @@ async fn test_tenant_config_get_and_update() {
     };
     let app = build_admin_tenants_app(pool.clone(), ctx.clone());
 
+    for payload in [
+        serde_json::json!({"retention_days": 90, "ingest_quota_per_sec": 400}),
+        serde_json::json!({"retention_days": null, "ingest_quota_per_sec": 400}),
+        serde_json::json!({"retention_days": 30}),
+    ] {
+        let request = Request::builder()
+            .method("PUT")
+            .uri(format!("/v1/tenants/{tenant_id}/config"))
+            .header("Content-Type", "application/json")
+            .body(Body::from(payload.to_string()))
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let error = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(
+            std::str::from_utf8(&error)
+                .unwrap()
+                .contains("retention_days")
+        );
+    }
+
     // 1. GET initial config
     let req = Request::builder()
         .method("GET")
@@ -106,12 +127,16 @@ async fn test_tenant_config_get_and_update() {
     let body = resp.into_body().collect().await.unwrap().to_bytes();
     let config: TenantConfigResponse = serde_json::from_slice(&body).unwrap();
     assert_eq!(config.tenant_id, tenant_id);
-    assert_eq!(config.retention_days, 30);
+    assert!(
+        serde_json::from_slice::<serde_json::Value>(&body)
+            .unwrap()
+            .get("retention_days")
+            .is_none()
+    );
     assert_eq!(config.ingest_quota_per_sec, 100);
 
     // 2. PUT updated config
     let update_req_body = serde_json::to_vec(&UpdateTenantConfigRequest {
-        retention_days: 90,
         ingest_quota_per_sec: 500,
     })
     .unwrap();
@@ -125,7 +150,12 @@ async fn test_tenant_config_get_and_update() {
     assert_eq!(resp.status(), StatusCode::OK);
     let body = resp.into_body().collect().await.unwrap().to_bytes();
     let updated: TenantConfigResponse = serde_json::from_slice(&body).unwrap();
-    assert_eq!(updated.retention_days, 90);
+    assert!(
+        serde_json::from_slice::<serde_json::Value>(&body)
+            .unwrap()
+            .get("retention_days")
+            .is_none()
+    );
     assert_eq!(updated.ingest_quota_per_sec, 500);
 
     // 3. GET verify persisted values
@@ -138,8 +168,20 @@ async fn test_tenant_config_get_and_update() {
     assert_eq!(resp.status(), StatusCode::OK);
     let body = resp.into_body().collect().await.unwrap().to_bytes();
     let config2: TenantConfigResponse = serde_json::from_slice(&body).unwrap();
-    assert_eq!(config2.retention_days, 90);
+    assert!(
+        serde_json::from_slice::<serde_json::Value>(&body)
+            .unwrap()
+            .get("retention_days")
+            .is_none()
+    );
     assert_eq!(config2.ingest_quota_per_sec, 500);
+    let historical =
+        sqlx::query_scalar::<_, i32>("SELECT retention_days FROM tenants WHERE id = $1")
+            .bind(tenant_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(historical, 30);
 }
 
 #[tokio::test]

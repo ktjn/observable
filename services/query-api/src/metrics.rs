@@ -46,8 +46,16 @@ struct MetricCatalogRow {
 }
 
 #[derive(Serialize)]
-pub struct MetricPointsResponse {
-    pub points: Vec<MetricPoint>,
+pub struct MetricPointsResponse<T = MetricPoint> {
+    pub points: Vec<T>,
+}
+
+#[derive(Serialize)]
+pub struct GroupedMetricPoint {
+    #[serde(flatten)]
+    point: MetricPoint,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resource_value: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize, clickhouse::Row)]
@@ -62,6 +70,7 @@ struct MetricGroupPointRow {
     value_int: Option<i64>,
     histogram_count: Option<u64>,
     histogram_sum: Option<f64>,
+    resource_value: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -76,6 +85,9 @@ pub struct MetricGroupPointParams {
     pub environment: String,
     pub metric_type: String,
     pub unit: Option<String>,
+    pub resource_key: Option<String>,
+    pub resource_value: Option<String>,
+    pub group_by_resource: Option<String>,
 }
 
 pub async fn list_metrics(
@@ -172,7 +184,14 @@ pub async fn get_metric_group_points(
     State(state): State<AppState>,
     Extension(ctx): Extension<TenantContext>,
     Query(params): Query<MetricGroupPointParams>,
-) -> Result<Json<MetricPointsResponse>, StatusCode> {
+) -> Result<Json<MetricPointsResponse<GroupedMetricPoint>>, StatusCode> {
+    if params.resource_key.is_some() != params.resource_value.is_some()
+        || params.resource_key.as_deref() == Some("")
+        || params.group_by_resource.as_deref() == Some("")
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let grouped = params.group_by_resource.is_some();
     let unit = params.unit.unwrap_or_default();
     let mut cursor = state
         .ch
@@ -198,27 +217,40 @@ pub async fn get_metric_group_points(
                     sum(ifNull(mp.histogram_sum, 0.0)) = 0,
                     NULL,
                     sum(ifNull(mp.histogram_sum, 0.0))
-                ) AS histogram_sum
+                ) AS histogram_sum,
+                if(?, JSONExtract(ms.resource_attributes, ?, 'Nullable(String)'), NULL) AS resource_value
              FROM observable.metric_points mp
-             INNER JOIN observable.metric_series ms
+             INNER JOIN (
+                SELECT tenant_id, metric_series_id, metric_name, service_name,
+                       resource_attributes, environment, metric_type, unit
+                FROM observable.metric_series FINAL
+                WHERE tenant_id = ?
+             ) ms
                 ON ms.tenant_id = mp.tenant_id
                AND ms.metric_series_id = mp.metric_series_id
-             WHERE ms.tenant_id = ?
+             WHERE mp.tenant_id = ?
                AND ms.metric_name = ?
                AND ms.service_name = ?
                AND ms.environment = ?
                AND ms.metric_type = ?
                AND ms.unit = ?
-             GROUP BY mp.tenant_id, mp.time_unix_nano
-             ORDER BY mp.time_unix_nano ASC",
+               AND (NOT ? OR JSONExtract(ms.resource_attributes, ?, 'Nullable(String)') = ?)
+             GROUP BY mp.tenant_id, mp.time_unix_nano, resource_value
+             ORDER BY mp.time_unix_nano ASC, resource_value ASC NULLS LAST",
         )
         .bind(params.metric_type.clone())
+        .bind(grouped)
+        .bind(params.group_by_resource.unwrap_or_default())
+        .bind(ctx.tenant_id)
         .bind(ctx.tenant_id)
         .bind(params.metric_name)
         .bind(params.service)
         .bind(params.environment)
         .bind(params.metric_type)
         .bind(unit)
+        .bind(params.resource_key.is_some())
+        .bind(params.resource_key.unwrap_or_default())
+        .bind(params.resource_value.unwrap_or_default())
         .fetch::<MetricGroupPointRow>()
         .map_err(|e| {
             tracing::error!("ClickHouse query error: {:?}", e);
@@ -236,7 +268,13 @@ pub async fn get_metric_group_points(
     validate_metric_group_point_rows_for_tenant(&rows, ctx.tenant_id)?;
 
     let result_count = rows.len() as i64;
-    let points = rows.into_iter().map(MetricPoint::from).collect();
+    let points = rows
+        .into_iter()
+        .map(|mut row| GroupedMetricPoint {
+            resource_value: grouped.then(|| serde_json::Value::from(row.resource_value.take())),
+            point: row.into(),
+        })
+        .collect();
 
     crate::audit::write(
         &state,

@@ -181,3 +181,117 @@ async fn user_tenants_lists_only_that_users_memberships() {
         StatusCode::SERVICE_UNAVAILABLE
     );
 }
+
+#[tokio::test]
+async fn grant_tenant_membership_grants_role_audits_and_rejects_invalid_requests() {
+    let (db, _guard) = test_support::postgres::isolated_pool().await;
+    let user = Uuid::new_v4();
+    let tenant = Uuid::new_v4();
+    sqlx::query("INSERT INTO auth.users (id, idp_subject, email) VALUES ($1, $2, $3)")
+        .bind(user)
+        .bind("grant-user")
+        .bind("grant-user@example.com")
+        .execute(&db)
+        .await
+        .unwrap();
+
+    let options = db
+        .connect_options()
+        .as_ref()
+        .clone()
+        .username("observable_auth")
+        .password("observable_auth");
+    let scoped = PgPoolOptions::new().connect_with(options).await.unwrap();
+    let app = app(scoped.clone());
+
+    let post_membership = |t: Uuid, body: Value, internal: bool| {
+        let mut r = Request::post(format!("/internal/tenants/{t}/memberships"))
+            .header("content-type", "application/json");
+        if internal {
+            r = r.header("x-internal-token", INTERNAL_TOKEN);
+        }
+        r.body(Body::from(body.to_string())).unwrap()
+    };
+    let call = |req: Request<Body>| {
+        let app = app.clone();
+        async move {
+            let resp = app.oneshot(req).await.unwrap();
+            let status = resp.status();
+            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+
+    let valid = json!({ "user_id": user, "role": "tenant_admin", "actor": format!("user:{user}") });
+    assert_eq!(
+        call(post_membership(tenant, valid.clone(), false)).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        call(post_membership(
+            tenant,
+            json!({ "user_id": user, "role": "superadmin", "actor": "user:1" }),
+            true
+        ))
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(post_membership(
+            tenant,
+            json!({ "user_id": user, "role": "tenant_admin", "actor": "   " }),
+            true
+        ))
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(post_membership(
+            tenant,
+            json!({ "user_id": Uuid::new_v4(), "role": "tenant_admin", "actor": "user:1" }),
+            true
+        ))
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (status, body) = call(post_membership(tenant, valid.clone(), true)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        body,
+        json!({ "tenant_id": tenant, "user_id": user, "role": "tenant_admin" })
+    );
+
+    // Idempotent repeat call
+    let (status2, _) = call(post_membership(tenant, valid, true)).await;
+    assert!(status2.is_success());
+
+    let (get_status, memberships) = call(
+        Request::get(format!("/internal/users/{user}/tenants"))
+            .header("x-internal-token", INTERNAL_TOKEN)
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(get_status, StatusCode::OK);
+    assert_eq!(
+        memberships,
+        json!({ "tenants": [{ "tenant_id": tenant, "role": "tenant_admin" }] })
+    );
+
+    let audit_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM auth.credential_audit_log \
+         WHERE tenant_id = $1 AND action = 'tenant_membership_grant' AND outcome = 'allow'",
+    )
+    .bind(tenant)
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(audit_count >= 1);
+}

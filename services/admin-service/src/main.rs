@@ -237,7 +237,10 @@ async fn main() -> anyhow::Result<()> {
         // Bootstrap endpoints — no tenant-auth required; used to populate the
         // global tenant+environment selector before a scope is chosen. Must stay
         // outside the require_tenant layer above.
-        .route("/v1/tenants", get(tenants::list_tenants))
+        .route(
+            "/v1/tenants",
+            get(tenants::list_tenants).post(tenants::handle_create_tenant),
+        )
         .route(
             "/v1/tenants/{id}/environments",
             get(tenants::list_tenant_environments),

@@ -35,12 +35,10 @@ Use this runbook when a Renovate PR (or manual bump) changes the `apache/iggy` s
    ```bash
    helm upgrade --install observable-infra charts/observable-infra --namespace observable --reuse-values --set iggy.image.tag=<new-tag>
    ```
-6. **Recreate topics.** Rerun the `iggy-setup` provisioning Job to recreate the stream, both telemetry topics with `persisted` durability, and the per-service users:
+6. **Verify provisioning.** Helm runs the `iggy-setup` hook on install and upgrade. Check completion before restarting traffic:
    ```bash
    kubectl wait -n observable --for=condition=ready pod -l app.kubernetes.io/name=iggy --timeout=120s
-   JOB_NAME="iggy-setup-upgrade-$(date +%s)"
-   kubectl create job --from=job/iggy-setup -n observable "$JOB_NAME"
-   kubectl wait -n observable --for=condition=complete "job/$JOB_NAME" --timeout=120s
+   kubectl wait -n observable --for=condition=complete job/iggy-setup --timeout=120s
    ```
 7. **Restart.** Scale ingest, stream-processor, and storage-writer back up (deploy the new `iggy` crate version to these services at the same time, per step 5):
    ```bash

@@ -508,6 +508,7 @@ capabilities:
       - "Returns tenant-isolated telemetry rows, aggregations, or service dependency graphs"
     invariants:
       - "Every analytical query binds tenant_id as a mandatory predicate"
+      - "Metric group points support an optional exact resource filter and grouping by a literal resource key"
     failure_modes:
       - unauthorized
       - invalid_query_window
@@ -535,6 +536,7 @@ capabilities:
       - "Control-plane metadata is persisted atomically in control.* PostgreSQL tables"
     invariants:
       - "Tenant configuration and dashboard ownership remain isolated per tenant_id"
+      - "Tenant configuration and usage omit retention_days. PUT rejects the field with 422. Telemetry follows deployment-wide signal retention (ADR-012)."
     failure_modes:
       - unauthorized
       - tenant_not_found
@@ -638,6 +640,7 @@ capabilities:
       - "Batches are flushed to ClickHouse MergeTree tables before consumer offsets are committed"
     invariants:
       - "No acknowledged batch is silently lost before durable ClickHouse write"
+      - "Replacement preserves separate deterministic metric series IDs within a tenant"
     failure_modes:
       - clickhouse_write_failed
       - schema_mismatch
@@ -941,7 +944,7 @@ data_models:
       histogram_bucket_counts: array<uint64>
       histogram_explicit_bounds: array<float64>
   - id: tenant-config
-    version: "0.1.0"
+    version: "1.0.0"
     owner: observable-control
     namespace: control
     storage_role: observable_control_role
@@ -951,7 +954,6 @@ data_models:
     fields:
       tenant_id: uuid
       slug: string
-      retention_days: uint16
       ingest_quota_per_sec: uint32
       environment_classes: map<string,string>
 
@@ -1522,6 +1524,8 @@ requirements:
       - "Unauthenticated browser sessions are redirected to OIDC login unless accessing a valid share token"
       - "All UI telemetry queries bind the active session tenant_id"
 
+  # Helm queue retention (ADR-050) bounds replay. Delivery during consumer
+  # outages beyond the expiry or size limit remains an assurance gap (#1157).
   - id: req-ingest-delivery
     version: "0.1.0"
     target: ingest-otlp
@@ -1665,6 +1669,7 @@ requirements:
     category: resilience
     mandatory: true
     criteria:
+      - "Metric series replacement compares tenant ID and deterministic metric series ID so resource-specific series remain distinct after merges"
       - "ClickHouse writes carry deterministic deduplication tokens or ReplacingMergeTree keys so crash-window queue redeliveries do not duplicate visible rows"
       - "Non-replicated telemetry tables enable their deduplication window through a versioned table-settings migration, not a query setting"
       - "Span-derived metrics converge on telemetry.normalized.v1 instead of dual HTTP push"

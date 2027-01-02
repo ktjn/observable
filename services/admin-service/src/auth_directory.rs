@@ -83,6 +83,39 @@ impl AuthDirectory {
             .map(|l| l.tenants)
     }
 
+    /// Grants or updates a user's role in a tenant in `auth.user_tenant_roles`.
+    pub async fn grant_tenant_membership(
+        &self,
+        tenant_id: Uuid,
+        user_id: Uuid,
+        role: &str,
+        actor: &str,
+    ) -> Result<(), StatusCode> {
+        let path = format!("/internal/tenants/{tenant_id}/memberships");
+        let unavailable = |reason: &str| {
+            tracing::warn!(reason, %tenant_id, %user_id, "auth tenant membership grant unavailable");
+            StatusCode::SERVICE_UNAVAILABLE
+        };
+        let response = self
+            .client
+            .post(format!("{}{path}", self.auth_url))
+            .header("X-Internal-Token", self.internal_token.as_str())
+            .json(&serde_json::json!({
+                "user_id": user_id,
+                "role": role,
+                "actor": actor,
+            }))
+            .send()
+            .await
+            .map_err(|_| unavailable("request_failed"))?;
+        match response.status() {
+            s if s.is_success() => Ok(()),
+            StatusCode::NOT_FOUND => Err(StatusCode::NOT_FOUND),
+            StatusCode::BAD_REQUEST => Err(StatusCode::BAD_REQUEST),
+            _ => Err(unavailable("auth_refused")),
+        }
+    }
+
     /// Purges the tenant's auth data (sessions, memberships, keys, worker credentials, tenant
     /// policy) and records the purge in auth's audit log. Idempotent.
     pub async fn purge_tenant(

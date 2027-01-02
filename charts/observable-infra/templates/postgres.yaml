@@ -30,6 +30,9 @@ spec:
       postInitSQL:
         # Zitadel's init job creates its own DB role; the app user needs CREATEROLE.
         - ALTER USER {{ .Values.postgresql.auth.username }} CREATEROLE CREATEDB;
+        # CloudNativePG 0.30+ revokes PUBLIC CONNECT on the postgres database;
+        # Zitadel's init job connects to database=postgres to create database=zitadel.
+        - GRANT CONNECT ON DATABASE postgres TO {{ .Values.postgresql.auth.username }};
 ---
 apiVersion: v1
 kind: Service

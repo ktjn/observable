@@ -144,9 +144,23 @@ paths:
         - name: to
           in: query
           schema: { type: string, format: date-time }
+        - name: resource_key
+          in: query
+          description: Literal resource attribute name, supplied with resource_value.
+          schema: { type: string, minLength: 1 }
+        - name: resource_value
+          in: query
+          description: Exact attribute value, supplied with resource_key.
+          schema: { type: string }
+        - name: group_by_resource
+          in: query
+          description: Split each timestamp by this literal resource attribute.
+          schema: { type: string, minLength: 1 }
       responses:
         "200":
-          description: Aggregated points
+          description: Aggregated points. Grouped points include resource_value (null for a missing key).
+        "400":
+          description: Incomplete resource filter or empty resource key
   /v1/topology:
     get:
       summary: Get service topology

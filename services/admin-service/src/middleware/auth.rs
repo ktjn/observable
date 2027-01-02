@@ -61,29 +61,17 @@ pub async fn require_internal_service(req: Request, next: Next) -> Result<Respon
     Ok(next.run(req).await)
 }
 
-pub async fn require_tenant(mut req: Request, next: Next) -> Result<Response, StatusCode> {
-    let auth_service_url = req.extensions().get::<Arc<String>>().cloned();
-    let http_client = req
-        .extensions()
-        .get::<reqwest::Client>()
-        .cloned()
-        .unwrap_or_default();
-
-    let bearer = observable_auth::extract_bearer_token(req.headers()).map_err(StatusCode::from)?;
-    let session_cookie = observable_auth::extract_session_cookie(req.headers());
+pub async fn resolve_tenant_context(
+    http_client: &reqwest::Client,
+    auth_service_url: &str,
+    headers: &axum::http::HeaderMap,
+) -> Result<TenantContext, StatusCode> {
+    let bearer = observable_auth::extract_bearer_token(headers).map_err(StatusCode::from)?;
+    let session_cookie = observable_auth::extract_session_cookie(headers);
 
     if let (Some(token), None) = (bearer.as_ref(), session_cookie.as_ref()) {
-        // API key present, no session cookie. Resolve tenant directly from the key.
-        let auth_url = auth_service_url.as_deref().ok_or_else(|| {
-            tracing::error!("auth_service_url extension missing — misconfigured middleware stack");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
-
-        match verify_api_key_only(&http_client, token.clone(), auth_url).await {
-            Ok(ctx) => {
-                req.extensions_mut().insert(ctx);
-                return Ok(next.run(req).await);
-            }
+        match verify_api_key_only(http_client, token.clone(), auth_service_url).await {
+            Ok(ctx) => return Ok(ctx),
             Err(StatusCode::UNAUTHORIZED) => {}
             Err(e) => return Err(e),
         }
@@ -94,12 +82,25 @@ pub async fn require_tenant(mut req: Request, next: Next) -> Result<Response, St
         StatusCode::UNAUTHORIZED
     })?;
 
-    let auth_url = auth_service_url.ok_or_else(|| {
-        tracing::error!("auth_service_url extension missing — misconfigured middleware stack");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    validate_session(http_client, auth_service_url, &session_token).await
+}
 
-    let ctx = validate_session(&http_client, &auth_url, &session_token).await?;
+pub async fn require_tenant(mut req: Request, next: Next) -> Result<Response, StatusCode> {
+    let auth_service_url = req
+        .extensions()
+        .get::<Arc<String>>()
+        .cloned()
+        .ok_or_else(|| {
+            tracing::error!("auth_service_url extension missing — misconfigured middleware stack");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
+    let http_client = req
+        .extensions()
+        .get::<reqwest::Client>()
+        .cloned()
+        .unwrap_or_default();
+
+    let ctx = resolve_tenant_context(&http_client, &auth_service_url, req.headers()).await?;
     req.extensions_mut().insert(ctx);
     Ok(next.run(req).await)
 }

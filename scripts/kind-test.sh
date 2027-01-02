@@ -549,8 +549,8 @@ if [[ "$DEPLOY_ONLY" == "false" ]]; then
 
     # --- Drill 2: ClickHouse Interruption & Recovery ---
     log "Drill 2: ClickHouse pod disruption and recovery"
-    info "Scaling ClickHouse Deployment to 0 replicas"
-    kubectl scale deployment clickhouse --replicas=0 --namespace "$NAMESPACE"
+    info "Scaling ClickHouse StatefulSet to 0 replicas"
+    kubectl scale statefulset clickhouse --replicas=0 --namespace "$NAMESPACE"
     kubectl wait --for=delete pod -l app=clickhouse --namespace "$NAMESPACE" --timeout=60s || true
 
     info "Verifying query fails or reports degraded state during ClickHouse outage"
@@ -587,9 +587,9 @@ if [[ "$DEPLOY_ONLY" == "false" ]]; then
       info "INFO: ingest returned HTTP $CH_INGEST_STATUS during ClickHouse outage"
     fi
 
-    info "Restoring ClickHouse Deployment to 1 replica"
-    kubectl scale deployment clickhouse --replicas=1 --namespace "$NAMESPACE"
-    kubectl wait deployment/clickhouse --for=condition=Available --namespace "$NAMESPACE" --timeout=120s
+    info "Restoring ClickHouse StatefulSet to 1 replica"
+    kubectl scale statefulset clickhouse --replicas=1 --namespace "$NAMESPACE"
+    kubectl rollout status statefulset/clickhouse --namespace "$NAMESPACE" --timeout=120s
     info "Waiting for storage-writer to drain backlog into ClickHouse"
     sleep 10
 

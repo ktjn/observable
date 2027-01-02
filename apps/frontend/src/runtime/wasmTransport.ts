@@ -17,6 +17,7 @@ import type { TenantRole } from "../api/admin-members";
 import type { CreateDashboardRequest, DashboardExport, UpdateDashboardRequest } from "../api/dashboards";
 import type { NlqRequest } from "../api/nlq";
 import type { NlqLogRow } from "../playground/engineClient";
+import { HttpTransportError } from "./httpTransport";
 
 /**
  * The in-process local-engine transport (ADR-047 §1). Each capability's
@@ -76,10 +77,36 @@ export const wasmTransport: RequestTransport = {
 
 const DEMO_TENANT_ID = "00000000-0000-0000-0000-000000000001";
 const DEMO_TENANT_NAME = "observable";
+const playgroundTenants: Array<{ id: string; name: string }> = [
+  { id: DEMO_TENANT_ID, name: DEMO_TENANT_NAME },
+];
 
 registerWasmRoute("GET", "/v1/tenants", async () => ({
-  tenants: [{ id: DEMO_TENANT_ID, name: DEMO_TENANT_NAME }],
+  tenants: [...playgroundTenants],
 }));
+
+registerWasmRoute("POST", "/v1/tenants", async (_params, route) => {
+  const body = (route.body ?? {}) as {
+    name?: string;
+    retention_days?: number;
+    ingest_quota_per_sec?: number;
+  };
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  if (name.length < 1 || name.length > 64) {
+    throw new HttpTransportError("POST /v1/tenants failed: 422", 422);
+  }
+  if (playgroundTenants.some((t) => t.name.toLowerCase() === name.toLowerCase())) {
+    throw new HttpTransportError("POST /v1/tenants failed: 409", 409);
+  }
+  const created = {
+    id: crypto.randomUUID(),
+    name,
+    retention_days: body.retention_days ?? 30,
+    ingest_quota_per_sec: body.ingest_quota_per_sec ?? 100,
+  };
+  playgroundTenants.push({ id: created.id, name: created.name });
+  return created;
+});
 
 registerWasmRoute("GET", "/v1/tenants/:id/environments", async () => ({
   environments: [{ environment: "production" }, { environment: "staging" }],

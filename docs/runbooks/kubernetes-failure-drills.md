@@ -108,7 +108,7 @@ curl -sf -H "Authorization: Bearer $TOKEN" "$QUERY_URL/v1/traces/$TRACE_ID" | jq
 #### Step 1: Simulate ClickHouse Outage
 Scale down ClickHouse:
 ```bash
-kubectl scale deployment clickhouse --replicas=0 -n "$NAMESPACE"
+kubectl scale statefulset clickhouse --replicas=0 -n "$NAMESPACE"
 kubectl wait --for=delete pod -l app=clickhouse -n "$NAMESPACE" --timeout=60s
 ```
 
@@ -137,8 +137,8 @@ echo "Buffered Ingest HTTP Status: $INGEST_STATUS"
 
 #### Step 4: Restore ClickHouse
 ```bash
-kubectl scale deployment clickhouse --replicas=1 -n "$NAMESPACE"
-kubectl wait deployment/clickhouse --for=condition=Available -n "$NAMESPACE" --timeout=120s
+kubectl scale statefulset clickhouse --replicas=1 -n "$NAMESPACE"
+kubectl rollout status statefulset/clickhouse -n "$NAMESPACE" --timeout=120s
 ```
 
 #### Step 5: Verify Backlog Drain and Data Integrity
