@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { DataFreshness } from "../../components/ui/data-freshness";
+import { Input } from "../../components/ui/input";
 import { MetricCard } from "../../components/ui/metric-card";
 import { LoadingState } from "../../components/ui/loading-state";
 import { ErrorState } from "../../components/ui/error-state";
@@ -13,7 +14,9 @@ import { TablePanel } from "../../components/ui/table-panel";
 import { CopyableText } from "../../components/ui/copy-button";
 import { useAuth } from "../../hooks/useAuth";
 import { useTenantContext } from "../../hooks/useTenantContext";
+import { useTenantSwitch } from "../../hooks/useTenantSwitch";
 import { useRuntime } from "../../hooks/useRuntime";
+import { HttpTransportError } from "../../runtime/httpTransport";
 import { useGlobalDateRange } from "../../hooks/useGlobalDateRange";
 import { useTimeDisplay } from "../../lib/timeDisplay";
 import { AdminSurfaceNav } from "./AdminSurfaceNav";
@@ -31,10 +34,39 @@ type BillingPeriodOption = "global" | "24h" | "7d" | "30d" | "mtd";
 export function BillingReportPage() {
   const { tenantId, tenantName, environment } = useTenantContext();
   const runtime = useRuntime();
+  const queryClient = useQueryClient();
+  const switchToTenant = useTenantSwitch();
   const { fromMs, toMs } = useGlobalDateRange();
   const { format } = useTimeDisplay();
   const [billingPeriod, setBillingPeriod] = useState<BillingPeriodOption>("global");
   const [exportNote, setExportNote] = useState<string | null>(null);
+  const [newTenantName, setNewTenantName] = useState("");
+  const [createTenantError, setCreateTenantError] = useState<string | null>(null);
+  const [createdTenant, setCreatedTenant] = useState<{ id: string; name: string } | null>(null);
+
+  const createTenantMutation = useMutation({
+    mutationFn: (name: string) => runtime.tenants.create({ name }),
+    onSuccess: (created) => {
+      setNewTenantName("");
+      setCreateTenantError(null);
+      setCreatedTenant({ id: created.id, name: created.name });
+      void queryClient.invalidateQueries({ queryKey: ["tenants"] });
+      void queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+    onError: (err: unknown) => {
+      setCreatedTenant(null);
+      const status = err instanceof HttpTransportError ? err.status : undefined;
+      if (status === 409) {
+        setCreateTenantError("A tenant with that name already exists.");
+      } else if (status === 422) {
+        setCreateTenantError("Tenant name must be 1–64 characters.");
+      } else if (status === 403) {
+        setCreateTenantError("Tenant admin role required.");
+      } else {
+        setCreateTenantError("Failed to create tenant.");
+      }
+    },
+  });
 
   const { periodFromMs, periodToMs } = useMemo(() => {
     if (billingPeriod === "global") {
@@ -211,6 +243,48 @@ export function BillingReportPage() {
           {environments.length} environment{environments.length === 1 ? "" : "s"} available in the selected
           tenant.
         </div>
+        {isTenantAdminRole(currentMembership?.role) && (
+          <div className="mt-4 border-t border-[var(--border)] pt-4">
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const trimmed = newTenantName.trim();
+                if (!trimmed) {
+                  setCreateTenantError("Tenant name must be 1–64 characters.");
+                  return;
+                }
+                setCreateTenantError(null);
+                setCreatedTenant(null);
+                createTenantMutation.mutate(trimmed);
+              }}
+            >
+              <Input
+                aria-label="New tenant name"
+                placeholder="e.g. home"
+                value={newTenantName}
+                onChange={(e) => setNewTenantName(e.target.value)}
+                className="w-60"
+              />
+              <Button type="submit" disabled={createTenantMutation.isPending}>
+                {createTenantMutation.isPending ? "Creating…" : "Create tenant"}
+              </Button>
+            </form>
+            {createTenantError && (
+              <p className="mt-2 text-xs text-[var(--danger)]" role="alert">
+                {createTenantError}
+              </p>
+            )}
+            {createdTenant && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs" role="status">
+                <span className="font-medium text-[var(--good)]">Tenant {createdTenant.name} created.</span>
+                <Button variant="secondary" onClick={() => void switchToTenant(createdTenant)}>
+                  Switch to {createdTenant.name}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </Panel>
 
       <Panel title="Environment scope" eyebrow="Discovery">

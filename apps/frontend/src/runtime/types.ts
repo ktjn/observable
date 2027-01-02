@@ -1,6 +1,11 @@
 import type { TraceHistogramResponse, TraceListResponse, TraceResponse } from "../api/traces";
 import type { LogHistogramResponse, LogListResponse } from "../api/logs";
-import type { TenantListResponse, EnvironmentListResponse } from "../api/tenants";
+import type {
+  TenantListResponse,
+  CreateTenantRequest,
+  CreateTenantResponse,
+  EnvironmentListResponse,
+} from "../api/tenants";
 import type { NlqRequest, NlqResponse } from "../api/nlq";
 import type {
   CreateDashboardRequest,
@@ -125,6 +130,7 @@ export interface RuntimeApi {
   };
   tenants: {
     list(): Promise<TenantListResponse>;
+    create(request: CreateTenantRequest): Promise<CreateTenantResponse>;
     listEnvironments(tenantId: string): Promise<EnvironmentListResponse>;
   };
   traces: {

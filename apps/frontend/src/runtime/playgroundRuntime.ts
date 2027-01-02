@@ -3,7 +3,7 @@ import { searchTraces, getTrace, fetchTraceHistogram } from "../api/traces";
 import { playgroundCatalog } from "./playgroundCatalog";
 import type { LogRecord } from "../api/logs";
 import { fetchLogHistogram, searchLogs, getLogContext, tailLogs } from "../api/logs";
-import { listTenants, listEnvironments } from "../api/tenants";
+import { listTenants, createTenant, listEnvironments } from "../api/tenants";
 import type { NlqRequest, NlqResponse, NlqIr, NlqFilter, VisualizationFrame } from "../api/nlq";
 import {
   listDashboards,
@@ -1169,6 +1169,7 @@ export const playgroundRuntime: RuntimeApi = {
   // left here (ADR-047 §1).
   tenants: {
     list: listTenants,
+    create: createTenant,
     listEnvironments,
   },
   // Routes through wasmTransport's /v1/traces* handlers via dispatch()

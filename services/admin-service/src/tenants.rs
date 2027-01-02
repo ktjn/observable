@@ -1,6 +1,7 @@
 // Bootstrap & Tenant management endpoints.
 //
 // GET    /v1/tenants                  — list tenants (bootstrap, no tenant-auth)
+// POST   /v1/tenants                  — create a tenant (requires tenant_admin)
 // GET    /v1/tenants/:id/environments — list environments for a tenant (bootstrap)
 // GET    /v1/tenants/:id/config       — get tenant retention and quota config (requires admin)
 // PUT    /v1/tenants/:id/config       — update tenant retention and quota config (requires admin)
@@ -16,6 +17,22 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct CreateTenantRequest {
+    pub name: String,
+    pub retention_days: Option<u16>,
+    pub ingest_quota_per_sec: Option<u32>,
+    pub owner_user_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CreateTenantResponse {
+    pub id: Uuid,
+    pub name: String,
+    pub retention_days: u16,
+    pub ingest_quota_per_sec: u32,
+}
 
 #[derive(Serialize)]
 pub struct TenantRecord {
@@ -126,6 +143,99 @@ pub async fn list_tenants(
             .map(|(id, name)| TenantRecord { id, name })
             .collect(),
     }))
+}
+
+/// POST /v1/tenants
+/// Creates a new tenant in `control.tenants` and grants `tenant_admin` membership to
+/// `owner_user_id` (or the authenticated session user). Rolls back the tenant row if the
+/// membership grant fails in `auth-service`.
+pub async fn handle_create_tenant(
+    State(state): State<AdminServiceAppState>,
+    Extension(directory): Extension<AuthDirectory>,
+    headers: HeaderMap,
+    Json(payload): Json<CreateTenantRequest>,
+) -> Result<(StatusCode, Json<CreateTenantResponse>), StatusCode> {
+    let ctx = crate::middleware::auth::resolve_tenant_context(
+        &state.http_client,
+        &state.auth_service_url,
+        &headers,
+    )
+    .await?;
+    require_admin(&ctx)?;
+
+    let name = payload.name.trim();
+    if name.is_empty() || name.chars().count() > 64 || name.chars().any(|c| c.is_control()) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let retention_days = payload.retention_days.unwrap_or(30);
+    if !(1..=3650).contains(&retention_days) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let ingest_quota_per_sec = payload.ingest_quota_per_sec.unwrap_or(100);
+    if !(1..=1_000_000).contains(&ingest_quota_per_sec) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    let duplicate: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM tenants WHERE lower(name) = lower($1)")
+            .bind(name)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|e| {
+                tracing::error!(error = ?e, "Failed to check duplicate tenant name");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
+    if duplicate.is_some() {
+        return Err(StatusCode::CONFLICT);
+    }
+
+    let row = sqlx::query_as::<_, (Uuid, String, i32, i32)>(
+        "INSERT INTO tenants (name, retention_days, ingest_quota_per_sec) \
+         VALUES ($1, $2, $3) \
+         RETURNING id, name, retention_days, ingest_quota_per_sec",
+    )
+    .bind(name)
+    .bind(retention_days as i32)
+    .bind(ingest_quota_per_sec as i32)
+    .fetch_one(&state.db)
+    .await
+    .map_err(|e| {
+        tracing::error!(error = ?e, "Failed to insert tenant");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+
+    let created = CreateTenantResponse {
+        id: row.0,
+        name: row.1,
+        retention_days: row.2 as u16,
+        ingest_quota_per_sec: row.3 as u32,
+    };
+
+    if let Some(grant_user_id) = payload.owner_user_id.or(ctx.user_id) {
+        let actor = ctx
+            .user_id
+            .map(|u| format!("user:{u}"))
+            .unwrap_or_else(|| format!("api_key:{}", ctx.tenant_id));
+        if let Err(status) = directory
+            .grant_tenant_membership(created.id, grant_user_id, "tenant_admin", &actor)
+            .await
+        {
+            if let Err(rollback_err) = sqlx::query("DELETE FROM tenants WHERE id = $1")
+                .bind(created.id)
+                .execute(&state.db)
+                .await
+            {
+                tracing::error!(
+                    error = %rollback_err,
+                    tenant_id = %created.id,
+                    "Failed to roll back tenant after membership grant error"
+                );
+            }
+            return Err(status);
+        }
+    }
+
+    Ok((StatusCode::CREATED, Json(created)))
 }
 
 /// GET /v1/tenants/:id/environments

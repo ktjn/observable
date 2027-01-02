@@ -48,7 +48,7 @@ vi.mock("../hooks/useTenantContext", () => ({
 vi.mock("../hooks/useRuntime", () => ({
   useRuntime: () => ({
     mode: "http",
-    tenants: { list: vi.fn(), listEnvironments: vi.fn() },
+    tenants: { list: vi.fn(), create: vi.fn(), listEnvironments: vi.fn() },
   }),
 }));
 
