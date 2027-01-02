@@ -113,4 +113,32 @@ spec:
       port: {{ .Values.services.ingestGateway.platformPort }}
       targetPort: platform
       protocol: TCP
+{{- if (.Values.services.ingestGateway.externalService).enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingest-gateway-external
+  labels:
+    {{- include "observable-common.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingest-gateway
+  {{- with .Values.services.ingestGateway.externalService.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.services.ingestGateway.externalService.type | default "LoadBalancer" }}
+  selector:
+    {{- include "observable-common.selectorLabels" $selectorCtx | nindent 4 }}
+    app.kubernetes.io/component: ingest-gateway
+  ports:
+    - name: otlp-grpc
+      port: {{ .Values.services.ingestGateway.grpcPort }}
+      targetPort: grpc
+      protocol: TCP
+    - name: otlp-http
+      port: {{ .Values.services.ingestGateway.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}
 {{- end }}

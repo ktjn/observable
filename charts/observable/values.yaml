@@ -184,6 +184,10 @@ services:
     grpcPort: 4317
     platformPort: 4321
     replicas: 1
+    externalService:
+      enabled: false
+      type: LoadBalancer
+      annotations: {}
     queueUrl: "iggy://observable_ingest:observable_ingest@iggy:8090"
     queueExistingSecret: ""
     queueExistingSecretKey: "QUEUE_URL"
@@ -433,8 +437,12 @@ gateway:
   enabled: true
   # Existing shared Gateway resource to attach the Zitadel route to.
   name: testbench-gateway
+  namespace: ""
   sectionName: observable
   port: 8080   # browser-facing port used to build ZITADEL_ISSUER
+  frontend:
+    enabled: true
+    hostname: ""  # defaults to gateway.zitadel.hostname when blank
   zitadel:
     hostname: ""    # e.g. "auth.example.com" — omit to match all hostnames
 

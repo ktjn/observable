@@ -1,5 +1,6 @@
 {{- if .Values.gateway.enabled -}}
 {{- $gatewayName := .Values.gateway.name | default "testbench-gateway" -}}
+{{- $gatewayNamespace := .Values.gateway.namespace | default .Release.Namespace -}}
 {{- $gatewaySectionName := .Values.gateway.sectionName | default "observable" -}}
 {{- $zitadelHostname := .Values.gateway.zitadel.hostname -}}
 apiVersion: gateway.networking.k8s.io/v1
@@ -12,7 +13,7 @@ metadata:
 spec:
   parentRefs:
     - name: {{ $gatewayName }}
-      namespace: {{ .Release.Namespace }}
+      namespace: {{ $gatewayNamespace }}
       sectionName: {{ $gatewaySectionName }}
   {{- if $zitadelHostname }}
   hostnames:
@@ -37,7 +38,12 @@ spec:
           requestHeaderModifier:
             set:
               - name: X-Forwarded-Host
-                value: "{{ .Values.zitadel.zitadel.configmapConfig.ExternalDomain }}:{{ .Values.zitadel.zitadel.configmapConfig.ExternalPort }}"
+                {{- $port := int .Values.zitadel.zitadel.configmapConfig.ExternalPort }}
+                {{- if or (eq $port 80) (eq $port 443) }}
+                value: {{ .Values.zitadel.zitadel.configmapConfig.ExternalDomain | quote }}
+                {{- else }}
+                value: "{{ .Values.zitadel.zitadel.configmapConfig.ExternalDomain }}:{{ $port }}"
+                {{- end }}
       backendRefs:
         - name: {{ .Release.Name }}-zitadel
           port: 8080

@@ -9,10 +9,27 @@ instead, so the lock stays the reproducible source of truth.
 
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def render_chart(chart: str, *args: str) -> str:
+    helm = shutil.which("helm")
+    if not helm:
+        raise AssertionError("helm is required for Helm template render tests")
+    result = subprocess.run(
+        [helm, "template", "observable", str(ROOT / "charts" / chart), "--namespace", "observable", *args],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise AssertionError(f"helm template failed: {result.stderr or result.stdout}")
+    return result.stdout
 
 
 class HelmLintDeterminismTests(unittest.TestCase):
@@ -47,6 +64,126 @@ class HelmLintDeterminismTests(unittest.TestCase):
                         chart,
                         f"{lock} pins {version} but {chart_yaml.name} does not declare it",
                     )
+
+
+class HelmChartRenderTests(unittest.TestCase):
+    def test_frontend_route_defaults_and_overrides(self):
+        default_render = render_chart("observable", "-s", "templates/frontend-route.yaml")
+        self.assertIn("kind: HTTPRoute", default_render)
+        self.assertIn("name: observable-frontend", default_render)
+        self.assertIn("name: testbench-gateway", default_render)
+        self.assertIn("namespace: observable", default_render)
+        self.assertIn("sectionName: observable", default_render)
+        self.assertIn("name: frontend", default_render)
+        self.assertIn("port: 80", default_render)
+
+        shared_gateway = render_chart(
+            "observable",
+            "-s",
+            "templates/frontend-route.yaml",
+            "--set",
+            "gateway.name=traefik-gateway",
+            "--set",
+            "gateway.namespace=kube-system",
+            "--set",
+            "gateway.sectionName=web",
+            "--set",
+            "gateway.port=80",
+            "--set",
+            "gateway.zitadel.hostname=observable.example.lan",
+        )
+        self.assertIn("namespace: kube-system", shared_gateway)
+        self.assertIn("sectionName: web", shared_gateway)
+        self.assertIn('"observable.example.lan"', shared_gateway)
+
+        explicit_host = render_chart(
+            "observable",
+            "-s",
+            "templates/frontend-route.yaml",
+            "--set",
+            "gateway.zitadel.hostname=auth.example.lan",
+            "--set",
+            "gateway.frontend.hostname=ui.example.lan",
+        )
+        self.assertIn('"ui.example.lan"', explicit_host)
+        self.assertNotIn('"auth.example.lan"', explicit_host)
+
+        disabled_frontend = render_chart(
+            "observable",
+            "--set",
+            "gateway.frontend.enabled=false",
+        )
+        self.assertNotIn("name: observable-frontend", disabled_frontend)
+        self.assertIn("name: observable-zitadel", disabled_frontend)
+
+        disabled_gateway = render_chart("observable", "--set", "gateway.enabled=false")
+        self.assertNotIn("name: observable-frontend", disabled_gateway)
+        self.assertNotIn("kind: HTTPRoute", disabled_gateway)
+
+    def test_zitadel_route_honors_gateway_namespace_and_standard_ports(self):
+        default_route = render_chart("observable", "-s", "templates/zitadel-route.yaml")
+        self.assertIn("namespace: observable", default_route)
+        self.assertIn('value: "localhost:8080"', default_route)
+
+        lan_route = render_chart(
+            "observable",
+            "-s",
+            "templates/zitadel-route.yaml",
+            "--set",
+            "gateway.namespace=kube-system",
+            "--set",
+            "zitadel.zitadel.configmapConfig.ExternalDomain=observable.example.lan",
+            "--set",
+            "zitadel.zitadel.configmapConfig.ExternalPort=80",
+        )
+        self.assertIn("namespace: kube-system", lan_route)
+        self.assertIn('value: "observable.example.lan"', lan_route)
+        self.assertNotIn("observable.example.lan:80", lan_route)
+
+    def test_zitadel_bootstrap_uses_external_domain(self):
+        rendered = render_chart(
+            "observable",
+            "-s",
+            "templates/zitadel-bootstrap-job.yaml",
+            "--set",
+            "zitadel.zitadel.configmapConfig.ExternalDomain=observable.example.lan",
+            "--set",
+            "zitadel.zitadel.configmapConfig.ExternalPort=80",
+        )
+        self.assertIn('"observable.example.lan:80:observable-zitadel:8080"', rendered)
+        self.assertIn('"observable.example.lan"', rendered)
+        self.assertIn('Host: $ZITADEL_DOMAIN', rendered)
+        self.assertIn('admin@observable.${ZITADEL_DOMAIN}', rendered)
+        self.assertNotIn("Host: localhost", rendered)
+        self.assertNotIn("Host:localhost", rendered)
+        self.assertNotIn("admin@observable.localhost", rendered)
+
+    def test_ingest_gateway_external_service(self):
+        default_render = render_chart("observable", "-s", "templates/ingest-gateway.yaml")
+        self.assertNotIn("name: ingest-gateway-external", default_render)
+
+        enabled_render = render_chart(
+            "observable",
+            "-s",
+            "templates/ingest-gateway.yaml",
+            "--set",
+            "services.ingestGateway.externalService.enabled=true",
+        )
+        self.assertIn("name: ingest-gateway-external", enabled_render)
+        self.assertIn("type: LoadBalancer", enabled_render)
+        ext_docs = [doc for doc in enabled_render.split("\n---\n") if "name: ingest-gateway-external" in doc]
+        self.assertEqual(len(ext_docs), 1)
+        ext_block = ext_docs[0]
+        self.assertIn("name: otlp-grpc", ext_block)
+        self.assertIn("port: 4317", ext_block)
+        self.assertIn("name: otlp-http", ext_block)
+        self.assertIn("port: 4318", ext_block)
+        self.assertNotIn("4321", ext_block)
+        self.assertNotIn("platform", ext_block)
+
+    def test_infra_postgres_grants_connect_on_postgres_db(self):
+        rendered = render_chart("observable-infra", "-s", "templates/postgres.yaml")
+        self.assertIn("GRANT CONNECT ON DATABASE postgres TO observable;", rendered)
 
 
 if __name__ == "__main__":
