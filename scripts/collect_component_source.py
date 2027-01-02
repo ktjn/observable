@@ -20,9 +20,10 @@ from ci_changed_components import ALL_COMPONENTS, RUST_COMPONENTS, closure, load
 ROOT = Path(__file__).resolve().parents[1]
 ALGORITHM = "component-source-v1"
 RECIPES = {
-    "Dockerfile": "81ccccef973009f7bfcd5e821f372a424e771fbbe9c4622dd3284cbf53c0a2ff",
-    "apps/frontend/Dockerfile": "9f73194a145393201269a6b169bdf4911b32e83b663ed236354f7e24466648b8",
+    "Dockerfile": "f24ad7033d3dbde5de835e1fa258de94e61eaa20404e783d8b7c048189550425",
+    "apps/frontend/Dockerfile": "45cfb33ba08e35ebc0c84103dfca8623186dab16403988ca720b24e89afd2bee",
 }
+NPM_CONFIG_SHA256 = "11841bb615eae7123b2568a5b862e38d6e7914eeb4b01f9d891855cff76f0796"
 # The image stage each recipe builds into a deployable component artifact. A
 # `None` target is the recipe's last stage (the frontend serves from nginx).
 RECIPE_TARGETS = {"Dockerfile": "component-runtime", "apps/frontend/Dockerfile": None}
@@ -122,7 +123,9 @@ def _collect(root, component, ref):
         package = json.loads(read_bytes("package.json"))
         if not isinstance(package, dict) or package.get("workspaces") != ["apps/frontend"]:
             raise InvalidSource("unsupported npm workspace layout")
-        selected.update({"package.json", "package-lock.json", "apps/frontend/package.json"})
+        if hashlib.sha256(read_bytes(".npmrc")).hexdigest() != NPM_CONFIG_SHA256:
+            raise InvalidSource("npm registry configuration changed; source selection review required")
+        selected.update({".npmrc", "package.json", "package-lock.json", "apps/frontend/package.json"})
         prefixes = ("apps/frontend/",)
     else:
         read_many(path for path in entries if path.endswith("Cargo.toml"))

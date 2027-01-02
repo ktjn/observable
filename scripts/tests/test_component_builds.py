@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+import subprocess
 import sys
 import unittest
 
@@ -48,6 +49,7 @@ class AffectedComponentTests(unittest.TestCase):
 
     def test_frontend_and_docs(self):
         self.assertAffected(["apps/frontend/src/main.tsx"], ["web"])
+        self.assertAffected([".npmrc"], ["web"])
         self.assertAffected(["docs/architecture.md"], [])
 
     def test_package_mapping_matches_image_builder(self):
@@ -88,6 +90,15 @@ class HelmComponentImageTests(unittest.TestCase):
 
 
 class WorkflowScopeTests(unittest.TestCase):
+    def test_registry_configuration_triggers_frontend_workflow(self):
+        result = subprocess.run(
+            ["bash", "-c", 'git() { echo .npmrc; }; python3() { echo web; }; '
+             'unset GITHUB_OUTPUT; source scripts/ci-changed-surfaces.sh base head'],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+        self.assertIn("frontend=1", result.stdout.splitlines())
+        self.assertIn("backend=0", result.stdout.splitlines())
+
     def test_artifact_build_is_service_scoped(self):
         workflow = (ROOT / ".github/workflows/build.yml").read_text()
         self.assertNotIn("cargo build --release --workspace", workflow)
@@ -99,9 +110,7 @@ class DockerfileComponentStageTests(unittest.TestCase):
 
     `component-builder` builds into a BuildKit cache at /app/target, which only
     exists for the duration of that RUN. The built binary must be copied to a
-    real layer path inside the same RUN (bash by analogy with rust-builder);
-    otherwise component-runtime copies the cargo-chef `cook` dummy binary baked
-    into the cacher layer and every component image exits on start.
+    real layer path inside the same RUN.
     """
 
     def _stage(self, name):

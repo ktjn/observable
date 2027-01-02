@@ -24,7 +24,7 @@ from plan_component_release import DIGEST, matches
 
 REPOSITORIES = {'debian': 'library/debian', 'node': 'library/node', 'nginx': 'library/nginx',
                 'docker/dockerfile': 'docker/dockerfile',
-                'lukemathwalker/cargo-chef': 'lukemathwalker/cargo-chef'}
+                'rust': 'library/rust'}
 REGISTRY = 'registry-1.docker.io'
 AUTHORITY = 'auth.docker.io'
 MANIFEST_TYPES = tuple(media for media in registry.MEDIA_TYPES if media not in registry.INDEX_TYPES)

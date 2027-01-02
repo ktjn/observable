@@ -46,6 +46,7 @@ class SnapshotBuildTests(unittest.TestCase):
         self.prepare('web')
         files = self.tar_contents()
         self.assertIn('apps/frontend/Dockerfile', files)
+        self.assertEqual(files['.npmrc'], self.git('show', 'HEAD:.npmrc').encode() + b'\n')
         self.assertIn('.dockerignore', files)
         self.assertNotIn('Cargo.toml', files)
         self.assertFalse(any(path.startswith('services/') for path in files))

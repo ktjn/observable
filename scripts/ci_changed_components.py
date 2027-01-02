@@ -51,7 +51,7 @@ GLOBAL_RUST_PATHS = {
     "scripts/ci_changed_components.py",
 }
 GLOBAL_RUST_PREFIXES = ("proto/",)
-WEB_PATHS = {"package.json", "package-lock.json"}
+WEB_PATHS = {".npmrc", "package.json", "package-lock.json"}
 WEB_PREFIXES = ("apps/frontend/",)
 
 

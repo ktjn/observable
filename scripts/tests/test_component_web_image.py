@@ -78,7 +78,7 @@ class OfflineImageTests(unittest.TestCase):
         self.assertNotIn('workspace/apps/frontend/ignored.js', contents)
         self.assertEqual(contents['.dockerignore'], b'')
         recipe = contents['Dockerfile.offline'].decode()
-        self.assertIn('# syntax=docker/dockerfile:1.28@sha256:', recipe)
+        self.assertIn('# syntax=docker/dockerfile:1.29@sha256:', recipe)
         runs = [line for line in recipe.splitlines() if line.startswith('RUN ')]
         self.assertTrue(runs)
         self.assertTrue(all(line.startswith('RUN --network=none ') for line in runs))

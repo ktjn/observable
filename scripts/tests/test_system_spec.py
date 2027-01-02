@@ -74,7 +74,9 @@ def parse_spec_blocks(text: str, section: str) -> list[str]:
 
 
 def defines_test(path: Path, selector: str) -> bool:
-    """True if `selector` (test name; `Class::method` for Python) is defined in `path`."""
+    """True when every selected test exists. Rust accepts comma-separated names and Python accepts Class::method."""
+    if path.suffix == ".rs" and "," in selector:
+        return all(defines_test(path, part.strip()) for part in selector.split(","))
     name = selector.split("::")[-1]
     text = path.read_text(encoding="utf-8")
     if path.suffix in (".ts", ".tsx"):
@@ -85,7 +87,28 @@ def defines_test(path: Path, selector: str) -> bool:
     return re.search(pattern, text, re.M) is not None
 
 
+def evidence_timestamp(block: str) -> str | None:
+    match = re.search(r"""^\s*timestamp:\s*(["'])([^"']+)\1\s*$""", block, re.M)
+    return match.group(2) if match else None
+
+
 class SystemSpecConsistencyTests(unittest.TestCase):
+    def test_evidence_timestamps_require_matching_quotes(self):
+        for quote in ["'", '"']:
+            timestamp = "2026-11-14T13:40:00Z"
+            self.assertEqual(evidence_timestamp(f"    timestamp: {quote}{timestamp}{quote}"), timestamp)
+        self.assertIsNone(evidence_timestamp("    timestamp: '2026-11-14T13:40:00Z\""))
+        self.assertIsNone(evidence_timestamp("    timestamp: 2026-11-14T13:40:00Z"))
+
+    def test_every_selector_in_rust_provenance_must_exist(self):
+        path = ROOT / "services/query-api/tests/it/assist_discovery_integration.rs"
+        first = "eligible_incident_with_resolvable_scope_creates_an_investigation"
+        second = "ineligible_severity_creates_no_investigation"
+        self.assertTrue(defines_test(path, f"{first},{second}"))
+        self.assertFalse(defines_test(path, f"{first},missing_test"))
+        self.assertFalse(defines_test(path, f"missing_test,{second}"))
+        self.assertFalse(defines_test(path, f"{first},"))
+
     def test_system_spec_exists_and_matches_root_version(self):
         self.assertTrue(SPEC.is_file(), "spec/system.yaml must exist")
         spec_text = SPEC.read_text(encoding="utf-8")
@@ -226,11 +249,11 @@ class SystemSpecConsistencyTests(unittest.TestCase):
                     defines_test(ROOT / prov_rel, selector),
                     f"Evidence '{eid}' test '{selector}' is not defined in '{prov_rel}'",
                 )
-            tm = re.search(r"^\s*timestamp:\s*\"([^\"]+)\"", block, re.M)
-            self.assertIsNotNone(tm, f"Evidence '{eid}' must declare timestamp")
+            timestamp = evidence_timestamp(block)
+            self.assertIsNotNone(timestamp, f"Evidence '{eid}' must declare timestamp")
             self.assertTrue(
-                iso_regex.match(tm.group(1)),
-                f"Evidence '{eid}' timestamp '{tm.group(1)}' is not valid ISO 8601 UTC",
+                iso_regex.match(timestamp),
+                f"Evidence '{eid}' timestamp '{timestamp}' is not valid ISO 8601 UTC",
             )
 
     def test_system_spec_verification_stage_validation(self):

@@ -24,7 +24,7 @@ class BuildFailed(ValueError):
 
 
 def recipe(evidence,service):
-    builder=next(i['reference'] for i in evidence['images'] if i['stages']==['chef'])
+    builder=next(i['reference'] for i in evidence['images'] if i['stages']==['rust-base'])
     runtime=next(i['reference'] for i in evidence['images'] if i['stages']==['component-runtime'])
     return f"""# syntax={evidence['recipe']['frontend']['reference']}
 FROM {builder} AS build
