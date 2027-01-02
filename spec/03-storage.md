@@ -26,6 +26,8 @@ ClickHouse writes and migrations are owned by `observable-store-clickhouse`; `ob
 
 Telemetry inserts carry deterministic `insert_deduplication_token` query settings. Migration `005_enable_insert_deduplication.sql` enables a table-level `non_replicated_deduplication_window` of 1000 blocks on `spans`, `span_events`, `logs`, `metric_series`, and `metric_points`. The window is not a query setting. Retry deduplication is bounded by the retained block window; it does not establish arbitrary replay or rebatched-message idempotency.
 
+The Compose setup job uses the Helm 26.11 client image because the 26.12 server image lacks Bash. The Compose server stays on 26.12. Its health check runs the native client with deployment credentials from the environment.
+
 Migration 006 rebuilds `metric_series` with the tenant, service, metric name and deterministic series ID as the replacement key. Quiesce writes and allow room for a second copy of the metadata during migration. The exchange retains every surviving series, but metadata already removed by earlier merges requires re-ingestion. The deduplication window starts anew on the rebuilt table. Compose and Helm skip the exchange when the sorting key already includes `metric_series_id`. Before applying any ClickHouse files, both runners check the existing sorting key. A missing table allows a fresh install. A legacy table, even an empty one, requires explicit confirmation that writers have stopped. An already upgraded table keeps its UUID on restart.
 
 ### Upgrade from schema 5 or earlier
