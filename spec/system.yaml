@@ -535,6 +535,7 @@ capabilities:
       - "Control-plane metadata is persisted atomically in control.* PostgreSQL tables"
     invariants:
       - "Tenant configuration and dashboard ownership remain isolated per tenant_id"
+      - "Tenant configuration and usage omit retention_days. PUT rejects the field with 422. Telemetry follows deployment-wide signal retention (ADR-012)."
     failure_modes:
       - unauthorized
       - tenant_not_found
@@ -942,7 +943,7 @@ data_models:
       histogram_bucket_counts: array<uint64>
       histogram_explicit_bounds: array<float64>
   - id: tenant-config
-    version: "0.1.0"
+    version: "1.0.0"
     owner: observable-control
     namespace: control
     storage_role: observable_control_role
@@ -952,7 +953,6 @@ data_models:
     fields:
       tenant_id: uuid
       slug: string
-      retention_days: uint16
       ingest_quota_per_sec: uint32
       environment_classes: map<string,string>
 
