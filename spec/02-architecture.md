@@ -114,7 +114,6 @@ flowchart TB
         ch[(ClickHouse telemetry store)]
         tsdb[(Metrics store or ClickHouse metrics)]
         obj[(Object storage)]
-        authz[(OpenFGA-compatible store)]
     end
 
     web --> api
@@ -125,7 +124,7 @@ flowchart TB
     api --> query
     api --> audit
 
-    identity --> authz
+    identity --> pg
     tenant --> pg
     config --> pg
     audit --> pg
@@ -153,7 +152,7 @@ flowchart TB
 
 **Container responsibilities**
 - **API gateway:** routes public APIs, enforces authentication, applies tenant context, and fronts control/data APIs.
-- **Identity and auth service:** integrates OIDC/SAML, resolves principals, and delegates fine-grained checks to the OpenFGA-compatible store.
+- **Identity and auth service:** integrates OIDC/SAML, resolves principals, and evaluates access against PostgreSQL policies (ADR-041).
 - **Tenant/project/environment service:** owns tenancy metadata, isolation mode, quota, residency, and environment configuration.
 - **Config/schema/dashboard/alert service:** owns mutable product configuration and validates config-as-code inputs.
 - **Audit service:** records credential, config, query, admin, and data access events.

@@ -174,7 +174,6 @@
         "apache/iggy",
         "clickhouse/clickhouse-server",
         "postgres",
-        "openfga/openfga",
         "rabbitmq"
       ],
       "addLabels": ["manual-update", "testcontainers"],

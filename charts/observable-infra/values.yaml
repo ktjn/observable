@@ -82,18 +82,4 @@ iggy:
       memory: 128Mi
     limits:
       cpu: "1"
-      memory: 1Gi
-
-openfga:
-  fullnameOverride: openfga
-  replicaCount: 1
-  datastore:
-    engine: memory
-    applyMigrations: false
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
       memory: 256Mi

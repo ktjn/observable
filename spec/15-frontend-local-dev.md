@@ -140,7 +140,6 @@ export default defineConfig(({ mode }) => {
 | Apache Iggy TCP | 8091 |
 | Apache Iggy HTTP | 13000 |
 | Postgres | 5432 |
-| OpenFGA | 8080 |
 | Control-plane API | 8090 |
 | Vite dev server | 5173 |
 

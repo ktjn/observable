@@ -364,7 +364,6 @@ E2E setup see `spec/15-frontend-local-dev.md`.
 | clickhouse | clickhouse/clickhouse-server | 8123, 9000 | Telemetry store              |
 | iggy       | apache/iggy                  | 8090, 3000 | Durable queue / stream       |
 | postgres   | postgres:16                  | 5432       | Control plane metadata store |
-| openfga    | openfga/openfga              | 8080       | Fine-grained auth store      |
 
 **Application services**
 
@@ -398,7 +397,7 @@ built from `apps/frontend/Dockerfile` and serves static Vite assets through ngin
 
 - `docker compose up` must start cleanly from scratch with no manual seed steps. Setup and migrations are automated via `clickhouse-setup`, `postgres-setup`, and `iggy-setup` containers.
 - Do not bake credentials into `docker-compose.yml`; read all values from environment variables or `.env.local`.
-- Local ports must not conflict across services: ClickHouse 8123/9000, Apache Iggy 8090/3000 (host-mapped 8091/13000), Postgres 5432, OpenFGA 8080, ingest-gateway 4317 (gRPC), 4318 (HTTP/OTLP), 4321 (Platform API), auth-service 4319, storage-writer 4320, alert-evaluator 4322, query-api 8090, frontend 5173.
+- Local ports must not conflict across services: ClickHouse 8123/9000, Apache Iggy 8090/3000 (host-mapped 8091/13000), Postgres 5432, ingest-gateway 4317 (gRPC), 4318 (HTTP/OTLP), 4321 (Platform API), auth-service 4319, storage-writer 4320, alert-evaluator 4322, query-api 8090, frontend 5173.
 - `make dev` must be documented in the repo root README as the single starting point for new contributors.
 
 ### 19.7 Helm Chart Layout and Rollback
@@ -556,7 +555,7 @@ analysis (spec §19.3), replacing this script when that tooling is provisioned.
 - ClickHouse for logs, traces, and metrics by default; VictoriaMetrics/VictoriaLogs benchmark candidates only (ADR-045)
 - object storage
 - OTel Collector distribution
-- Tenant/purpose-aware authorization as a capability; OpenFGA is conditional on demonstrated ReBAC needs (ADR-008)
+- Tenant/purpose-aware authorization as a capability; auth-service uses PostgreSQL policies (ADR-041). OpenFGA adoption requires demonstrated ReBAC needs (ADR-008)
 
 **Frontend**
 - React 19

@@ -213,14 +213,6 @@ validated). No data corruption.
 2. Browser login resumes. Existing sessions remain valid if cookies have not
    expired.
 
-### OpenFGA unavailability
-
-**Symptom:** Admin member-role mutations fail.
-
-**Recovery:**
-1. Restore OpenFGA.
-2. Admin operations resume. Other operations are unaffected.
-
 ### Single service crash
 
 **Symptom:** The crashed service's functionality is unavailable.
