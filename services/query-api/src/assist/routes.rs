@@ -36,7 +36,7 @@ async fn authorized_investigation(
     headers: &HeaderMap,
     tenant_id: Uuid,
     investigation_id: Uuid,
-) -> Result<reads::InvestigationRow, Response> {
+) -> Result<reads::InvestigationRow, Box<Response>> {
     let not_found = || (StatusCode::NOT_FOUND, Json(json!({"error": "not_found"}))).into_response();
 
     let row = reads::get_investigation(pool, tenant_id, investigation_id)
@@ -52,7 +52,7 @@ async fn authorized_investigation(
         .ok_or_else(not_found)?;
 
     let Some(catalog_url) = config.catalog_url.as_deref() else {
-        return Err(not_found());
+        return Err(Box::new(not_found()));
     };
     let forwarded = access::forward_headers(headers);
     match access::service_visible(
@@ -64,7 +64,9 @@ async fn authorized_investigation(
     .await
     {
         access::Visibility::Visible => Ok(row),
-        access::Visibility::NotFound | access::Visibility::CatalogUnavailable => Err(not_found()),
+        access::Visibility::NotFound | access::Visibility::CatalogUnavailable => {
+            Err(Box::new(not_found()))
+        }
     }
 }
 
@@ -165,7 +167,7 @@ pub async fn get_investigation_detail(
     .await
     {
         Ok(row) => row,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
 
     let (triggers, hypotheses) = tokio::join!(
@@ -239,7 +241,7 @@ macro_rules! lifecycle_handler {
                 authorized_investigation(&pool, &config, &headers, tenant.tenant_id, investigation_id)
                     .await
             {
-                return resp;
+                return *resp;
             }
             match $call(&pool, tenant.tenant_id, investigation_id).await {
                 Ok(outcome) => lifecycle_outcome_response(outcome, $state),
@@ -277,7 +279,7 @@ pub async fn takeover_investigation(
     if let Err(resp) =
         authorized_investigation(&pool, &config, &headers, tenant.tenant_id, investigation_id).await
     {
-        return resp;
+        return *resp;
     }
     match lifecycle::takeover(&pool, tenant.tenant_id, investigation_id, new_owner).await {
         Ok(outcome) => lifecycle_outcome_response(outcome, "unchanged"),
@@ -314,7 +316,7 @@ pub async fn list_audit(
     if let Err(resp) =
         authorized_investigation(&pool, &config, &headers, tenant.tenant_id, investigation_id).await
     {
-        return resp;
+        return *resp;
     }
     match reads::list_audit_entries(&pool, tenant.tenant_id, investigation_id).await {
         Ok(items) => Json(json!({ "items": items })).into_response(),

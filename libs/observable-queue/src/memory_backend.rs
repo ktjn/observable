@@ -129,10 +129,10 @@ impl InMemoryBroker {
             .get(topic)
             .ok_or_else(|| QueueError::NotFound(topic.to_string()))?;
         let mut cursors = Vec::with_capacity(info.partitions as usize);
-        for p in 0..info.partitions as usize {
+        for partition in &topic_state.partitions {
             let offset = match start {
                 StartPosition::Earliest => 0,
-                StartPosition::Latest => topic_state.partitions[p].len() as u64,
+                StartPosition::Latest => partition.len() as u64,
             };
             cursors.push(offset);
         }
