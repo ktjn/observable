@@ -56,6 +56,10 @@ pub fn router(state: AuthzState) -> Router {
             axum::routing::get(crate::directory::user_tenants),
         )
         .route(
+            "/internal/tenants/{tenant_id}/memberships",
+            post(crate::directory::grant_tenant_membership),
+        )
+        .route(
             "/internal/tenants/{tenant_id}/purge",
             post(crate::tenant_purge::purge_handler),
         )

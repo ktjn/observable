@@ -463,3 +463,143 @@ test("renders DataFreshness, Refresh button refetches report, and role 'admin' m
   fireEvent.click(refreshBtn);
   await waitFor(() => expect(reportCalls).toBeGreaterThan(before));
 });
+
+test("tenant admin can create a tenant and sees a switch action", async () => {
+  const { fireEvent, waitFor } = await import("@testing-library/react");
+  let postedBody: unknown = null;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "alice@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "tenant_admin" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/v1/tenants") && method === "POST") {
+        postedBody = JSON.parse(String(init?.body ?? "{}"));
+        return new Response(
+          JSON.stringify({
+            id: "00000000-0000-0000-0000-000000000099",
+            name: "home",
+            retention_days: 30,
+            ingest_quota_per_sec: 100,
+          }),
+          { status: 201 },
+        );
+      }
+      if (url.includes("/v1/tenants/") && url.includes("/environments")) {
+        return new Response(JSON.stringify({ environments: [{ environment: "prod" }] }), { status: 200 });
+      }
+      if (url.includes("/v1/tenants/usage-report")) {
+        return new Response(JSON.stringify(buildUsageReportResponse()), { status: 200 });
+      }
+      if (url.includes("/v1/tenants")) {
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+  vi.resetModules();
+  ({ default: App } = await import("../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Admin Console" });
+  const input = await screen.findByLabelText("New tenant name");
+  fireEvent.change(input, { target: { value: "home" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create tenant" }));
+
+  await waitFor(() => expect(postedBody).toEqual({ name: "home" }));
+  expect(await screen.findByText("Tenant home created.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Switch to home" })).toBeInTheDocument();
+});
+
+test("create tenant shows conflict error on 409", async () => {
+  const { fireEvent } = await import("@testing-library/react");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "alice@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "tenant_admin" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/v1/tenants") && method === "POST") {
+        return new Response(JSON.stringify({ error: "conflict" }), { status: 409 });
+      }
+      if (url.includes("/v1/tenants/") && url.includes("/environments")) {
+        return new Response(JSON.stringify({ environments: [{ environment: "prod" }] }), { status: 200 });
+      }
+      if (url.includes("/v1/tenants/usage-report")) {
+        return new Response(JSON.stringify(buildUsageReportResponse()), { status: 200 });
+      }
+      if (url.includes("/v1/tenants")) {
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+  vi.resetModules();
+  ({ default: App } = await import("../App"));
+
+  render(<App />);
+  const input = await screen.findByLabelText("New tenant name");
+  fireEvent.change(input, { target: { value: "home" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create tenant" }));
+
+  expect(await screen.findByText("A tenant with that name already exists.")).toBeInTheDocument();
+});
+
+test("viewer does not see create tenant form", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/v1/auth/me")) {
+        return new Response(
+          JSON.stringify({
+            user_id: "user-1",
+            email: "viewer@example.com",
+            tenants: [{ tenant_id: TENANT_ID, role: "viewer" }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/v1/tenants/") && url.includes("/environments")) {
+        return new Response(JSON.stringify({ environments: [{ environment: "prod" }] }), { status: 200 });
+      }
+      if (url.includes("/v1/tenants/usage-report")) {
+        return new Response(JSON.stringify(buildUsageReportResponse()), { status: 200 });
+      }
+      if (url.includes("/v1/tenants")) {
+        return new Response(JSON.stringify({ tenants: [{ id: TENANT_ID, name: "observable" }] }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ items: [] }), { status: 200 });
+    }),
+  );
+  vi.resetModules();
+  ({ default: App } = await import("../App"));
+
+  render(<App />);
+  await screen.findByRole("heading", { name: "Admin Console" });
+  expect(screen.queryByLabelText("New tenant name")).not.toBeInTheDocument();
+});

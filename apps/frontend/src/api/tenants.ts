@@ -4,8 +4,9 @@
 // no X-Api-Key header is required.  When authenticated via session cookie,
 // the backend filters results by the caller's identity.
 //
-// GET /v1/tenants                  → TenantListResponse
-// GET /v1/tenants/:id/environments → EnvironmentListResponse
+// GET  /v1/tenants                  → TenantListResponse
+// POST /v1/tenants                  → CreateTenantResponse
+// GET  /v1/tenants/:id/environments → EnvironmentListResponse
 
 import { dispatch } from "../runtime/requestTransport";
 
@@ -18,6 +19,19 @@ export interface TenantListResponse {
   tenants: TenantRecord[];
 }
 
+export interface CreateTenantRequest {
+  name: string;
+  retention_days?: number;
+  ingest_quota_per_sec?: number;
+}
+
+export interface CreateTenantResponse {
+  id: string;
+  name: string;
+  retention_days: number;
+  ingest_quota_per_sec: number;
+}
+
 export interface EnvironmentRecord {
   environment: string;
 }
@@ -28,6 +42,14 @@ export interface EnvironmentListResponse {
 
 export async function listTenants(): Promise<TenantListResponse> {
   return dispatch<TenantListResponse>({ method: "GET", path: "/v1/tenants" });
+}
+
+export async function createTenant(request: CreateTenantRequest): Promise<CreateTenantResponse> {
+  return dispatch<CreateTenantResponse>({
+    method: "POST",
+    path: "/v1/tenants",
+    body: request,
+  });
 }
 
 export async function listEnvironments(tenantId: string): Promise<EnvironmentListResponse> {

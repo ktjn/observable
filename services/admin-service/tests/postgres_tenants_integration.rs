@@ -291,3 +291,275 @@ async fn migrations_enforce_schema_ownership_and_zero_cross_schema_fks() {
         "component PostgreSQL login users must inherit schema-scoped permissions and remain isolated"
     );
 }
+
+// ── Tests: POST /v1/tenants ───────────────────────────────────────────────────
+
+fn build_create_tenants_app(pool: PgPool, auth_url: &str) -> Router {
+    let state = AdminServiceAppState {
+        db: pool,
+        ch: clickhouse::Client::default().with_url("http://127.0.0.1:19999"),
+        auth_service_url: auth_url.into(),
+        http_client: reqwest::Client::new(),
+        metrics: Arc::new(observability::AdminServiceMetrics::new()),
+        producer: None,
+        change_producer: None,
+    };
+    Router::new()
+        .route(
+            "/v1/tenants",
+            get(tenants::list_tenants).post(tenants::handle_create_tenant),
+        )
+        .layer(axum::Extension(AuthDirectory::new(
+            auth_url,
+            "test-internal-token",
+            reqwest::Client::new(),
+        )))
+        .with_state(state)
+}
+
+fn post_json(uri: &str, body: Value, cookie: Option<&str>, bearer: Option<&str>) -> Request<Body> {
+    let mut builder = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/json");
+    if let Some(c) = cookie {
+        builder = builder.header("cookie", format!("session={c}"));
+    }
+    if let Some(b) = bearer {
+        builder = builder.header("authorization", format!("Bearer {b}"));
+    }
+    builder.body(Body::from(body.to_string())).unwrap()
+}
+
+async fn mock_session(auth: &MockServer, user_id: uuid::Uuid, role: &str) {
+    let tenant_id = uuid::Uuid::parse_str(DEV_TENANT_ID).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/internal/validate-session"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "user_id": user_id,
+            "tenant_id": tenant_id,
+            "role": role,
+            "environment": "testbench"
+        })))
+        .mount(auth)
+        .await;
+}
+
+#[tokio::test]
+async fn create_tenant_requires_authentication() {
+    let (pool, _container) = start_pool().await;
+    let auth = MockServer::start().await;
+    let app = build_create_tenants_app(pool, &auth.uri());
+
+    let resp = app
+        .oneshot(post_json(
+            "/v1/tenants",
+            serde_json::json!({ "name": "home" }),
+            None,
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn create_tenant_forbids_non_admin() {
+    let (pool, _container) = start_pool().await;
+    let auth = MockServer::start().await;
+    mock_session(&auth, uuid::Uuid::new_v4(), "member").await;
+    let app = build_create_tenants_app(pool, &auth.uri());
+
+    let resp = app
+        .oneshot(post_json(
+            "/v1/tenants",
+            serde_json::json!({ "name": "home" }),
+            Some("tok"),
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn create_tenant_validates_payload() {
+    let (pool, _container) = start_pool().await;
+    let auth = MockServer::start().await;
+    mock_session(&auth, uuid::Uuid::new_v4(), "tenant_admin").await;
+    let app = build_create_tenants_app(pool, &auth.uri());
+
+    for invalid in [
+        serde_json::json!({ "name": "   " }),
+        serde_json::json!({ "name": "a".repeat(65) }),
+        serde_json::json!({ "name": "bad\nname" }),
+        serde_json::json!({ "name": "home", "retention_days": 0 }),
+        serde_json::json!({ "name": "home", "ingest_quota_per_sec": 0 }),
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(post_json("/v1/tenants", invalid, Some("tok"), None))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+#[tokio::test]
+async fn create_tenant_creates_row_and_grants_caller_admin_membership() {
+    let (pool, _container) = start_pool().await;
+    let auth = MockServer::start().await;
+    let user_id = uuid::Uuid::new_v4();
+    mock_session(&auth, user_id, "tenant_admin").await;
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::path_regex(
+            r"^/internal/tenants/[0-9a-f-]+/memberships$",
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+            "tenant_id": uuid::Uuid::new_v4(),
+            "user_id": user_id,
+            "role": "tenant_admin"
+        })))
+        .expect(1)
+        .mount(&auth)
+        .await;
+    let app = build_create_tenants_app(pool.clone(), &auth.uri());
+
+    let resp = app
+        .oneshot(post_json(
+            "/v1/tenants",
+            serde_json::json!({ "name": "  home  " }),
+            Some("tok"),
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_json(resp.into_body()).await;
+    let created_id: uuid::Uuid = body["id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(body["name"], "home");
+    assert_eq!(body["retention_days"], 30);
+    assert_eq!(body["ingest_quota_per_sec"], 100);
+
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM control.tenants WHERE id = $1 AND name = 'home')",
+    )
+    .bind(created_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(exists);
+}
+
+#[tokio::test]
+async fn create_tenant_rejects_duplicate_name_case_insensitively() {
+    let (pool, _container) = start_pool().await;
+    let auth = MockServer::start().await;
+    let user_id = uuid::Uuid::new_v4();
+    mock_session(&auth, user_id, "tenant_admin").await;
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::path_regex(
+            r"^/internal/tenants/[0-9a-f-]+/memberships$",
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+            "tenant_id": uuid::Uuid::new_v4(),
+            "user_id": user_id,
+            "role": "tenant_admin"
+        })))
+        .expect(1)
+        .mount(&auth)
+        .await;
+    let app = build_create_tenants_app(pool, &auth.uri());
+
+    let r1 = app
+        .clone()
+        .oneshot(post_json(
+            "/v1/tenants",
+            serde_json::json!({ "name": "home" }),
+            Some("tok"),
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(r1.status(), StatusCode::CREATED);
+
+    let r2 = app
+        .oneshot(post_json(
+            "/v1/tenants",
+            serde_json::json!({ "name": "HOME" }),
+            Some("tok"),
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(r2.status(), StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn create_tenant_rolls_back_row_when_auth_membership_grant_fails() {
+    let (pool, _container) = start_pool().await;
+    let auth = MockServer::start().await;
+    let user_id = uuid::Uuid::new_v4();
+    mock_session(&auth, user_id, "tenant_admin").await;
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::path_regex(
+            r"^/internal/tenants/[0-9a-f-]+/memberships$",
+        ))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&auth)
+        .await;
+    let app = build_create_tenants_app(pool.clone(), &auth.uri());
+
+    let resp = app
+        .oneshot(post_json(
+            "/v1/tenants",
+            serde_json::json!({ "name": "home-fail" }),
+            Some("tok"),
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM control.tenants WHERE name = 'home-fail')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !exists,
+        "tenant row must be rolled back when auth membership grant fails"
+    );
+}
+
+#[tokio::test]
+async fn create_tenant_with_admin_api_key_works_without_session_user() {
+    let (pool, _container) = start_pool().await;
+    let auth = MockServer::start().await;
+    let tenant_id = uuid::Uuid::parse_str(DEV_TENANT_ID).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/internal/validate"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "tenant_id": tenant_id,
+            "role": "tenant_admin",
+            "environment": "testbench"
+        })))
+        .mount(&auth)
+        .await;
+    let app = build_create_tenants_app(pool.clone(), &auth.uri());
+
+    let resp = app
+        .oneshot(post_json(
+            "/v1/tenants",
+            serde_json::json!({ "name": "home-cli" }),
+            None,
+            Some("admin-api-key"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body = body_json(resp.into_body()).await;
+    assert_eq!(body["name"], "home-cli");
+}
