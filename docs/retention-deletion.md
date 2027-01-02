@@ -4,41 +4,22 @@ This document specifies Observable's retention management, partition compaction 
 
 ---
 
-## 1. Multi-Tier Telemetry Retention in ClickHouse
+## 1. Deployment-wide telemetry retention
 
-Observable manages telemetry retention across two primary mechanisms in ClickHouse:
+| ClickHouse table | Event-time TTL | Additional deletion |
+|---|---|---|
+| `spans` | 14 days from span start | The storage writer deletes spans older than `TRACE_HOT_RETENTION_DAYS` (default 14, clamped to 3–14). |
+| `span_events` | 14 days from event time | Independent of the span worker |
+| `metric_points` | 14 days from point time | Series metadata in `metric_series` has no TTL |
+| `logs` | 60 days from log time | Table TTL |
 
-1. **Table-level TTLs with Automatic Partition Drops**
-   - ClickHouse MergeTree tables use `TTL` clauses on event timestamp columns to discard expired data automatically during background merges.
-   - Partitioning scheme:
-     - `spans`: `PARTITION BY (tenant_id, toYYYYMM(fromUnixTimestamp64Nano(start_time_unix_nano)))`
-     - `span_events`: `PARTITION BY (tenant_id, toYYYYMM(fromUnixTimestamp64Nano(timestamp_unix_nano)))`
-     - `logs`: `PARTITION BY (tenant_id, toYYYYMM(fromUnixTimestamp64Nano(timestamp_unix_nano)))`
-     - `metric_points`: `PARTITION BY (tenant_id, toYYYYMM(fromUnixTimestamp64Nano(time_unix_nano)))`
-     - `metric_series`: `ReplacingMergeTree(created_at) ORDER BY (tenant_id, service_name, metric_name, attributes)`
-   - Hot-tier default retention policies:
-     - Spans & Span Events: 14 days
-     - Logs: 60 days
-     - Metric Points: 14 days
-
-2. **Compaction and Background Merges**
-   - ClickHouse executes background merges periodically based on storage engine settings.
-   - Expired parts are compacted and dropped once all records in the part exceed the table's TTL threshold.
-   - For immediate space reclamation across monthly partitions, operators can issue:
-     ```sql
-     OPTIMIZE TABLE observable.spans FINAL;
-     OPTIMIZE TABLE observable.logs FINAL;
-     OPTIMIZE TABLE observable.metric_points FINAL;
-     ```
+ClickHouse removes expired rows during background merges. The storage writer submits asynchronous span deletions every `RETENTION_CHECK_INTERVAL_SECONDS` (default 3600). A shorter span window can leave events after their parent spans expire. Expiry and physical space reclamation can occur at different times.
 
 ---
 
-## 2. Tenant Retention & Ingest Quota Configuration
+## 2. Tenant ingest quota
 
-Tenant retention parameters are governed by the `tenant-config` model in `spec/system.yaml` and stored in PostgreSQL (`control.tenants`):
-
-- `retention_days`: Desired retention window in days (default: `30`, configurable per tenant).
-- `ingest_quota_per_sec`: Maximum rate of ingestion per second (default: `100` req/sec).
+Tenant admins can read and update `ingest_quota_per_sec` (default 100). The configuration and usage report omit `retention_days`. Clients upgrading from the previous API must remove that property from PUT bodies. Sending it, even as `null`, returns HTTP 422 and leaves the quota unchanged. Existing values in `control.tenants.retention_days` have no effect on deletion.
 
 ### API Endpoints (`admin-service`)
 
@@ -51,7 +32,6 @@ Tenant retention parameters are governed by the `tenant-config` model in `spec/s
   ```json
   {
     "tenant_id": "00000000-0000-0000-0000-000000000002",
-    "retention_days": 30,
     "ingest_quota_per_sec": 100
   }
   ```
@@ -63,7 +43,6 @@ Tenant retention parameters are governed by the `tenant-config` model in `spec/s
   Content-Type: application/json
 
   {
-    "retention_days": 90,
     "ingest_quota_per_sec": 500
   }
   ```
@@ -120,6 +99,6 @@ This leaves an auditable cryptographic breadcrumb verifying who triggered the pu
 ## 4. Verification and Testing
 
 Integration tests in `services/admin-service/tests/postgres_tenant_purge_integration.rs` verify:
-- Non-admin callers receive `403 Forbidden` when attempting to inspect or alter tenant retention or issue purges.
+- Non-admin callers receive `403 Forbidden` when attempting to inspect or alter tenant configuration or issue purges.
 - Tenant config updates persist to PostgreSQL and roundtrip correctly.
 - Calling `DELETE /v1/tenants/:id` deletes the tenant row, cascades cleanly across child tables, schedules ClickHouse deletions, and appends the `tenant_purge` audit record.

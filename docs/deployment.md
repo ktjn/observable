@@ -1,7 +1,7 @@
 # Deployment Guide
 
 Observable ships as a set of container images plus external infrastructure
-(ClickHouse, PostgreSQL, Apache Iggy, OpenFGA, Zitadel). Two supported topologies
+(ClickHouse, PostgreSQL, Apache Iggy, Zitadel). Two supported topologies
 are documented below.
 
 ## Services
@@ -25,7 +25,17 @@ are documented below.
 | **PostgreSQL** | Component-owned schemas (`auth`, `control`, `alerting`) for tenant config, credentials, dashboards, alerts, SLOs | Yes |
 | **Apache Iggy** | Durable streaming backbone for raw (`telemetry.raw.v1`) and normalized (`telemetry.normalized.v1`) telemetry | Yes |
 | **Zitadel** | OIDC identity provider | Yes (browser auth) |
-| **OpenFGA** | Fine-grained authorization | Yes (admin operations) |
+
+The auth service evaluates `POST /internal/authz/decide` against PostgreSQL tables in the `auth` schema. Compose and Helm require no separate policy server.
+
+### Upgrading the infrastructure chart
+
+Remove the obsolete `openfga` block from override files. Use a clean chart checkout
+or rebuild the package from source. The chart excludes cached OpenFGA archives
+and unpacked subcharts. Before upgrading, check the release for custom consumers
+of the old in-memory policy server. A Helm upgrade removes its release-managed
+resources and discards any in-memory tuples. Verify permitted and denied requests
+with the [authorization runbook](runbooks/auth-identity-failure.md#scenario-b-authorization-check-failures).
 
 ## Trust boundaries
 
@@ -158,7 +168,7 @@ docker compose --profile verification run --rm smoke-test
 The evaluation topology includes:
 - All 7 platform services (auth, admin, query-api, ingest-gateway, stream-processor, storage-writer, alert-evaluator)
 - Frontend
-- ClickHouse, PostgreSQL, Apache Iggy, Zitadel, OpenFGA
+- ClickHouse, PostgreSQL, Apache Iggy, Zitadel
 - Migration and bootstrap init containers
 
 ## Helm (Kubernetes)

@@ -31,7 +31,7 @@ The following are capacity envelopes and sizing guidelines based on the default 
 |-----------|-------|
 | ClickHouse connections | Each service opens one connection pool to ClickHouse |
 | PostgreSQL max connections | 5 per service (default PgPoolOptions) |
-| Apache Iggy topic retention | Per-topic `message_expiry`; default unlimited — must be set explicitly for bounded disk use |
+| Apache Iggy topic retention | Helm defaults to one day and 64 MiB per new topic. Compose has unlimited retention. |
 | ClickHouse retention | Governed by ClickHouse TTL settings |
 
 ## Kubernetes Production Sizing & Sizing Profiles
@@ -82,12 +82,44 @@ $$50{,}000{,}000 \times 650\text{ bytes} \times 0.18 \times 30 \times 1.30 \appr
 
 #### 2. Apache Iggy Queue Buffer Storage
 
-Apache Iggy topic partitions act as durable shock absorbers between ingestion and storage. Topics are provisioned with unlimited `message_expiry` by default (`scripts/iggy-setup.sh`, `charts/observable-infra/templates/iggy-setup.yaml`), so this formula assumes an operator has set an explicit `message_expiry` (`iggy topic update ... --message-expiry`) — without one, disk use is bounded only by the PVC size itself, not by a time window:
+Helm applies retention to all seven topics on install, upgrade and rollback. Set defaults and overrides in `observable-infra` values:
+
+```yaml
+infraSetup:
+  iggy:
+    messageExpiry: 1day
+    maxTopicSize: 64MiB
+    segmentSize: 8MiB
+    legacyMaxTopicSize: 1GiB
+    topics:
+      telemetry.raw.v1:
+        messageExpiry: 8hours
+        maxTopicSize: 128MiB
+```
+
+Iggy removes whole sealed segments asynchronously. A stalled consumer can lose unread data.
+Committed offsets can pin segments. Active segments, writes between cleanup cycles, indexes and
+broker metadata can exceed the size target. Monitor lag and free space, and pause producers
+before the volume fills. Expiry and size settings provide no hard disk quota.
+
+In the Iggy 0.10.0 Docker test (`bash tests/e2e/iggy-retention.sh`), a 45 MB burst with no consumer,
+a 32 MiB target, two-second expiry and a one-second cleanup interval used 44,120 KiB before
+cleanup and 8,864 KiB afterwards. A separate 4 MiB target with a one-day expiry retained
+10.80 MB for at least 54 seconds with no consumer.
+
+Before upgrading an old volume, inspect `segment_size` with `iggy topic get`. The original
+1 GiB segments are immutable. Helm uses `legacyMaxTopicSize` for these topics, so allow at
+least 7 GiB plus headroom for seven legacy topics. Expand the existing PVC before upgrade.
+For smaller segments, stop ingest, drain all topics and follow the
+[broker upgrade procedure](runbooks/iggy-upgrade.md). The hook never recreates existing topics.
+Helm reapplies values over manual CLI updates. Compose leaves topics unlimited by default.
+
+Size the queue for the required outage window and set each topic's retention target accordingly:
 
 $$S_{\text{IGGY}} = T_{\text{retention\_hours}} \times \text{Throughput}_{\text{peak\_bytes\_sec}} \times 3600 \times N_{\text{topics}} \times R_{\text{factor}}$$
 
 Where:
-- $T_{\text{retention\_hours}}$ = Planned absorption window (minimum 6–8 hours recommended to survive extended downstream maintenance without ingest backpressure); requires setting `message_expiry` to this value, since the default is unlimited.
+- $T_{\text{retention\_hours}}$ = Planned absorption window (minimum 6–8 hours recommended to survive extended downstream maintenance without ingest backpressure). Set expiry at least this high.
 - $\text{Throughput}_{\text{peak\_bytes\_sec}}$ = Peak uncompressed ingest rate.
 - $N_{\text{topics}}$ = Number of active stream topics (`telemetry.raw.v1` and `telemetry.normalized.v1` = 2).
 - $R_{\text{factor}}$ = Replication factor. Always 1 today: Iggy clustering has no production-readiness statement yet (ADR-050), so the Helm chart and this formula assume a single-node broker regardless of tier.
@@ -110,7 +142,7 @@ The following recovery envelopes govern disaster recovery drills and production 
 | Dependency Failure | Architectural Behavior | Client / User Impact | Target RTO | Target RPO | Automated Verification |
 |-------------------|------------------------|----------------------|------------|------------|------------------------|
 | **Apache Iggy Outage** | Fail-closed | Ingest returns HTTP 503. Clients retry with exponential backoff. No silent data drop. | < 2 minutes | 0 (all acknowledged records durable; `telemetry.raw.v1`/`telemetry.normalized.v1` are provisioned `persisted`, ADR-050) | `scripts/kind-test.sh --with-drills` (Drill 1) |
-| **ClickHouse Outage** | Bounded degradation / queue buffering | Queries return HTTP 500/503. Ingestion continues uninterrupted (buffered in Apache Iggy). | < 5 minutes | 0 (up to Apache Iggy buffer retention, if `message_expiry` is set) | `scripts/kind-test.sh --with-drills` (Drill 2) |
+| **ClickHouse Outage** | Bounded degradation / queue buffering | Queries return HTTP 500/503. Iggy buffers until space runs out. | < 5 minutes | Unread segments can expire or be evicted during the outage. | `scripts/kind-test.sh --with-drills` (Drill 2) |
 | **PostgreSQL Outage** | Fail-closed | Ingest rejected (HTTP 401/500, cannot validate keys). Admin and query services fail health checks. Services automatically reconnect upon restore. | < 3 minutes | 0 (ACID persistent metadata) | `scripts/kind-test.sh --with-drills` (Drill 3) |
 | **Platform Service Crash** | Pod restart / failover | Traffic rerouted to healthy replicas via Kubernetes Service endpoints. Zero-downtime rolling restart. | < 30 seconds | 0 | `scripts/kind-test.sh` (Rollout & Rollback) |
 
@@ -156,10 +188,9 @@ remains queued in Apache Iggy.
 **Recovery:**
 1. Restore ClickHouse.
 2. storage-writer will resume writing from the Apache Iggy queue.
-3. Data accumulated in Apache Iggy during the outage is written once ClickHouse
-   is available, subject to the topic's `message_expiry` (unlimited by default).
+3. Check consumer offsets against retained messages and identify gaps after recovery.
 
-**Data impact:** No data loss if `message_expiry` (if set) exceeds the outage duration; unlimited by default.
+**Data impact:** Unread messages removed by age or size cannot be replayed.
 
 ### PostgreSQL unavailability
 
@@ -181,14 +212,6 @@ validated). No data corruption.
 1. Restore Zitadel.
 2. Browser login resumes. Existing sessions remain valid if cookies have not
    expired.
-
-### OpenFGA unavailability
-
-**Symptom:** Admin member-role mutations fail.
-
-**Recovery:**
-1. Restore OpenFGA.
-2. Admin operations resume. Other operations are unaffected.
 
 ### Single service crash
 
@@ -212,11 +235,10 @@ Apache Iggy until restart.
   `ingest_gateway_rejections_total{reason="cardinality_budget_exceeded"}`.
   Validated envelopes are published to `telemetry.raw.v1`.
 - **Apache Iggy queue:** Provides durable buffering for `telemetry.raw.v1` and
-  `telemetry.normalized.v1`. If the broker or consumers experience lag within configured
-  `message_expiry` limits (unlimited by default), telemetry remains safely buffered without data loss.
+  `telemetry.normalized.v1` within the configured replay window.
 - **Stream processor:** Consumes from `telemetry.raw.v1`, normalizes batches, and
   publishes to `telemetry.normalized.v1`. If storage-writer or ClickHouse is slow or
-  experiencing an outage, stream processing continues publishing to Apache Iggy up to configured retention limits (unlimited by default).
+  experiencing an outage, stream processing continues publishing while the broker accepts writes.
 - **Storage writer:** Consumes from `telemetry.normalized.v1` and executes idempotent batch
   writes to ClickHouse. If ClickHouse write latency increases or ClickHouse becomes transiently
   unavailable, storage-writer withholds consumer offset commits and retries with backpressure,

@@ -7,7 +7,7 @@
 #   1. Creates a kind cluster named "observable-test"
 #   2. Builds one image per component (scripts/build-component-images.sh)
 #   3. Loads the images into the kind cluster (no registry needed)
-#   4. Installs the infra Helm chart (ClickHouse, PostgreSQL, Apache Iggy, OpenFGA)
+#   4. Installs the infra Helm chart (ClickHouse, PostgreSQL, Apache Iggy)
 #   5. Waits for infra to become ready
 #   6. Creates migration ConfigMaps from migrations/ directory
 #   7. Resolves Helm dependencies and installs the observable chart
@@ -271,12 +271,9 @@ kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -
 log "Installing infrastructure dependencies"
 helm repo add --force-update cloudnative-pg https://cloudnative-pg.github.io/charts &
 PID_REPO_CNP=$!
-helm repo add --force-update openfga https://openfga.github.io/helm-charts &
-PID_REPO_OPENFGA=$!
 helm repo add --force-update zitadel https://charts.zitadel.com &
 PID_REPO_ZITADEL=$!
 wait "$PID_REPO_CNP"     || { echo "ERROR: helm repo add cloudnative-pg failed" >&2; exit 1; }
-wait "$PID_REPO_OPENFGA" || { echo "ERROR: helm repo add openfga failed" >&2; exit 1; }
 wait "$PID_REPO_ZITADEL" || { echo "ERROR: helm repo add zitadel failed" >&2; exit 1; }
 helm repo update
 
@@ -301,7 +298,6 @@ helm upgrade --install cnpg-operator cloudnative-pg/cloudnative-pg \
 show_pods cnpg-system
 
 log "Installing infrastructure chart"
-helm dependency update "$REPO_ROOT/charts/observable-infra"
 watch_pods "$NAMESPACE" 20 &
 WATCH_INFRA=$!
 helm upgrade --install observable-infra "$REPO_ROOT/charts/observable-infra" \

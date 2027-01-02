@@ -4,8 +4,3 @@ description: A Helm chart for deploying infrastructure dependencies in developme
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
-
-dependencies:
-  - name: openfga
-    version: "0.4.4"
-    repository: "https://openfga.github.io/helm-charts"

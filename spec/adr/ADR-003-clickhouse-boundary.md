@@ -16,7 +16,7 @@ ClickHouse is the **primary engine for all high-volume telemetry data: logs, tra
 
 - It will NOT be used for transactional metadata, user accounts, or fine-grained configuration (those belong in PostgreSQL).
 - We adopt a "ClickHouse-first" approach for data plane services and maintain a strict service boundary so the storage engine can be swapped or augmented if necessary.
-- Metrics use the `MetricSeries` + `MetricPoint` table design defined in `spec/14-domain-model.md`. Rollups are implemented as ClickHouse materialized views.
+- Metrics use the `MetricSeries` + `MetricPoint` table design defined in `spec/14-domain-model.md`. An existing legacy table requires operator confirmation of writer downtime before migration 006. The replacement key includes the tenant and deterministic series ID so resource-specific series survive merges. Rollups are implemented as ClickHouse materialized views.
 
 **Revisit condition for metrics:** If Phase 2 or Phase 3 cardinality testing shows ClickHouse cannot meet the P50 < 1 s query latency target under production-representative label cardinality, open a new ADR to evaluate a dedicated TSDB (e.g., VictoriaMetrics). The query facade already abstracts storage engines from clients.
 

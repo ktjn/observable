@@ -52,6 +52,11 @@ through the `iggy` Rust SDK behind a small internal queue port, subject to these
    standard Linux Docker requires `--security-opt seccomp=<deploy/iggy/iggy-seccomp.json>` (or
    `--security-opt seccomp=unconfined`), documented in demo runbooks and passed by `scripts/demo-smoke.sh`.
 
+7. **Helm retention.** Apply finite message expiry and maximum size to each managed topic on install and upgrade.
+   Keep existing segment size and durability. New topics use 8 MiB segments and a 64 MiB limit. Existing 1 GiB
+   segments require at least a 1 GiB limit and additional volume capacity. The default expiry is one day.
+   Sealed segments can expire before consumers read them. Stop producers and drain consumers before lowering limits.
+
 **Stage 1 verification (2026-12-08):** Verified `apache/iggy:0.10.0` under `iggy-seccomp.json` (no `memlock` ulimit, no
 `SYS_NICE`) on Docker Desktop (WSL2 kernel `6.18.58.1`: `697 ms` startup, `67.97 MiB` idle RAM / `0.67%` CPU at 1 shard,
 `200/200` `persisted` vs `0/200` `replicated` messages kept across `SIGKILL`) and `kind` (`Localhost` profile

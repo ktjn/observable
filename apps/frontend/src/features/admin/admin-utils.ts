@@ -31,7 +31,6 @@ export function buildUsageReportCsv(report: TenantUsageReportResponse): string {
     ["tenant_id", report.tenant_id],
     ["from", report.from],
     ["to", report.to],
-    ["retention_days", report.retention_days ?? ""],
     ["ingest_quota_per_sec", report.ingest_quota_per_sec ?? ""],
     ["estimated_cost_index", report.estimated_cost_index],
     ["spans", report.telemetry_summary.spans],

@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 const VALID_OPERATORS: &[&str] = &["gt", "gte", "lt", "lte", "eq"];
+const VALID_DEADMAN_SIGNALS: &[&str] = &["spans", "traces", "metrics", "logs", "any"];
 
 /// Canonical alert rule summary entity. Mirrors `alerts.AlertRule@1` in
 /// `models/alerts.mdl` field-for-field.
@@ -161,11 +162,14 @@ fn condition_fields(condition: &serde_json::Value) -> Option<(String, String, f6
             threshold_percent,
         ));
     }
-    if let (Some(service_name), Some(window_secs)) = (
-        condition.get("service_name").and_then(|v| v.as_str()),
-        condition.get("window_secs").and_then(|v| v.as_f64()),
-    ) {
-        return Some((service_name.to_string(), "no_data".to_string(), window_secs));
+    if let Some(window_secs) = condition.get("window_secs").and_then(|v| v.as_f64()) {
+        let label = condition
+            .get("service_name")
+            .and_then(|v| v.as_str())
+            .or_else(|| condition.get("host_id").and_then(|v| v.as_str()))
+            .unwrap_or("")
+            .to_string();
+        return Some((label, "no_data".to_string(), window_secs));
     }
     None
 }
@@ -371,6 +375,8 @@ pub struct CreateRuleRequest {
     pub runbook_url: Option<String>,
     pub alert_type: Option<String>,
     pub service_name: Option<String>,
+    pub host_id: Option<String>,
+    pub signal: Option<String>,
     pub window_secs: Option<i64>,
     pub baseline_offset_secs: Option<i64>,
     pub threshold_percent: Option<f64>,
@@ -497,13 +503,35 @@ pub async fn handle_create_rule(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(str::to_string);
+            let host_id = match req.host_id.as_deref() {
+                None => None,
+                Some(h) if h.trim().is_empty() => return Err(StatusCode::BAD_REQUEST),
+                Some(h) => Some(h.trim().to_string()),
+            };
+            if service_name.is_none() && host_id.is_none() {
+                return Err(StatusCode::BAD_REQUEST);
+            }
+            let signal = match req.signal.as_deref() {
+                None => None,
+                Some(s) if VALID_DEADMAN_SIGNALS.contains(&s) => Some(s.to_string()),
+                Some(_) => return Err(StatusCode::BAD_REQUEST),
+            };
             let window_secs = req.window_secs.ok_or(StatusCode::BAD_REQUEST)?;
             if window_secs <= 0 {
                 return Err(StatusCode::BAD_REQUEST);
             }
-            let condition = serde_json::json!({
+            let mut condition = serde_json::json!({
                 "window_secs": window_secs,
             });
+            if let Some(sn) = &service_name {
+                condition["service_name"] = serde_json::json!(sn);
+            }
+            if let Some(h) = &host_id {
+                condition["host_id"] = serde_json::json!(h);
+            }
+            if let Some(s) = &signal {
+                condition["signal"] = serde_json::json!(s);
+            }
             let channels = req.notification_channels.clone().unwrap_or_default();
             let auto_trigger = req.auto_trigger_incident.unwrap_or(true);
             sqlx::query_scalar(

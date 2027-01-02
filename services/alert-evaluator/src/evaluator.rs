@@ -40,9 +40,23 @@ pub struct CompositeRuleCondition {
     pub right_rule_id: Uuid,
 }
 
+#[derive(Debug, Deserialize, Clone, PartialEq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum DeadmanSignal {
+    #[default]
+    Spans,
+    Traces,
+    Metrics,
+    Logs,
+    Any,
+}
+
 #[derive(Debug, Deserialize, Clone)]
 pub struct DeadmanCondition {
-    pub service_name: String,
+    pub service_name: Option<String>,
+    pub host_id: Option<String>,
+    #[serde(default)]
+    pub signal: DeadmanSignal,
     pub window_secs: i64,
 }
 
@@ -192,6 +206,7 @@ pub struct AlertRuleRow {
     pub auto_trigger_incident: bool,
     pub auto_trigger_delay_secs: Option<i64>,
     pub runbook_url: Option<String>,
+    pub service_name: Option<String>,
 }
 
 #[derive(clickhouse::Row, serde::Deserialize)]
@@ -224,7 +239,7 @@ pub async fn eval_threshold_rules(
 ) -> anyhow::Result<()> {
     let rules: Vec<AlertRuleRow> = sqlx::query_as(
         "SELECT rule_id, tenant_id, name, condition, severity, for_duration_secs, notification_channels, \
-         auto_trigger_incident, auto_trigger_delay_secs, runbook_url \
+         auto_trigger_incident, auto_trigger_delay_secs, runbook_url, service_name \
          FROM alert_rules WHERE alert_type = 'threshold' AND silenced = false",
     )
     .fetch_all(db)
@@ -308,7 +323,7 @@ pub async fn eval_slo_burn_rate_rules(
 ) -> anyhow::Result<()> {
     let rules: Vec<AlertRuleRow> = sqlx::query_as(
         "SELECT rule_id, tenant_id, name, condition, severity, for_duration_secs, notification_channels, \
-         auto_trigger_incident, auto_trigger_delay_secs, runbook_url \
+         auto_trigger_incident, auto_trigger_delay_secs, runbook_url, service_name \
          FROM alert_rules WHERE alert_type = 'slo_burn_rate' AND silenced = false",
     )
     .fetch_all(db)
@@ -436,7 +451,7 @@ pub async fn eval_composite_rules(
 ) -> anyhow::Result<()> {
     let rules: Vec<AlertRuleRow> = sqlx::query_as(
         "SELECT rule_id, tenant_id, name, condition, severity, for_duration_secs, notification_channels, \
-         auto_trigger_incident, auto_trigger_delay_secs, runbook_url \
+         auto_trigger_incident, auto_trigger_delay_secs, runbook_url, service_name \
          FROM alert_rules WHERE alert_type = 'composite' AND silenced = false",
     )
     .fetch_all(db)
@@ -544,10 +559,119 @@ pub struct LastSeenRow {
     pub last_seen_unix_nano: u64,
 }
 
+async fn fetch_last_seen(
+    ch: &clickhouse::Client,
+    query: String,
+    tenant_id: Uuid,
+    service_name: Option<&str>,
+    host_id: Option<&str>,
+) -> anyhow::Result<Option<u64>> {
+    let mut q = ch.query(&query).bind(tenant_id);
+    if let Some(s) = service_name {
+        q = q.bind(s);
+    }
+    if let Some(h) = host_id {
+        q = q.bind(h);
+    }
+    let mut cursor = q
+        .fetch::<LastSeenRow>()
+        .map_err(|e| anyhow::anyhow!("clickhouse query error: {e}"))?;
+    match cursor.next().await {
+        Ok(Some(row)) if row.last_seen_unix_nano > 0 => Ok(Some(row.last_seen_unix_nano)),
+        Ok(_) => Ok(None),
+        Err(e) => Err(anyhow::anyhow!("clickhouse query error: {e}")),
+    }
+}
+
+async fn fetch_last_seen_spans(
+    ch: &clickhouse::Client,
+    tenant_id: Uuid,
+    service_name: Option<&str>,
+    host_id: Option<&str>,
+) -> anyhow::Result<Option<u64>> {
+    let mut query = String::from(
+        "SELECT max(start_time_unix_nano) AS last_seen_unix_nano FROM observable.spans WHERE tenant_id = ?",
+    );
+    if service_name.is_some() {
+        query.push_str(" AND service_name = ?");
+    }
+    if host_id.is_some() {
+        query.push_str(" AND host_id = ?");
+    }
+    fetch_last_seen(ch, query, tenant_id, service_name, host_id).await
+}
+
+async fn fetch_last_seen_logs(
+    ch: &clickhouse::Client,
+    tenant_id: Uuid,
+    service_name: Option<&str>,
+    host_id: Option<&str>,
+) -> anyhow::Result<Option<u64>> {
+    let mut query = String::from(
+        "SELECT max(timestamp_unix_nano) AS last_seen_unix_nano FROM observable.logs WHERE tenant_id = ?",
+    );
+    if service_name.is_some() {
+        query.push_str(" AND service_name = ?");
+    }
+    if host_id.is_some() {
+        query.push_str(" AND host_id = ?");
+    }
+    fetch_last_seen(ch, query, tenant_id, service_name, host_id).await
+}
+
+async fn fetch_last_seen_metrics(
+    ch: &clickhouse::Client,
+    tenant_id: Uuid,
+    service_name: Option<&str>,
+    host_id: Option<&str>,
+) -> anyhow::Result<Option<u64>> {
+    let mut query = String::from(
+        "SELECT max(mp.time_unix_nano) AS last_seen_unix_nano FROM observable.metric_points AS mp",
+    );
+    if host_id.is_some() {
+        query.push_str(
+            " INNER JOIN observable.metric_series AS ms \
+               ON ms.tenant_id = mp.tenant_id AND ms.metric_series_id = mp.metric_series_id",
+        );
+    }
+    query.push_str(" WHERE mp.tenant_id = ?");
+    if service_name.is_some() {
+        query.push_str(" AND mp.service_name = ?");
+    }
+    if host_id.is_some() {
+        query.push_str(" AND JSONExtractString(ms.resource_attributes, 'host.id') = ?");
+    }
+    fetch_last_seen(ch, query, tenant_id, service_name, host_id).await
+}
+
+async fn fetch_deadman_last_seen(
+    ch: &clickhouse::Client,
+    tenant_id: Uuid,
+    signal: &DeadmanSignal,
+    service_name: Option<&str>,
+    host_id: Option<&str>,
+) -> anyhow::Result<Option<u64>> {
+    match signal {
+        DeadmanSignal::Spans | DeadmanSignal::Traces => {
+            fetch_last_seen_spans(ch, tenant_id, service_name, host_id).await
+        }
+        DeadmanSignal::Logs => fetch_last_seen_logs(ch, tenant_id, service_name, host_id).await,
+        DeadmanSignal::Metrics => {
+            fetch_last_seen_metrics(ch, tenant_id, service_name, host_id).await
+        }
+        DeadmanSignal::Any => {
+            let spans = fetch_last_seen_spans(ch, tenant_id, service_name, host_id).await?;
+            let logs = fetch_last_seen_logs(ch, tenant_id, service_name, host_id).await?;
+            let metrics = fetch_last_seen_metrics(ch, tenant_id, service_name, host_id).await?;
+            Ok([spans, logs, metrics].into_iter().flatten().max())
+        }
+    }
+}
+
 pub async fn eval_deadman_rules(db: &sqlx::PgPool, ch: &clickhouse::Client) -> anyhow::Result<()> {
     let rules: Vec<AlertRuleRow> = sqlx::query_as(
         "SELECT rule_id, tenant_id, name, condition, severity, for_duration_secs, notification_channels, \
-         auto_trigger_incident, auto_trigger_delay_secs, runbook_url \
+         auto_trigger_incident, auto_trigger_delay_secs, runbook_url, service_name \
          FROM alert_rules WHERE alert_type = 'deadman' AND silenced = false",
     )
     .fetch_all(db)
@@ -568,22 +692,27 @@ pub async fn eval_deadman_rules(db: &sqlx::PgPool, ch: &clickhouse::Client) -> a
             }
         };
 
-        let mut cursor = ch
-            .query(
-                "SELECT max(start_time_unix_nano) AS last_seen_unix_nano \
-                 FROM observable.spans \
-                 WHERE tenant_id = ? AND service_name = ?",
-            )
-            .bind(rule.tenant_id)
-            .bind(&cond.service_name)
-            .fetch::<LastSeenRow>()
-            .map_err(|e| anyhow::anyhow!("clickhouse query error: {e}"))?;
+        let service_name = cond
+            .service_name
+            .clone()
+            .or_else(|| rule.service_name.clone());
+        if service_name.is_none() && cond.host_id.is_none() {
+            tracing::warn!(rule_id = %rule.rule_id, "skipping deadman rule: no service_name or host_id");
+            continue;
+        }
 
-        let last_seen_unix_nano = match cursor.next().await {
-            Ok(Some(row)) if row.last_seen_unix_nano > 0 => Some(row.last_seen_unix_nano),
-            Ok(_) => None,
+        let last_seen_unix_nano = match fetch_deadman_last_seen(
+            ch,
+            rule.tenant_id,
+            &cond.signal,
+            service_name.as_deref(),
+            cond.host_id.as_deref(),
+        )
+        .await
+        {
+            Ok(seen) => seen,
             Err(e) => {
-                tracing::warn!(rule_id = %rule.rule_id, error = %e, "skipping deadman rule: span fetch failed");
+                tracing::warn!(rule_id = %rule.rule_id, error = %e, "skipping deadman rule: signal fetch failed");
                 continue;
             }
         };
@@ -601,7 +730,9 @@ pub async fn eval_deadman_rules(db: &sqlx::PgPool, ch: &clickhouse::Client) -> a
                     rule_id = %rule.rule_id,
                     tenant_id = %rule.tenant_id,
                     rule_name = %rule.name,
-                    service_name = %cond.service_name,
+                    service_name = ?service_name,
+                    host_id = ?cond.host_id,
+                    signal = ?cond.signal,
                     elapsed_secs = ?elapsed_secs,
                     window_secs = cond.window_secs,
                     "alert firing: deadman (no telemetry)"
@@ -662,7 +793,7 @@ pub async fn eval_change_detection_rules(
 ) -> anyhow::Result<()> {
     let rules: Vec<AlertRuleRow> = sqlx::query_as(
         "SELECT rule_id, tenant_id, name, condition, severity, for_duration_secs, notification_channels, \
-         auto_trigger_incident, auto_trigger_delay_secs, runbook_url \
+         auto_trigger_incident, auto_trigger_delay_secs, runbook_url, service_name \
          FROM alert_rules WHERE alert_type = 'change_detection' AND silenced = false",
     )
     .fetch_all(db)
@@ -782,7 +913,7 @@ pub async fn eval_capacity_forecast_rules(
 ) -> anyhow::Result<()> {
     let rules: Vec<AlertRuleRow> = sqlx::query_as(
         "SELECT rule_id, tenant_id, name, condition, severity, for_duration_secs, notification_channels, \
-         auto_trigger_incident, auto_trigger_delay_secs, runbook_url \
+         auto_trigger_incident, auto_trigger_delay_secs, runbook_url, service_name \
          FROM alert_rules WHERE alert_type = 'capacity_forecast' AND silenced = false",
     )
     .fetch_all(db)
@@ -1457,7 +1588,9 @@ mod tests {
 
     fn deadman_cond(window_secs: i64) -> DeadmanCondition {
         DeadmanCondition {
-            service_name: "checkout".into(),
+            service_name: Some("checkout".into()),
+            host_id: None,
+            signal: DeadmanSignal::default(),
             window_secs,
         }
     }

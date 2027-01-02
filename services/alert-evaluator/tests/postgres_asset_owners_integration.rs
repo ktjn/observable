@@ -93,6 +93,49 @@ async fn rule_owner(app: &Router, id: Uuid) -> (Value, Value) {
 }
 
 #[tokio::test]
+async fn deadman_creation_validates_signal_scope_and_caller() {
+    let (db, _guard) = test_support::postgres::isolated_pool().await;
+    let tenant = Uuid::new_v4();
+    let admin = app(db.clone(), tenant, None, "tenant_admin");
+    let viewer = app(db.clone(), tenant, None, "viewer");
+    let mut body = rule("Host missing", None);
+    body["alert_type"] = json!("deadman");
+    body["service_name"] = Value::Null;
+    body["window_secs"] = json!(60);
+    body["signal"] = json!("metrics");
+    body["host_id"] = json!("host-a");
+    assert_eq!(
+        create_rule(&viewer, body.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, id) = create_rule(&admin, body.clone()).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let condition: Value = sqlx::query_scalar(
+        "SELECT condition FROM alert_rules WHERE tenant_id = $1 AND rule_id = $2",
+    )
+    .bind(tenant)
+    .bind(id.unwrap())
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(condition["signal"], "metrics");
+    assert_eq!(condition["host_id"], "host-a");
+    let (status, listed) = call(&admin, "GET", "/v1/alerts/rules", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(listed.to_string().contains("Host missing"));
+
+    for (field, invalid) in [
+        ("signal", json!("events")),
+        ("host_id", json!(" ")),
+        ("window_secs", json!(0)),
+    ] {
+        let mut bad = body.clone();
+        bad[field] = invalid;
+        assert_eq!(create_rule(&admin, bad).await.0, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
 async fn a_rule_is_owned_by_its_creator_or_an_explicit_principal() {
     let (db, _guard) = test_support::postgres::isolated_pool().await;
     let (tenant, user, team) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());

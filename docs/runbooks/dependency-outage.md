@@ -10,8 +10,7 @@ This runbook defines the bounded-degradation behavior of the Observable platform
 | :--- | :--- | :--- | :--- | :--- |
 | **ClickHouse** | Buffered in Apache Iggy (`telemetry.normalized.v1`); no data lost (`telemetry.normalized.v1` has unlimited message expiry by default — see `docs/resource-requirements.md`) | Returns 503 on trace/log/metric queries | Suspended evaluations; no false recoveries fired | Normal (runs on PostgreSQL) |
 | **Apache Iggy** | Fails closed (503); clients/collectors buffer and retry | Traces/logs already in ClickHouse remain queryable | Normal (reads directly from ClickHouse) | Normal (runs on PostgreSQL) |
-| **PostgreSQL** | Ingest continues if API keys are cached in `auth-service` | Core queries function (zero PG dependency); audit events buffer in memory | Suspends rule/SLO updates; evaluates active rules | Login and tenant CRUD return 503 |
-| **OpenFGA** | No impact | Normal query operations succeed; admin checks fail closed | Internal rule evaluations continue | Mutating admin operations return 500/403 |
+| **PostgreSQL** | Ingest continues if API keys are cached in `auth-service` | Protected reads fail closed when policy or audit storage is unavailable | Suspends rule/SLO updates; evaluates active rules | Login and tenant CRUD return 503 |
 | **Zitadel** | Ingest via API keys unaffected | Active user sessions valid until expiration | No impact | New user logins and OIDC callbacks return 503 |
 
 ## Immediate Triage
@@ -111,10 +110,10 @@ Step 1: Storage Infrastructure
         PostgreSQL  -->  ClickHouse  -->  Apache Iggy
 
 Step 2: Identity & Authorization
-        Zitadel  -->  OpenFGA
+        Zitadel
 
 Step 3: Migrations & Bootstrapping
-        PostgreSQL Migrations  -->  ClickHouse Migrations  -->  Zitadel/OpenFGA Bootstrap
+        PostgreSQL Migrations  -->  ClickHouse Migrations  -->  Zitadel Bootstrap
 
 Step 4: Platform Data Plane
         auth-service  -->  storage-writer  -->  stream-processor  -->  ingest-gateway

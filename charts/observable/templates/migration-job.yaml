@@ -92,18 +92,25 @@ spec:
             - -c
             - |
               set -euo pipefail
-              clickhouse-client \
-                --host clickhouse \
-                --user "$CLICKHOUSE_USER" \
-                --password "$CLICKHOUSE_PASSWORD" \
-                --query "CREATE DATABASE IF NOT EXISTS {{ .Values.clickhouse.database | default "observable" }}"
-              for f in /migrations/clickhouse/*.sql; do
-                echo "Applying ClickHouse migration: $f"
+              ch_run() {
                 clickhouse-client \
                   --host clickhouse \
                   --user "$CLICKHOUSE_USER" \
                   --password "$CLICKHOUSE_PASSWORD" \
-                  --multiquery < "$f"
+                  "$@"
+              }
+              ch_run --query "CREATE DATABASE IF NOT EXISTS {{ .Values.clickhouse.database | default "observable" }}"
+              series_state=$(ch_run --query "SELECT multiIf(count() = 0, 'fresh', countIf(has(splitByString(', ', sorting_key), 'metric_series_id')) = 1, 'current', 'legacy') FROM system.tables WHERE database = 'observable' AND name = 'metric_series'")
+              if [[ "$series_state" != fresh && "$series_state" != current && {{ .Values.migrations.metricSeriesWritesStopped | default false | quote }} != true ]]; then
+                echo "Migration 006 requires storage-writer downtime. Follow spec/03-storage.md before retrying." >&2
+                exit 1
+              fi
+              for f in /migrations/clickhouse/*.sql; do
+                if [[ "$f" == */006_metric_series_identity.sql && "$series_state" == current ]]; then
+                  continue
+                fi
+                echo "Applying ClickHouse migration: $f"
+                ch_run --multiquery < "$f"
               done
               echo "ClickHouse migrations complete."
           env:

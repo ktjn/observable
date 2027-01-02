@@ -15,7 +15,7 @@ bash scripts/kind-test.sh --with-drills
 ```
 
 ### What `--with-drills` Executes:
-1. Provisions a kind cluster with all infrastructure dependencies (ClickHouse, Apache Iggy, PostgreSQL, OpenFGA, Zitadel) and deploys the full Observable Helm chart.
+1. Provisions a kind cluster with all infrastructure dependencies (ClickHouse, Apache Iggy, PostgreSQL, Zitadel) and deploys the full Observable Helm chart.
 2. Runs baseline health and ingest-to-query smoke tests.
 3. **Drill 1 (Apache Iggy disruption):** Scales Apache Iggy to 0 replicas, asserts ingest-gateway fails closed with HTTP 503 (rejecting telemetry to prevent silent drops), restores Apache Iggy, and verifies automatic reconnection and pipeline delivery.
 4. **Drill 2 (ClickHouse disruption):** Scales ClickHouse to 0 replicas, verifies query API fails, verifies ingest continues buffering incoming telemetry into Apache Iggy, restores ClickHouse, and confirms `storage-writer` drains the queued backlog into ClickHouse with full query visibility.

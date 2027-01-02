@@ -28,6 +28,19 @@ Telemetry inserts carry deterministic `insert_deduplication_token` query setting
 
 The Compose setup job uses the Helm 26.11 client image because the 26.12 server image lacks Bash. The Compose server stays on 26.12. Its health check runs the native client with deployment credentials from the environment.
 
+Migration 006 rebuilds `metric_series` with the tenant, service, metric name and deterministic series ID as the replacement key. Quiesce writes and allow room for a second copy of the metadata during migration. The exchange retains every surviving series, but metadata already removed by earlier merges requires re-ingestion. The deduplication window starts anew on the rebuilt table. Compose and Helm skip the exchange when the sorting key already includes `metric_series_id`. Before applying any ClickHouse files, both runners check the existing sorting key. A missing table allows a fresh install. A legacy table, even an empty one, requires explicit confirmation that writers have stopped. An already upgraded table keeps its UUID on restart.
+
+### Upgrade from schema 5 or earlier
+
+The Compose setup job uses the Helm 26.11 client image because the 26.12 server image lacks Bash. The Compose server stays on 26.12. Its health check runs the native client with deployment credentials from the environment.
+
+Pause incoming telemetry, drain the queue, stop all custom metadata writers and wait for outstanding inserts to finish. Run one migration worker. Keep writers stopped until the migration completes.
+
+- **Compose**. Run `docker compose stop storage-writer`, then `docker compose run --rm -e METRIC_SERIES_WRITES_STOPPED=1 clickhouse-setup`. On success, run `docker compose up -d`.
+- **Helm**. Record the current replica count. Run `kubectl -n observable scale deployment/storage-writer --replicas=0` and wait for the writer pods to terminate. Refresh the ClickHouse migration ConfigMap from `migrations/clickhouse/` before invoking the pre-upgrade hook. Append `--set migrations.metricSeriesWritesStopped=true` to the normal Helm upgrade for this release only. Restore the desired replica count after success and clear the override for subsequent upgrades.
+
+If interrupted before exchange, repeat with writers stopped. The staging table is recreated from the live table. After exchange, the new sorting key prevents another exchange. Check for a leftover `observable.metric_series_v6` table before reclaiming disk space.
+
 **Profiles**
 
 Separate profile storage/indexing is acceptable initially; converge later behind a unified API. OTel profiles are still emerging, so design the domain model now but keep implementation modular.

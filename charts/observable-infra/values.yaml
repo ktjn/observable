@@ -8,6 +8,11 @@ infraSetup:
   iggy:
     enabled: true
     stream: observable
+    messageExpiry: 1day
+    maxTopicSize: 64MiB
+    legacyMaxTopicSize: 1GiB
+    segmentSize: 8MiB
+    topics: {}
 
 selfObservability:
   mode: "self"
@@ -77,18 +82,4 @@ iggy:
       memory: 128Mi
     limits:
       cpu: "1"
-      memory: 1Gi
-
-openfga:
-  fullnameOverride: openfga
-  replicaCount: 1
-  datastore:
-    engine: memory
-    applyMigrations: false
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
       memory: 256Mi

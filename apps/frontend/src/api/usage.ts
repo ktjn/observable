@@ -31,7 +31,6 @@ export interface TenantUsageReportResponse {
   tenant_id: string;
   from: string;
   to: string;
-  retention_days?: number;
   ingest_quota_per_sec?: number;
   telemetry_summary: UsageTelemetrySummary;
   control_plane_summary: UsageControlPlaneSummary;
