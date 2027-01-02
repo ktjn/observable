@@ -26,6 +26,8 @@ ClickHouse writes and migrations are owned by `observable-store-clickhouse`; `ob
 
 Telemetry inserts carry deterministic `insert_deduplication_token` query settings. Migration `005_enable_insert_deduplication.sql` enables a table-level `non_replicated_deduplication_window` of 1000 blocks on `spans`, `span_events`, `logs`, `metric_series`, and `metric_points`. The window is not a query setting. Retry deduplication is bounded by the retained block window; it does not establish arbitrary replay or rebatched-message idempotency.
 
+The Compose setup job uses the Helm 26.11 client image because the 26.12 server image lacks Bash. The Compose server stays on 26.12. Its health check runs the native client with deployment credentials from the environment.
+
 **Profiles**
 
 Separate profile storage/indexing is acceptable initially; converge later behind a unified API. OTel profiles are still emerging, so design the domain model now but keep implementation modular.

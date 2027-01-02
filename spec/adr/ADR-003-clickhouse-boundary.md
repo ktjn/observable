@@ -43,6 +43,8 @@ Rejected due to higher resource consumption (heap management, indexing overhead)
 ### Option B: Managed Cloud Logs (e.g., CloudWatch, Stackdriver)
 Rejected to maintain platform portability and avoid high egress/ingest costs.
 
+The Compose health check runs the native client. The setup job uses the shell-capable migration image shared with Helm.
+
 ## Related
 
 - `spec/03-storage.md` (Storage Strategy)

@@ -14,7 +14,7 @@ services:
       CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-observable}
     volumes: [clickhouse_data:/var/lib/clickhouse]
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --user ${CH_USER:-default} --password ${CH_PASSWORD:-observable} --query 'SELECT 1'"]
+      test: ["CMD", "/usr/bin/clickhouse", "client", "--query", "SELECT 1"]
       interval: 2s
       timeout: 2s
       retries: 30
@@ -112,7 +112,7 @@ services:
 
   # --- SETUP & MIGRATIONS ---
   clickhouse-setup:
-    image: clickhouse/clickhouse-server:26.12
+    image: clickhouse/clickhouse-server:26.11
     entrypoint:
       - /bin/bash
       - -c
