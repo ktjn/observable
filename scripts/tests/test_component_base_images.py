@@ -114,8 +114,12 @@ class BaseImageTests(unittest.TestCase):
                 self.assertIn('/manifests/sha256:',parsed.path)
         with self.assertRaises(Rejected): record(result)
 
+    def test_reviewed_rust_builder_uses_the_official_repository(self):
+        image = {'reference': 'rust:1.101.0-bookworm@' + digest(self.index), 'digest': digest(self.index)}
+        self.assertEqual(bases.pinned_repository(image), ('library/rust', digest(self.index)))
+
     def test_unapproved_references_fail_before_network(self):
-        for reference in ['evil.example/node@'+digest(self.index),'other/team@'+digest(self.index),
+        for reference in ['evil.example/node@'+digest(self.index),'lukemathwalker/cargo-chef@'+digest(self.index),'other/team@'+digest(self.index),
                           'node:latest','node@sha256:short','node@'+digest(self.index)+'?x=1']:
             self.evidence['images'][0]['reference']=reference
             with self.subTest(reference=reference),self.assertRaises(bases.VerificationFailed): self.verify()

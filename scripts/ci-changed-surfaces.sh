@@ -50,7 +50,7 @@ else
         backend=1
         smoke=1
         ;;
-      package.json|package-lock.json|apps/frontend/*|apps/frontend/**)
+      .npmrc|package.json|package-lock.json|apps/frontend/*|apps/frontend/**)
         frontend=1
         ;;
       charts/*|charts/**|scripts/helm-lint.sh)

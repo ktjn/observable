@@ -53,7 +53,7 @@ def _prepare(root, component, ref, output, platform, build_args):
     version = component_version(snapshot, component)
     evidence = inputs.resolve(root, component, snapshot.revision, (platform,), build_args=build_args)
     if component == "web":
-        required = {".dockerignore", "package.json", "package-lock.json", "apps/frontend/Dockerfile"}
+        required = {".dockerignore", ".npmrc", "package.json", "package-lock.json", "apps/frontend/Dockerfile"}
         prefixes = ("apps/frontend/",)
         recipe = "apps/frontend/Dockerfile"
     else:

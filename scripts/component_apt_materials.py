@@ -23,7 +23,7 @@ def selection(root,ref,kind,platform):
     if kind not in REQUESTED or platform not in ('linux/amd64','linux/arm64'):
         raise MaterialFailed('unsupported APT selection')
     evidence=inputs.resolve(root,'auth',ref,(platform,))
-    stage='component-runtime' if kind=='runtime' else 'chef'
+    stage='component-runtime' if kind=='runtime' else 'rust-base'
     base=next(item['reference'] for item in evidence['images'] if item['stages']==[stage])
     return evidence['source_revision'],base,evidence['recipe']['digest']
 

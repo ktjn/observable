@@ -105,26 +105,26 @@ class InputIdentityTests(unittest.TestCase):
 
     def test_only_reachable_stage_images_are_inputs(self):
         self.assertEqual(self.references(self.resolve('query')),
-                         {'lukemathwalker/cargo-chef:0.1.77-rust-1.97.0-bookworm',
+                         {'rust:1.101.0-bookworm',
                           'debian:bookworm-slim'})
-        self.assertEqual(self.references(self.resolve('web')), {'node:24-alpine', 'nginx:1.31-alpine'})
+        self.assertEqual(self.references(self.resolve('web')), {'node:26-alpine', 'nginx:1.31-alpine'})
         self.assertEqual(self.resolve('web')['recipe']['target'], None)
 
     def test_unreachable_stages_do_not_contribute_images_or_materials(self):
         rust = self.resolve('query')
         by_reference = {image['reference'].split('@')[0]: image for image in rust['images']}
         self.assertEqual(by_reference['debian:bookworm-slim']['stages'], ['component-runtime'])
-        self.assertEqual(by_reference['lukemathwalker/cargo-chef:0.1.77-rust-1.97.0-bookworm']['stages'],
-                         ['chef'])
+        self.assertEqual(by_reference['rust:1.101.0-bookworm']['stages'],
+                         ['rust-base'])
         web = self.resolve('web')
         self.assertEqual({image['reference'].split('@')[0]: image['stages'] for image in web['images']},
-                         {'node:24-alpine': ['deps'], 'nginx:1.31-alpine': ['runtime']})
+                         {'node:26-alpine': ['deps'], 'nginx:1.31-alpine': ['runtime']})
 
     def test_frontend_directive_is_a_recorded_input(self):
         for result in (self.resolve('query'), self.resolve('web')):
             with self.subTest(component=result['component']):
                 self.assertEqual(result['recipe']['frontend']['reference'].split('@')[0],
-                                 'docker/dockerfile:1.28')
+                                 'docker/dockerfile:1.29')
 
     def test_unresolved_build_time_materials_are_reported(self):
         materials = self.resolve('query')['unresolved_materials']
@@ -132,7 +132,11 @@ class InputIdentityTests(unittest.TestCase):
         self.assertIn('build-essential', materials['apt'])
         self.assertIn('curl', materials['apt'])
         self.assertNotIn('update', materials['apt'])
-        self.assertEqual(materials['rustup'], ['clippy', 'rustfmt'])
+        self.assertEqual(materials['apt'], ['build-essential', 'ca-certificates', 'cmake', 'curl',
+                                            'libcurl4-openssl-dev', 'libssl-dev', 'libssl3', 'pkg-config', 'zlib1g-dev'])
+        self.assertEqual(materials['rustup'], [])
+        self.assertEqual(inputs.parse_recipe((self.root / 'Dockerfile').read_text(), 'rust-ci')[1]['rustup'],
+                         ['clippy', 'rustfmt'])
         self.assertEqual(materials['downloads'], [])
         self.assertEqual(self.resolve('web')['unresolved_materials'],
                          {'apt': [], 'rustup': [], 'downloads': []})
@@ -145,9 +149,11 @@ class InputIdentityTests(unittest.TestCase):
         self.assertNotEqual(previous, changed_source)
         self.assertNotEqual(changed_source, self.resolve(targets=('linux/arm64',))['input_digest'])
         replaced = (self.root / 'Dockerfile').read_text().replace(
-            'debian:bookworm-slim@sha256:7ff6ba31527b9e336162fa061746c366c4b2032f4d2cff2078bea43f78efe3f8',
+            'debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c',
             'debian:bookworm-slim@' + DIGEST)
         self.review_recipe('Dockerfile', replaced)
+        self.assertIn('debian:bookworm-slim@' + DIGEST,
+                      {image['reference'] for image in self.resolve()['images']})
         self.assertNotEqual(changed_source, self.resolve()['input_digest'])
 
     def test_platforms_are_validated_and_deduplicated(self):
@@ -160,7 +166,7 @@ class InputIdentityTests(unittest.TestCase):
 
     def test_mutable_tag_recipe_fails_closed_end_to_end(self):
         text = (self.root / 'Dockerfile').read_text().replace(
-            'debian:bookworm-slim@sha256:7ff6ba31527b9e336162fa061746c366c4b2032f4d2cff2078bea43f78efe3f8',
+            'debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c',
             'debian:bookworm-slim')
         self.review_recipe('Dockerfile', text)
         with self.assertRaises(inputs.InvalidInputs):

@@ -27,6 +27,7 @@ class SourceTests(unittest.TestCase):
 members = ["services/query-api", "services/auth-service", "libs/shared", "libs/dev"]
 ''')
         self.write('Cargo.lock', '# lock\n')
+        self.write('.npmrc', '@ktjn:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${GH_PKG_TOKEN}\n')
         self.write('package.json', '{"workspaces":["apps/frontend"]}')
         self.write('package-lock.json', '{}')
         for member, name in [('services/query-api', 'query-api'),
@@ -100,6 +101,13 @@ members = ["services/query-api", "services/auth-service", "libs/shared", "libs/d
             current = self.collect('web')['source_digest']
             self.assertNotEqual(previous, current)
             previous = current
+
+    def test_web_requires_reviewed_registry_configuration(self):
+        self.assertIn('.npmrc', {item['path'] for item in self.collect('web')['files']})
+        self.write('.npmrc', 'registry=https://other.invalid/\n')
+        self.commit()
+        with self.assertRaises(source.InvalidSource):
+            self.collect('web')
 
     def test_historical_revision_is_independent_of_current_layout(self):
         old = self.git('rev-parse', 'HEAD')
