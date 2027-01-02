@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import {
   buildPolylinePoints,
   buildSeriesSegments,
+  formatSeriesLegendLabel,
   toX,
   toY,
   pixelToMs,
@@ -10,6 +11,14 @@ import {
 import { fireEvent, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import { TIME_FORMAT_STORAGE_KEY, TimeDisplayProvider } from "../../lib/timeDisplay";
+
+describe("formatSeriesLegendLabel", () => {
+  it("never labels rate aggregation as count", () => {
+    const input = { label: "Requests", unit: "count" };
+    expect(formatSeriesLegendLabel({ ...input, aggregation: "rate" })).toBe("Requests (rate · 1/s)");
+    expect(formatSeriesLegendLabel({ ...input, aggregation: "count" })).toBe("Requests (count · count)");
+  });
+});
 
 describe("toX", () => {
   it("maps range start to 0", () => {
