@@ -185,6 +185,31 @@ class HelmChartRenderTests(unittest.TestCase):
         rendered = render_chart("observable-infra", "-s", "templates/postgres.yaml")
         self.assertIn("GRANT CONNECT ON DATABASE postgres TO observable;", rendered)
 
+    def test_infra_clickhouse_is_single_node_statefulset(self):
+        rendered = render_chart("observable-infra", "-s", "templates/clickhouse.yaml")
+        self.assertIn("kind: StatefulSet", rendered)
+        self.assertIn("name: clickhouse", rendered)
+        self.assertIn("serviceName: clickhouse", rendered)
+        self.assertIn("replicas: 1", rendered)
+        self.assertIn("volumeClaimTemplates:", rendered)
+        self.assertIn("path: /ping", rendered)
+        self.assertNotIn("kind: Deployment", rendered)
+
+        ephemeral = render_chart(
+            "observable-infra",
+            "-s",
+            "templates/clickhouse.yaml",
+            "--set",
+            "clickhouse.persistence.enabled=false",
+        )
+        self.assertIn("emptyDir: {}", ephemeral)
+        self.assertNotIn("volumeClaimTemplates:", ephemeral)
+
+        for rel in ("scripts/kind-test.sh", "docs/runbooks/kubernetes-failure-drills.md"):
+            text = (ROOT / rel).read_text()
+            self.assertNotIn("deployment clickhouse", text, f"{rel} still references deployment clickhouse")
+            self.assertNotIn("deployment/clickhouse", text, f"{rel} still references deployment/clickhouse")
+
 
 if __name__ == "__main__":
     unittest.main()
