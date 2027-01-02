@@ -585,6 +585,7 @@ capabilities:
     postconditions:
       - "Rule state transitions and incident correlation snapshots are persisted in alerting.* tables"
     invariants:
+      - "Deadman rules use tenant-scoped service and host identity across the chosen signal, defaulting to spans. Failed reads leave firing state unchanged."
       - "Alert evaluations are strictly scoped to the rule's tenant_id"
     failure_modes:
       - unauthorized

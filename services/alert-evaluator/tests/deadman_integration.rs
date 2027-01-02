@@ -1,5 +1,5 @@
 use alert_evaluator::evaluator::eval_deadman_rules;
-use observable_storage_contracts::SpanRow;
+use observable_storage_contracts::{MetricPointRow, SpanRow};
 use sqlx::postgres::PgPool;
 use uuid::Uuid;
 
@@ -50,6 +50,36 @@ async fn insert_span(ch: &clickhouse::Client, row: SpanRow) {
         .expect("span insert handle");
     insert.write(&row).await.expect("span written");
     insert.end().await.expect("span insert committed");
+}
+
+fn make_metric_point(tenant_id: Uuid, service_name: &str, offset_minutes: u64) -> MetricPointRow {
+    let now_ns = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64;
+    MetricPointRow {
+        tenant_id,
+        metric_series_id: Uuid::new_v4(),
+        metric_name: "queue_depth".into(),
+        service_name: service_name.into(),
+        time_unix_nano: now_ns - offset_minutes * 60 * 1_000_000_000,
+        start_time_unix_nano: None,
+        value_double: Some(1.0),
+        value_int: None,
+        histogram_count: None,
+        histogram_sum: None,
+        histogram_bucket_counts: Vec::new(),
+        histogram_explicit_bounds: Vec::new(),
+    }
+}
+
+async fn insert_metric_point(ch: &clickhouse::Client, row: MetricPointRow) {
+    let mut insert = ch
+        .insert::<MetricPointRow>("metric_points")
+        .await
+        .expect("metric point insert handle");
+    insert.write(&row).await.expect("metric point written");
+    insert.end().await.expect("metric point insert committed");
 }
 
 #[tokio::test]
@@ -125,4 +155,80 @@ async fn deadman_rule_does_not_fire_when_span_is_recent() {
     .unwrap();
 
     assert_eq!(active_count, 0);
+}
+
+#[tokio::test]
+async fn deadman_rule_scoped_to_metrics_does_not_fire_on_a_metric_only_service() {
+    let (pool, _pg) = start_postgres().await;
+    let ch = test_support::clickhouse::shared_client().await;
+    let tenant_id = Uuid::new_v4();
+    let rule_id = Uuid::new_v4();
+    let service_name = "billing-worker";
+
+    sqlx::query(
+        "INSERT INTO alert_rules (rule_id, tenant_id, name, alert_type, severity, condition) \
+         VALUES ($1, $2, 'Billing worker silent', 'deadman', 'critical', $3)",
+    )
+    .bind(rule_id)
+    .bind(tenant_id)
+    .bind(
+        serde_json::json!({"service_name": service_name, "window_secs": 300, "signal": "metrics"}),
+    )
+    .execute(&pool)
+    .await
+    .expect("deadman rule inserted");
+
+    // billing-worker only ever emits metrics, never spans — a span-only deadman
+    // check would wrongly see this service as silent and fire.
+    insert_metric_point(&ch, make_metric_point(tenant_id, service_name, 0)).await;
+
+    eval_deadman_rules(&pool, &ch).await.unwrap();
+
+    let active_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM alert_firings \
+         WHERE rule_id = $1 AND tenant_id = $2 AND state = 'active'",
+    )
+    .bind(rule_id)
+    .bind(tenant_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(active_count, 0);
+}
+
+#[tokio::test]
+async fn deadman_rule_defaults_to_spans_and_still_fires_for_a_metric_only_service() {
+    let (pool, _pg) = start_postgres().await;
+    let ch = test_support::clickhouse::shared_client().await;
+    let tenant_id = Uuid::new_v4();
+    let rule_id = Uuid::new_v4();
+    let service_name = "billing-worker-default";
+
+    sqlx::query(
+        "INSERT INTO alert_rules (rule_id, tenant_id, name, alert_type, severity, condition) \
+         VALUES ($1, $2, 'Billing worker silent default', 'deadman', 'critical', $3)",
+    )
+    .bind(rule_id)
+    .bind(tenant_id)
+    .bind(serde_json::json!({"service_name": service_name, "window_secs": 300}))
+    .execute(&pool)
+    .await
+    .expect("deadman rule inserted");
+
+    insert_metric_point(&ch, make_metric_point(tenant_id, service_name, 0)).await;
+
+    eval_deadman_rules(&pool, &ch).await.unwrap();
+
+    let active_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM alert_firings \
+         WHERE rule_id = $1 AND tenant_id = $2 AND state = 'active'",
+    )
+    .bind(rule_id)
+    .bind(tenant_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(active_count, 1);
 }
