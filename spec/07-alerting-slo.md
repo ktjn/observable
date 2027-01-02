@@ -10,6 +10,8 @@ Alert rules, SLOs, evaluation, firings, notifications, incidents, and silencing 
 - anomaly
 - change detection
 - deadman
+  - `POST /v1/admin/alerts/rules` accepts a positive `window_secs`, optional `signal` (`spans`, `traces`, `metrics`, `logs`, `any`) and at least one of `service_name` or `host_id` (OTel `host.id`). Supplied selectors match together within the caller's tenant.
+  - Existing service rules default to spans. The newest matching event or metric point resets the window. An empty result or age at least the window fires. A fresh event resolves. Storage failures preserve state.
 - composite
 - topology impact
 - SLO burn rate
