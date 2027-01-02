@@ -23,8 +23,8 @@ decision so that:
 3. Local Kubernetes testing is possible without a shared cluster.
 4. Maximum configuration is shared with the existing Docker Compose local-dev stack.
 
-The platform currently has seven Rust services plus four infrastructure components (ClickHouse,
-PostgreSQL, Redpanda, OpenFGA). All seven services are built from a single Dockerfile with
+The platform currently has seven Rust services plus three infrastructure components (ClickHouse,
+PostgreSQL, Redpanda). All seven services are built from a single Dockerfile with
 per-service command entrypoints, share the same environment-variable naming conventions, and expose
 a common `/health` endpoint. This uniformity makes a shared chart template viable.
 
@@ -71,7 +71,7 @@ The Helm chart and Docker Compose share:
   in `distribution/manifest.yaml`.
 - The same environment variable names (`DATABASE_URL`, `CLICKHOUSE_URL`, `REDPANDA_BROKERS`, etc.).
 - The same infrastructure images (`clickhouse/clickhouse-server:24.3`, `postgres:16`,
-  `redpandadata/redpanda:v23.3.1`, `openfga/openfga:v1.5`).
+  `redpandadata/redpanda:v23.3.1`).
 - The same `/health` endpoint contract for liveness and readiness probes.
 
 The Helm `values.yaml` keys (`clickhouse.url`, `postgres.url`, `redpanda.brokers`) mirror the
@@ -84,7 +84,6 @@ Infrastructure services are deployed in the kind cluster using a dedicated **inf
 chart** (`charts/observable-infra`). This chart prioritizes official, community-maintained
 alternatives over third-party repackagers like Bitnami (which moved to a restricted model in 2025):
 - `redpanda-data/redpanda` (Official)
-- `openfga/openfga` (Official)
 - `CloudNativePG` (CNCF Project) for PostgreSQL
 - Official `clickhouse/clickhouse-server` images for ClickHouse
 
@@ -95,11 +94,9 @@ of the `CloudNativePG` operator before deploying the infrastructure chart.
 A custom `redpanda-setup` Job is included in the `observable-infra` chart to automate topic
 creation on startup.
 
-The kind integration chart runs OpenFGA with its in-memory datastore. Authorization persistence
-is not exercised by the current application smoke path, and using in-memory OpenFGA avoids a
-Helm hook race where the OpenFGA migration job can run before the CloudNativePG cluster has
-finished bootstrapping. PostgreSQL remains deployed through CloudNativePG for application
-database migrations and runtime connectivity.
+The infrastructure chart omits OpenFGA. The auth service evaluates access using PostgreSQL
+policy tables in the `auth` schema ([ADR-041](ADR-041-purpose-bound-authorization.md)).
+CloudNativePG provides PostgreSQL for migrations and runtime connectivity.
 
 ### Database Migrations in Kubernetes
 

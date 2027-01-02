@@ -72,7 +72,7 @@ Recommended technology shape:
 | Query substrate     | Arrow + DataFusion                                            |
 | Logs/traces store   | ClickHouse                                                    |
 | Frontend            | React 19 + TypeScript + Vite 8 + TanStack Query               |
-| Authorization       | RBAC + OpenFGA-style fine-grained model                       |
+| Authorization       | RBAC + purpose-bound PostgreSQL policies                       |
 | Runtime             | Kubernetes                                                    |
 | Delivery            | GitOps + progressive rollout                                  |
 | Component model     | Independent component repos + version-pinned distribution      |

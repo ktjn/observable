@@ -409,6 +409,7 @@ components:
       - lookup-principals
       - govern-data-access
       - audit-and-compliance
+    # auth-service evaluates decide-access with PostgreSQL policy and audit tables (ADR-041).
     # Provider-owned programmable mocks and the shared real/mock contract suite (ISO-03/04).
     # scripts/contract-suite.sh runs libs/observable-auth/tests/contract_mock.rs in mock mode and
     # services/auth-service/tests/authz_contract_integration.rs in real mode.

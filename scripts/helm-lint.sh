@@ -24,17 +24,14 @@ helm lint "$COMMON_CHART"
 
 echo ""
 echo "==> Adding Helm repositories"
-helm repo add --force-update openfga https://openfga.github.io/helm-charts
+helm repo add --force-update zitadel https://charts.zitadel.com
 helm repo add --force-update open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
 helm repo update
 
 echo ""
-echo "==> Building dependencies for observable-infra (from Chart.lock)"
-helm dependency build "$INFRA_CHART"
-
-echo ""
 echo "==> Linting observable-infra"
 helm lint "$INFRA_CHART"
+helm template observable-infra "$INFRA_CHART" --namespace observable > /dev/null
 
 echo ""
 echo "==> Building dependencies for observable (from Chart.lock)"

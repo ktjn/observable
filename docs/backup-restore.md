@@ -141,5 +141,4 @@ Automated rollback tooling is planned for a future release.
 | ClickHouse unavailable | storage-writer fails health checks. Ingestion queues in Apache Iggy until ClickHouse recovers. Queries fail. |
 | Apache Iggy unavailable | ingest-gateway accepts but cannot enqueue telemetry (rejects with 503). stream-processor stops processing. |
 | Zitadel unavailable | Browser login fails. API-key ingestion continues working. |
-| OpenFGA unavailable | Admin member operations fail. Other operations continue. |
 | Single service crash | Other services continue. The crashed service's functionality is unavailable until restart. |

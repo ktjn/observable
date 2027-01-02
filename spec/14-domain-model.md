@@ -534,7 +534,7 @@ Triggered → Acknowledged → Investigating → Resolved → Post-mortem
 
 ## 6. Authorization Entities
 
-Observable uses a hybrid RBAC + ReBAC authorization model. Coarse-grained access is controlled by RBAC roles scoped to tenant and project. Fine-grained resource access (dashboards, incidents, data scopes) is controlled by relationship tuples in an OpenFGA-compatible store.
+The auth service evaluates roles, classification, purpose and elevation using PostgreSQL policies (ADR-041). The following roles and relationship tuples describe the proposed model for evaluating future ReBAC needs (ADR-008).
 
 ### Coarse RBAC Roles
 
@@ -562,7 +562,7 @@ Examples:
 - `(subject: user:carol, relation: owner, object: alert_rule:high-latency-checkout)`
 - `(subject: team:platform, relation: admin, object: environment:production)`
 
-### Resource Types Requiring ReBAC
+### Candidate Resource Types for ReBAC
 
 | Resource Type | Relations | Notes |
 |---|---|---|

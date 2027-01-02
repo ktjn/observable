@@ -32,6 +32,22 @@ class HelmLintDeterminismTests(unittest.TestCase):
         self.assertIn("component-version.sh", script)
         self.assertIn("manifest pin", script)
 
+    def test_deployments_do_not_install_unused_openfga(self):
+        paths = [
+            ROOT / "scripts/helm-lint.sh",
+            ROOT / "scripts/kind-test.sh",
+            *ROOT.glob("docker-compose*.yml"),
+            *ROOT.glob("charts/observable-infra/*.yaml"),
+            *ROOT.glob("charts/observable-infra/*.lock"),
+            *ROOT.glob("charts/observable-infra/templates/*.yaml"),
+        ]
+        exclusions = (ROOT / "charts/observable-infra/.helmignore").read_text().splitlines()
+        self.assertIn("charts/openfga-*.tgz", exclusions)
+        self.assertIn("charts/openfga", exclusions)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertFalse("openfga" in path.read_text(encoding="utf-8").lower(), str(path))
+
     def test_committed_locks_match_their_chart_versions(self):
         for chart_yaml in sorted((ROOT / "charts").glob("*/Chart.yaml")):
             lock = chart_yaml.with_name("Chart.lock")

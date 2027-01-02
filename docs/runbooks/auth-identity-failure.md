@@ -1,6 +1,6 @@
 # Identity and Authorization Runbook
 
-**Incident class:** Zitadel OIDC token exchange failure, session validation rejection, or OpenFGA authorization outage
+**Incident class:** Zitadel OIDC token exchange failure, session validation rejection, or policy store outage
 
 This runbook guides operators through diagnosing and resolving authentication and authorization failures affecting the web UI, API keys, and internal service calls.
 
@@ -9,7 +9,7 @@ This runbook guides operators through diagnosing and resolving authentication an
 Use this runbook when:
 - Users cannot log into the frontend UI or get redirected in an infinite login loop.
 - `auth-service` returns HTTP 500 on `/v1/oauth/callback` or `/internal/validate-session`.
-- `admin-service` or `query-api` report `OpenFGA check failed` or HTTP 403 on valid user operations.
+- `/internal/authz/decide` returns HTTP 503 or unexpectedly denies a permitted request.
 - API keys return HTTP 401 across all ingest or query operations.
 
 ## Architecture Context
@@ -23,15 +23,15 @@ Browser User
      v (session cookie)
 [query-api / admin-service]  --(/internal/validate-session)--> [auth-service] (:4319)
      |                                                              |
-     +----(check relation: tenant_editor/viewer)--------------------+
-     |                                                              |
-     v                                                              v
- [OpenFGA] (:8083)                                         PostgreSQL (`auth` schema)
+     +----(POST /internal/authz/decide)-----------------------------+
+                                                                    |
+                                                                    v
+                                                         PostgreSQL (`auth` schema)
 ```
 
 1. Browser signs in via Zitadel OIDC; `auth-service` exchanges the authorization code and creates a signed session cookie.
 2. Cross-tenant authorization delegates to `auth-service` via internal HTTP (`POST /internal/validate-session`).
-3. Fine-grained resource checks (e.g. dashboard edit, alert mute) query OpenFGA.
+3. The auth service loads policy and records access decisions in PostgreSQL.
 4. Database state is partitioned into isolated PostgreSQL schema `auth` with login role `observable_auth`.
 
 ## Immediate Triage
@@ -50,18 +50,7 @@ Browser User
    kill $PF_PID
    ```
 
-3. **Check OpenFGA readiness**:
-   ```bash
-   kubectl port-forward -n observable service/openfga 8083:8081 &
-   PF_PID=$!
-   curl -fsS http://localhost:8083/healthz
-   kill $PF_PID
-   ```
-
-4. **Verify PostgreSQL connectivity for auth**:
-   ```bash
-   kubectl exec -n observable -it deploy/auth-service -- curl -fsS http://localhost:4319/health
-   ```
+3. **Check policy storage**. Look for `decide-access policy store unavailable` or `decide-access decision log unavailable` in the auth service logs. Follow [Scenario B](#scenario-b-authorization-check-failures) for either warning.
 
 ## Mitigation & Recovery Paths
 
@@ -83,20 +72,12 @@ Browser User
    kubectl rollout restart -n observable deploy/auth-service
    ```
 
-### Scenario B: OpenFGA Authorization Check Failures
+### Scenario B: Authorization Check Failures
 
-**Symptom**: Valid admin operations return HTTP 500 / 403; logs show `OpenFGA connection refused` or `model not found`.
-
-1. Verify OpenFGA store initialization:
-   ```bash
-   kubectl logs -n observable -l app.kubernetes.io/name=openfga-bootstrap
-   ```
-2. If store ID is missing or invalid:
-   Check `OPENFGA_STORE_ID` environment variable on `admin-service` and `auth-service`.
-3. If OpenFGA service restarted and lost transient state, re-run model bootstrapping job:
-   ```bash
-   kubectl create job --from=cronjob/openfga-bootstrap openfga-bootstrap-manual -n observable
-   ```
+1. For HTTP 503 (`decision_unavailable`), verify PostgreSQL readiness and auth-service connectivity.
+2. Check that migration 047 ran and the service role can read the policy tables and write `auth.access_decision_log`. Restore missing grants through the approved migration path.
+3. For HTTP 403, verify the principal’s tenant, role grants, resource scope and elevation expiry. A missing required purpose returns HTTP 422.
+4. Retry a known permitted read and a denied read. Confirm the denied response discloses no resource details.
 
 ### Scenario C: Session Secret Invalidation / Rotation
 
@@ -127,5 +108,5 @@ Browser User
 
 Escalate to security/platform team if:
 - API key cryptographic signing secret or masterkey is compromised.
-- OpenFGA authorization model contains circular references causing stack overflow.
+- Protected requests succeed while the policy store is unavailable.
 - PostgreSQL database schema `auth` has corrupted user records or foreign keys.

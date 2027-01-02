@@ -65,7 +65,7 @@ Clients (OTLP gRPC/HTTP, Prom Remote Write)
 
 5. **Control Plane**: `admin-service` manages tenants, projects, change events, deployment markers,
    dashboards, saved views, and query audit logging through PostgreSQL schema `control`.
-   Fine-grained authorization checks go through OpenFGA.
+   The auth service evaluates access policies in PostgreSQL.
 
 6. **Alerting**: `alert-evaluator` manages alert rules, SLO definitions, firings, notification channels,
    and incidents through PostgreSQL schema `alerting`. It periodically evaluates rules by
@@ -88,8 +88,8 @@ Clients (OTLP gRPC/HTTP, Prom Remote Write)
 - **Tenant isolation**: Every API request resolves its tenant context from the
   authenticated credential (API key or OIDC session, with `POST /v1/auth/switch-tenant`
   for multi-tenant sessions). Queries are scoped to the authenticated tenant.
-- **Authorization**: OpenFGA enforces fine-grained access control for
-  administrative operations (member management, role changes).
+- **Authorization**: `auth-service` evaluates role grants, purpose rules and
+  time-limited elevations in the PostgreSQL `auth` schema (ADR-041).
 
 ## Configuration reference
 
@@ -105,7 +105,6 @@ startup failure with an actionable error when missing.
 | `CLICKHOUSE_URL` | Yes | — | ClickHouse HTTP endpoint |
 | `QUEUE_URL` | Yes | — | Apache Iggy connection URL (`iggy://user:pass@host:port`) |
 | `ZITADEL_URL` | Yes | — | Zitadel OIDC issuer URL |
-| `OPENFGA_API_URL` | Yes | — | OpenFGA API endpoint |
 
 ### Ingestion tuning
 
@@ -159,7 +158,7 @@ startup failure with an actionable error when missing.
 - Apache Iggy always requires authentication (ADR-050) — rotate the per-service credentials in `charts/observable-infra/templates/iggy-secret.yaml` / the production `existingSecret` away from their evaluation defaults.
 - Set ClickHouse user passwords and restrict network access.
 - Use PostgreSQL SSL connections in production.
-- Review OpenFGA authorization model for custom role requirements.
+- Review grants in the PostgreSQL `auth` schema for custom role requirements.
 
 ## Troubleshooting
 
@@ -242,8 +241,8 @@ Observable is designed to recover automatically when dependencies come back:
   Both resume when ClickHouse recovers.
 - **PostgreSQL down**: Admin operations and auth fail. Ingestion continues if
   API keys are cached.
-- **OpenFGA down**: Authorization checks fail closed. Admin operations return
-  500 until OpenFGA recovers.
+- **Policy store or decision log unavailable**: `/internal/authz/decide` fails
+  closed with HTTP 503 (`decision_unavailable`).
 
 See [Capacity and Recovery](capacity-recovery.md) for detailed recovery
 procedures and tested failure scenarios.
