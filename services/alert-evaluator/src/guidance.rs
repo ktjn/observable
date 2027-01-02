@@ -1208,7 +1208,7 @@ impl<'a> View<'a> {
     }
 
     /// Whether the caller may see `e`. Changes and incidents follow the services they touch.
-    async fn can_see(&mut self, e: &Entity) -> Result<bool, Response> {
+    async fn can_see(&mut self, e: &Entity) -> Result<bool, Box<Response>> {
         if let Some(v) = self.visible.get(&e.entity_id) {
             return Ok(*v);
         }
@@ -1254,20 +1254,20 @@ impl<'a> View<'a> {
     }
 
     /// The entity, or the same 404 for missing and hidden.
-    async fn readable(&mut self, id: Uuid) -> Result<Entity, Response> {
+    async fn readable(&mut self, id: Uuid) -> Result<Entity, Box<Response>> {
         let e = self
             .entity(id)
             .await
             .map_err(store_error)?
             .ok_or_else(not_found)?;
         if !self.can_see(&e).await? {
-            return Err(not_found());
+            return Err(Box::new(not_found()));
         }
         Ok(e)
     }
 
     /// Visible edges of `id`, with the entity on the other end.
-    async fn visible_edges(&mut self, id: Uuid) -> Result<Vec<(EdgeRow, Entity)>, Response> {
+    async fn visible_edges(&mut self, id: Uuid) -> Result<Vec<(EdgeRow, Entity)>, Box<Response>> {
         let rows = self.edges(id).await.map_err(store_error)?;
         let mut out = Vec::new();
         for r in rows {
@@ -1500,7 +1500,7 @@ pub async fn handle_entity(
     };
     let e = match v.readable(id).await {
         Ok(e) => e,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let unrecorded = match v.unrecorded_sources().await {
         Ok(u) => u,
@@ -1518,7 +1518,7 @@ pub async fn handle_entity(
     }
     let edges = match v.visible_edges(id).await {
         Ok(x) => x,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let reviews = match v
         .reviews(&edges.iter().map(|(r, _)| r).collect::<Vec<_>>())
@@ -1626,7 +1626,7 @@ pub async fn handle_graph(
     };
     let start = match v.readable(q.from).await {
         Ok(e) => e,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     match v.unrecorded_sources().await {
         Ok(u) if u.len() == 4 => {
@@ -1650,7 +1650,7 @@ pub async fn handle_graph(
         }
         let found = match v.visible_edges(id).await {
             Ok(x) => x,
-            Err(r) => return r,
+            Err(r) => return *r,
         };
         let reviews = match v
             .reviews(&found.iter().map(|(r, _)| r).collect::<Vec<_>>())
@@ -1765,7 +1765,7 @@ pub async fn handle_lookup(
     };
     match v.readable(id).await {
         Ok(e) => Json(e).into_response(),
-        Err(r) => r,
+        Err(r) => *r,
     }
 }
 
@@ -1935,11 +1935,11 @@ pub async fn handle_context(
     };
     let service = match v.readable(id).await {
         Ok(e) => e,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let edges = match v.visible_edges(id).await {
         Ok(x) => x,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let reviews = match v
         .reviews(&edges.iter().map(|(r, _)| r).collect::<Vec<_>>())
@@ -2029,10 +2029,10 @@ pub async fn handle_review(
     };
     // Both ends must be visible to the reviewer, or the relationship does not exist for them.
     if let Err(r) = v.readable(row.subject_id).await {
-        return r;
+        return *r;
     }
     if let Err(r) = v.readable(row.object_id).await {
-        return r;
+        return *r;
     }
     let Some(user) = ctx.user_id else {
         return error(StatusCode::FORBIDDEN, "forbidden");

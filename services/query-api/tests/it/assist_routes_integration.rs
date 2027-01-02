@@ -256,7 +256,7 @@ async fn detail_returns_full_shape_with_separate_hypotheses_and_empty_suggested_
     );
 
     assert_eq!(body["budget"]["cost_limit_units"], 20);
-    assert_eq!(body["triggers"][0]["incident_id"].is_string(), true);
+    assert!(body["triggers"][0]["incident_id"].is_string());
 }
 
 #[tokio::test]

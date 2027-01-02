@@ -1,34 +1,13 @@
-mod ai_observability;
-mod assist;
-mod audit;
-mod business_health;
-mod confidence;
-mod discovery;
-mod impact;
-mod investigation;
-mod llm_adapter;
-mod llm_config;
-mod logs;
-mod mcp_query;
-mod mcp_tools;
-mod metrics;
-mod middleware;
-mod nlq_session;
-mod observability;
-mod planner;
-mod reliability;
-mod review;
-mod setup;
-mod sql_templates;
-mod subscriptions;
-mod traces;
-mod transactions;
-
 use axum::{
     Router, middleware as axum_middleware,
     routing::{get, post},
 };
 use clickhouse::Client;
+use query_api::{
+    ai_observability, assist, business_health, confidence, discovery, impact, investigation,
+    llm_adapter, logs, mcp_query, mcp_tools, metrics, middleware, nlq_session, observability,
+    planner, reliability, review, setup, subscriptions, traces, transactions,
+};
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
 use tower_http::trace::TraceLayer;

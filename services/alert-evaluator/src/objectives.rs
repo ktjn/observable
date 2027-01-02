@@ -680,14 +680,17 @@ async fn evaluate(
     ctx: &TenantContext,
     headers: &HeaderMap,
     id: Uuid,
-) -> Result<Evaluation, Response> {
+) -> Result<Evaluation, Box<Response>> {
     let (objective, lifecycle) = readable(state, catalog, ctx, headers, id).await?;
     // Only running services have a current compliance result.
     if !matches!(lifecycle.as_str(), "live" | "deprecated") {
-        return Err(error(StatusCode::NOT_FOUND, "not_found"));
+        return Err(Box::new(error(StatusCode::NOT_FOUND, "not_found")));
     }
     if objective.approved_at.is_none() {
-        return Err(error(StatusCode::CONFLICT, "objective_not_approved"));
+        return Err(Box::new(error(
+            StatusCode::CONFLICT,
+            "objective_not_approved",
+        )));
     }
     let identities = catalog
         .scope(
@@ -751,7 +754,7 @@ pub async fn handle_compliance(
 ) -> Response {
     let e = match evaluate(&state, &catalog, &ctx, &headers, id).await {
         Ok(e) => e,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let mut body = evidence_json(&e);
     let extra = json!({
@@ -825,7 +828,7 @@ pub async fn handle_export(
     }
     let e = match evaluate(&state, &catalog, &ctx, &headers, id).await {
         Ok(e) => e,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     Json(json!({
         "format": "openslo/v1",
